@@ -9,7 +9,7 @@ window.FG_CONFIG = {
 
   // Google Cloud Console で発行した OAuth 2.0 クライアントID（ウェブアプリケーション）
   // GAS のスクリプトプロパティ GOOGLE_CLIENT_ID と同じ値を設定してください。
-  GOOGLE_CLIENT_ID: 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com',
+  GOOGLE_CLIENT_ID: '1013596543182-2eb9993bmeap28i1k4lo65rrchccvkbq.apps.googleusercontent.com',
 
   // アプリ表示名
   APP_NAME: '集中ガード'
