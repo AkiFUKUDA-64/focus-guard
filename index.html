@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#e8eaee" media="(prefers-color-scheme: light)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="集中ガード" />
+    <title>集中ガード</title>
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="./config.js"></script>
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <!-- ===== Top Bar ===== -->
+    <header class="top-bar">
+      <div class="container top-bar-inner">
+        <div class="brand">
+          <img src="./icon.svg" alt="" class="brand-icon" />
+          <span>集中ガード</span>
+          <span id="top-status-chip" class="status-chip hidden">
+            <span id="top-status-dot" class="status-dot"></span>
+            <span id="top-status-text">待機</span>
+          </span>
+        </div>
+        <div class="top-actions">
+          <button type="button" id="btn-refresh" class="icon-btn hidden" aria-label="最新の状態に更新" title="更新">
+            <span id="refresh-icon">↻</span>
+          </button>
+          <button type="button" id="btn-open-settings" class="icon-btn" aria-label="設定を開く" title="設定">
+            ⚙
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===== Login Screen ===== -->
+    <section id="auth-screen" class="auth-screen hidden" aria-label="ログイン">
+      <div class="auth-card">
+        <img src="./icon.svg" alt="集中ガード" class="auth-logo" />
+        <h1>集中ガード</h1>
+        <p class="auth-desc">
+          許可された Google アカウントでログインしてください。<br />
+          一度ログインすると 7 日間セッションが維持されます。
+        </p>
+        <div id="gsi-button-container" class="gsi-wrap"></div>
+        <div id="auth-status" class="auth-status" role="status"></div>
+        <div class="auth-footer">
+          <button type="button" id="btn-auth-settings" class="text-link-btn">
+            接続設定（GAS URL / Client ID）を確認
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Main App ===== -->
+    <main id="app-main" class="container hidden">
+      <!-- Date navigation -->
+      <nav class="date-nav" aria-label="日付の切り替え">
+        <button type="button" id="btn-prev-day" class="nav-btn" aria-label="前の日">← 前日</button>
+        <div class="date-center">
+          <p id="date-label" class="date-label">読み込み中…</p>
+          <button type="button" id="btn-jump-today" class="today-jump hidden">今日に戻る</button>
+        </div>
+        <button type="button" id="btn-next-day" class="nav-btn" aria-label="次の日">翌日 →</button>
+      </nav>
+
+      <!-- Notice banner -->
+      <div id="notice-banner" class="notice hidden" role="status">
+        <span id="notice-text"></span>
+        <button type="button" id="btn-close-notice" class="notice-close" aria-label="通知を閉じる">✕</button>
+      </div>
+
+      <!-- Loading / Error -->
+      <div id="state-loading" class="center-state hidden">読み込み中…</div>
+      <div id="state-error" class="center-state error hidden"></div>
+
+      <!-- Content -->
+      <div id="day-content" class="hidden">
+        <!-- Lifecycle cards (おはよう / おやすみ待ち / 就寝済み) -->
+        <div id="lifecycle-slot"></div>
+
+        <!-- Focus view (hero) -->
+        <section id="hero-section" class="card" aria-label="集中ビュー"></section>
+
+        <!-- Timeline -->
+        <section aria-label="タイムライン">
+          <div class="section-head">
+            <h2>タイムライン</h2>
+            <span id="timeline-count" class="dim-text"></span>
+          </div>
+          <div id="timeline-slot"></div>
+        </section>
+
+        <!-- Add / Edit form -->
+        <section id="editor-section" class="mt-6" aria-label="ブロックの追加と編集" style="margin-top: 20px;"></section>
+
+        <!-- Departure & Shortcut Detection -->
+        <section id="stats-section" class="card" aria-label="離脱の記録"></section>
+      </div>
+    </main>
+
+    <!-- ===== Departure Reason Modal ===== -->
+    <div id="reason-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="離脱の理由">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2>戻ってきましたね</h2>
+          <button type="button" id="btn-close-reason" class="icon-btn" aria-label="閉じる">✕</button>
+        </div>
+        <p id="reason-modal-desc" class="dim-text"></p>
+        <div id="reason-grid" class="reason-grid"></div>
+        <button type="button" id="btn-reason-later" class="text-link-btn btn-full" style="margin-top: 12px;">
+          あとで入力する
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== Settings Modal ===== -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="設定">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2>設定・接続情報</h2>
+          <button type="button" id="btn-close-settings" class="icon-btn" aria-label="閉じる">✕</button>
+        </div>
+
+        <dl class="settings-kv">
+          <dt>ログイン中アカウント</dt>
+          <dd id="settings-email">未ログイン</dd>
+          <dt>セッション有効期限</dt>
+          <dd id="settings-expires">—</dd>
+          <dt>現在の GAS Web App URL</dt>
+          <dd id="settings-gas-url" class="mono">—</dd>
+          <dt>現在の Google Client ID</dt>
+          <dd id="settings-client-id" class="mono">—</dd>
+        </dl>
+
+        <form id="settings-form" class="form-stack">
+          <div>
+            <label for="input-gas-url" class="field-label">GAS Web App URL（この端末での上書き・空欄で config.js を使用）</label>
+            <input id="input-gas-url" type="url" class="field-input mono" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <div>
+            <label for="input-client-id" class="field-label">Google Client ID（この端末での上書き・空欄で config.js を使用）</label>
+            <input id="input-client-id" type="text" class="field-input mono" placeholder="xxxx.apps.googleusercontent.com" />
+          </div>
+          <div class="form-buttons">
+            <button type="submit" class="btn btn-md btn-primary">設定を保存</button>
+            <button type="button" id="btn-reset-settings" class="btn btn-md btn-outline">既定に戻す</button>
+          </div>
+        </form>
+
+        <p class="settings-note">
+          公開リポジトリの <code>config.js</code> には GAS URL と Google Client ID のみ置き、秘密鍵（FG_TOKEN）は一切含めません。
+        </p>
+
+        <div class="divider-block form-stack">
+          <button type="button" id="btn-sync-now" class="btn btn-md btn-outline btn-full hidden">
+            今すぐサーバー同期（VMコマンド反映・時刻進行）
+          </button>
+          <button type="button" id="btn-logout" class="btn btn-md btn-danger-outline btn-full hidden">
+            ログアウト（この端末のセッションを削除）
+          </button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

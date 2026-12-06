@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#101216"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="#1a1d23" stroke="#2b2f37" stroke-width="8"/>
+  <!-- Shield silhouette -->
+  <path d="M256 76 L396 132 V248 C396 344 334 410 256 440 C178 410 116 344 116 248 V132 Z"
+        fill="#14171d" stroke="#e5484d" stroke-width="18" stroke-linejoin="round"/>
+  <!-- Watch-room dial ring -->
+  <circle cx="256" cy="244" r="88" fill="none" stroke="#2b2f37" stroke-width="14"/>
+  <!-- Active focus arc -->
+  <path d="M256 156 A88 88 0 1 1 174 276" fill="none" stroke="#e5484d" stroke-width="16" stroke-linecap="round"/>
+  <!-- Clock hands -->
+  <line x1="256" y1="244" x2="256" y2="188" stroke="#f2f3f5" stroke-width="14" stroke-linecap="round"/>
+  <line x1="256" y1="244" x2="298" y2="262" stroke="#e5484d" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="256" cy="244" r="12" fill="#f2f3f5"/>
+</svg>
