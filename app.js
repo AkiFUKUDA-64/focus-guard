@@ -912,7 +912,9 @@
     const b = hero.heroBlock;
     if (!b) return '';
     if (isClassBlock(b)) {
-      return '授業ブロック：開始・終了は予定時刻に自動で記録されます（計測なし）';
+      return b.status === 'active'
+        ? '授業ブロック：予定時刻に自動で終わります。早く終わったときは「この作業終わり」を押すと、その時刻で完了になります。'
+        : '授業ブロック：予定時刻に自動で開始・終了します。';
     }
     if (hero.heroMode === 'current') {
       if (b.status === 'active') {
@@ -966,7 +968,7 @@
     let actionsHtml = '';
     if (hero.isToday) {
       actionsHtml += '<div class="hero-actions">';
-      if (hero.heroMode === 'current' && b.status === 'active' && !isClassBlock(b)) {
+      if (hero.heroMode === 'current' && b.status === 'active') {
         actionsHtml +=
           '<button type="button" id="btn-hero-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>';
       }
@@ -1043,7 +1045,7 @@
       const meta = MODE_META[b.mode] || MODE_META.focus;
       const isCurrent = hero.currentBlock && hero.currentBlock.id === b.id;
       const autoLabel = isClassBlock(b)
-        ? '授業・自動で開始／完了'
+        ? '授業・自動で開始／完了（早く終われば「終わり」）'
         : b.fixed
           ? '固定・自動で開始／完了'
           : '自動で開始';
@@ -1058,7 +1060,7 @@
       }
 
       let btns = '';
-      if (hero.isToday && b.status === 'active' && !isClassBlock(b)) {
+      if (hero.isToday && b.status === 'active') {
         btns += '<button type="button" class="btn btn-sm btn-primary" data-busy-lock data-act="complete" data-id="' + b.id + '">終わり</button>';
       }
       if (b.status === 'done') {

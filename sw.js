@@ -1,6 +1,6 @@
 // sw.js — 軽量ネットワーク優先 Service Worker（PWAインストール対応）
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
-const CACHE_NAME = 'focus-guard-shell-v1';
+const CACHE_NAME = 'focus-guard-shell-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req)
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })  // Pages の HTTP キャッシュ（10分）を使わず毎回更新を確かめる
       .then((res) => {
         if (res && res.ok && res.type === 'basic') {
           const copy = res.clone();
