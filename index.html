@@ -35,8 +35,20 @@
           <button type="button" id="btn-refresh" class="icon-btn hidden" aria-label="最新の状態に更新" title="更新">
             <span id="refresh-icon">↻</span>
           </button>
-          <button type="button" id="btn-open-settings" class="icon-btn" aria-label="設定を開く" title="設定">
-            ⚙
+          <button type="button" id="btn-open-menu" class="icon-btn menu-btn" aria-label="メニューを開く" title="メニュー">
+            ≡
+          </button>
+        </div>
+      </div>
+
+      <!-- ===== 2-Tab Navigation ([ いま | タイムライン ]) ===== -->
+      <div id="tab-bar-wrap" class="container tab-bar-wrap hidden">
+        <div class="segmented-tabs" role="tablist" aria-label="表示切替">
+          <button type="button" id="tab-now" role="tab" aria-selected="true" class="seg-tab active">
+            いま
+          </button>
+          <button type="button" id="tab-timeline" role="tab" aria-selected="false" class="seg-tab">
+            タイムライン
           </button>
         </div>
       </div>
@@ -85,28 +97,98 @@
 
       <!-- Content -->
       <div id="day-content" class="hidden">
-        <!-- Lifecycle cards (おはよう / おやすみ待ち / 就寝済み) -->
-        <div id="lifecycle-slot"></div>
+        <!-- ===== TAB 1: いま ===== -->
+        <div id="panel-now" role="tabpanel" aria-labelledby="tab-now">
+          <!-- Lifecycle cards (おはよう / おやすみ待ち / 就寝済み) -->
+          <div id="lifecycle-slot"></div>
 
-        <!-- Focus view (hero) -->
-        <section id="hero-section" class="card" aria-label="集中ビュー"></section>
+          <!-- Active / Concurrent cards (sticky / top) -->
+          <section id="now-active-section" aria-label="進行中の作業"></section>
 
-        <!-- Timeline -->
-        <section aria-label="タイムライン">
-          <div class="section-head">
-            <h2>タイムライン</h2>
-            <span id="timeline-count" class="dim-text"></span>
+          <!-- Mini-timeline (前後2時間 = 計4時間幅) -->
+          <section id="mini-timeline-section" class="card" aria-label="前後2時間のタイムライン">
+            <div class="mini-tl-header">
+              <div>
+                <h2 class="card-title-sm">前後2時間のタイムライン</h2>
+                <p id="mini-tl-range" class="dim-text-xs mono"></p>
+              </div>
+              <button type="button" id="btn-goto-timeline" class="btn btn-xs btn-outline">
+                1日全体を見る →
+              </button>
+            </div>
+            <div id="mini-timeline-grid" class="cal-grid cal-grid-mini"></div>
+          </section>
+
+          <!-- Departure & Shortcut Detection summary -->
+          <section id="stats-section" class="card" aria-label="離脱・検知ステータス"></section>
+        </div>
+
+        <!-- ===== TAB 2: タイムライン ===== -->
+        <div id="panel-timeline" class="hidden" role="tabpanel" aria-labelledby="tab-timeline">
+          <div class="tl-toolbar">
+            <div class="tl-toolbar-row">
+              <button type="button" id="btn-tl-add" class="btn btn-sm btn-outline">＋ 追加</button>
+              <button type="button" id="btn-tl-scroll-now" class="btn btn-sm btn-outline">現在時刻</button>
+              <button type="button" id="btn-toggle-edit" class="btn btn-sm btn-outline tl-edit-btn">編集</button>
+            </div>
+
+            <!-- Edit Mode controls: [ 押し出し | 重なり ] -->
+            <div id="edit-mode-bar" class="edit-mode-bar hidden">
+              <div class="mode-switch" role="radiogroup" aria-label="ドラッグ移動モード">
+                <button type="button" id="btn-drag-push" role="radio" aria-checked="true" class="mode-switch-btn active">
+                  押し出し
+                </button>
+                <button type="button" id="btn-drag-overlap" role="radio" aria-checked="false" class="mode-switch-btn">
+                  重なり
+                </button>
+              </div>
+              <p class="edit-mode-hint">
+                未完了・非固定ブロックの右端 <strong>≡</strong> を長押しして上下ドラッグ（5分刻み・即時保存）
+              </p>
+            </div>
           </div>
-          <div id="timeline-slot"></div>
-        </section>
 
-        <!-- Add / Edit form -->
-        <section id="editor-section" class="mt-6" aria-label="ブロックの追加と編集" style="margin-top: 20px;"></section>
-
-        <!-- Departure & Shortcut Detection -->
-        <section id="stats-section" class="card" aria-label="離脱の記録"></section>
+          <!-- Google Calendar style full day grid -->
+          <div id="full-timeline-wrap" class="cal-wrap">
+            <div id="full-timeline-grid" class="cal-grid cal-grid-full"></div>
+          </div>
+        </div>
       </div>
     </main>
+
+    <!-- ===== Floating Drag Time Pill ===== -->
+    <div id="drag-floating-pill" class="drag-pill hidden mono" aria-hidden="true"></div>
+
+    <!-- ===== Bottom Floating Toast (with Undo button) ===== -->
+    <div id="toast-bar" class="toast hidden" role="status" aria-live="polite">
+      <span id="toast-message" class="toast-msg"></span>
+      <div class="toast-actions">
+        <button type="button" id="btn-toast-undo" class="toast-undo-btn hidden">元に戻す</button>
+        <button type="button" id="btn-toast-close" class="toast-close-btn" aria-label="閉じる">✕</button>
+      </div>
+    </div>
+
+    <!-- ===== Block Detail / Action Sheet (Normal Mode Tap) ===== -->
+    <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="ブロック詳細">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2 id="detail-title">ブロック詳細</h2>
+          <button type="button" id="btn-close-detail" class="icon-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div id="detail-body"></div>
+      </div>
+    </div>
+
+    <!-- ===== Block Add / Edit Modal ===== -->
+    <div id="editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="ブロック編集">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2 id="editor-modal-title">ブロックを追加</h2>
+          <button type="button" id="btn-close-editor" class="icon-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div id="editor-modal-body"></div>
+      </div>
+    </div>
 
     <!-- ===== Departure Reason Modal ===== -->
     <div id="reason-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="離脱の理由">
@@ -123,12 +205,12 @@
       </div>
     </div>
 
-    <!-- ===== Settings Modal ===== -->
-    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="設定">
-      <div class="modal-panel">
+    <!-- ===== Right-Top Menu Drawer (≡) with Version & Force Update UI ===== -->
+    <div id="menu-modal" class="modal-backdrop modal-backdrop-menu hidden" role="dialog" aria-modal="true" aria-label="メニュー">
+      <div class="modal-panel menu-panel">
         <div class="modal-header">
-          <h2>設定・接続情報</h2>
-          <button type="button" id="btn-close-settings" class="icon-btn" aria-label="閉じる">✕</button>
+          <h2>メニュー・設定</h2>
+          <button type="button" id="btn-close-menu" class="icon-btn" aria-label="閉じる">✕</button>
         </div>
 
         <dl class="settings-kv">
@@ -136,38 +218,45 @@
           <dd id="settings-email">未ログイン</dd>
           <dt>セッション有効期限</dt>
           <dd id="settings-expires">—</dd>
+          <dt>状態リビジョン（schema / rev）</dt>
+          <dd id="settings-rev" class="mono">—</dd>
           <dt>現在の GAS Web App URL</dt>
           <dd id="settings-gas-url" class="mono">—</dd>
           <dt>現在の Google Client ID</dt>
           <dd id="settings-client-id" class="mono">—</dd>
         </dl>
 
-        <form id="settings-form" class="form-stack">
-          <div>
-            <label for="input-gas-url" class="field-label">GAS Web App URL（この端末での上書き・空欄で config.js を使用）</label>
-            <input id="input-gas-url" type="url" class="field-input mono" placeholder="https://script.google.com/macros/s/.../exec" />
-          </div>
-          <div>
-            <label for="input-client-id" class="field-label">Google Client ID（この端末での上書き・空欄で config.js を使用）</label>
-            <input id="input-client-id" type="text" class="field-input mono" placeholder="xxxx.apps.googleusercontent.com" />
-          </div>
-          <div class="form-buttons">
-            <button type="submit" class="btn btn-md btn-primary">設定を保存</button>
-            <button type="button" id="btn-reset-settings" class="btn btn-md btn-outline">既定に戻す</button>
-          </div>
-        </form>
-
-        <p class="settings-note">
-          公開リポジトリの <code>config.js</code> には GAS URL と Google Client ID のみ置き、秘密鍵（FG_TOKEN）は一切含めません。
-        </p>
-
-        <div class="divider-block form-stack">
+        <div class="form-stack" style="margin-bottom: 14px;">
           <button type="button" id="btn-sync-now" class="btn btn-md btn-outline btn-full hidden">
-            今すぐサーバー同期（VMコマンド反映・時刻進行）
+            今すぐサーバー同期（時刻進行・再読込）
           </button>
           <button type="button" id="btn-logout" class="btn btn-md btn-danger-outline btn-full hidden">
             ログアウト（この端末のセッションを削除）
           </button>
+        </div>
+
+        <details class="settings-details">
+          <summary>接続設定の上書き（開発・検証用）</summary>
+          <form id="settings-form" class="form-stack" style="margin-top: 10px;">
+            <div>
+              <label for="input-gas-url" class="field-label">GAS Web App URL（空欄で config.js を使用）</label>
+              <input id="input-gas-url" type="url" class="field-input mono" placeholder="https://script.google.com/macros/s/.../exec" />
+            </div>
+            <div>
+              <label for="input-client-id" class="field-label">Google Client ID（空欄で config.js を使用）</label>
+              <input id="input-client-id" type="text" class="field-input mono" placeholder="xxxx.apps.googleusercontent.com" />
+            </div>
+            <div class="form-buttons">
+              <button type="submit" class="btn btn-md btn-primary">設定を保存</button>
+              <button type="button" id="btn-reset-settings" class="btn btn-md btn-outline">既定に戻す</button>
+            </div>
+          </form>
+        </details>
+
+        <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
+        <div class="menu-version-footer">
+          <span id="menu-app-version" class="menu-version-label mono">画面 v10</span>
+          <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
       </div>
     </div>

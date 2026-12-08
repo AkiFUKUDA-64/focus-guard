@@ -1,8 +1,10 @@
 // config.js
 // 公開リポジトリ（GitHub Pages）向けの設定ファイル。
-// ※ここには FG_TOKEN や秘密鍵を絶対に書かないでください。
-//   認証は初回Googleログイン（GOOGLE_CLIENT_ID）＋GAS発行の7日セッション鍵で行います。
+// ※ここには FG_TOKEN や VM_SHARED_KEY などの秘密鍵を絶対に書かないでください。
 window.FG_CONFIG = {
+  // 画面バージョン（右上メニュー ≡ 最下部に「画面 vXX」として表示）
+  APP_VERSION: 'v10',
+
   // 既存「集中ガード検知.gs」の Web アプリ公開 URL（/exec）
   GAS_WEB_APP_URL:
     'https://script.google.com/macros/s/AKfycbwBxnWb-KrSje8ll9er-CEF9RpBOqoETgw_5CXAnH25ACqdDuoZHHgWt9O_g0nAvpCpXw/exec',

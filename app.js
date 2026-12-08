@@ -1,4 +1,4 @@
-// app.js — 集中ガード 静的PWA（ビルド不要・GitHub Pages ＋ 既存GAS API）
+// app.js — 集中ガード 静的PWA v10（2タブ・カレンダータイムライン・長押しドラッグ・即時保存＆Undo・強制更新UI）
 'use strict';
 
 (function () {
@@ -19,7 +19,9 @@
     break: { label: '休憩・食事', color: '#3fb68b' },
     life: { label: '生活', color: '#8a8f98' }
   };
-  const MODE_ORDER = ['focus', 'search', 'paper', 'break', 'life'];
+  // 新規作成は休憩(break)廃止方針に合わせ focus/search/paper/life を主軸（既存break編集時は自動表示）
+  const CREATE_MODE_ORDER = ['focus', 'search', 'paper', 'life'];
+  const ALL_MODE_ORDER = ['focus', 'search', 'paper', 'life', 'break'];
 
   const REASON_OPTIONS = [
     { value: 'research', label: '調べ物' },
@@ -31,6 +33,10 @@
   ];
 
   const MIN_ESTIMATE_SAMPLES = 5;
+  const FULL_PX_PER_MIN = 1.2; // 72px/hour
+  const MINI_PX_PER_MIN = 1.15; // 69px/hour (4h ≈ 276px)
+  const FULL_START_MIN = 0;
+  const FULL_END_MIN = 1440;
 
   // ---------- App State ----------
 
@@ -39,11 +45,17 @@
     email: null,
     expiresAt: null,
 
+    activeTab: 'now', // 'now' | 'timeline'
+    editMode: false,
+    dragMode: 'push', // 'push' | 'overlap'
+
     date: todayStr(),
     loading: false,
     error: null,
     busy: false,
 
+    schemaVersion: 2,
+    rev: 0,
     blocks: [],
     departures: [],
     dayState: null,
@@ -52,29 +64,36 @@
     notice: null,
     noticeIsError: false,
 
-    showAddForm: false,
-    editingId: null,
+    detailBlockId: null,
+    editorEditingId: null,
     pendingReasonId: null,
 
-    // Form draft state (kept separate from timer ticks)
+    // Form draft state
     formMode: 'focus',
     formDurationTouched: false,
     estimateTimer: null,
     lastEstimateQuery: '',
 
-    syncInFlight: false,
-    lastHeroSignature: ''
-  };
+    // Toast + Undo state
+    toastTimer: null,
+    lastUndoDiffs: null,
 
-  // ---------- DOM Cache ----------
+    // Drag gesture state
+    drag: null,
+
+    syncInFlight: false,
+    lastRenderSignature: '',
+    scrolledFullOnce: false
+  };
 
   const $ = (id) => document.getElementById(id);
 
-  // ---------- Config Helpers ----------
+  // ---------- Config & Utilities ----------
 
   function getDefaultConfig() {
     const cfg = window.FG_CONFIG || {};
     return {
+      appVersion: String(cfg.APP_VERSION || 'v10').trim(),
       gasUrl: String(cfg.GAS_WEB_APP_URL || '').trim(),
       clientId: String(cfg.GOOGLE_CLIENT_ID || '').trim()
     };
@@ -85,6 +104,7 @@
     const ovGas = String(localStorage.getItem(STORAGE_KEYS.OVERRIDE_GAS_URL) || '').trim();
     const ovCid = String(localStorage.getItem(STORAGE_KEYS.OVERRIDE_CLIENT_ID) || '').trim();
     return {
+      appVersion: def.appVersion,
       gasUrl: ovGas || def.gasUrl,
       clientId: ovCid || def.clientId,
       overrideGasUrl: ovGas,
@@ -96,7 +116,12 @@
     return !cid || cid.indexOf('YOUR_GOOGLE_CLIENT_ID') >= 0;
   }
 
-  // ---------- Date / Time / Formatting Helpers ----------
+  function newUuid() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return 'req-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
 
   function pad2(n) {
     return String(n).padStart(2, '0');
@@ -127,6 +152,12 @@
     return (d.getMonth() + 1) + '月' + d.getDate() + '日（' + week + '）';
   }
 
+  function shortDatePrefix(dateStr) {
+    if (dateStr === todayStr()) return '今日';
+    const d = parseDateStr(dateStr);
+    return (d.getMonth() + 1) + '/' + d.getDate();
+  }
+
   function fmtMin(min) {
     const m = Math.max(0, Math.round(min));
     return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
@@ -141,6 +172,11 @@
   function minutesOfDayNow() {
     const n = new Date();
     return n.getHours() * 60 + n.getMinutes();
+  }
+
+  function exactMinutesOfDayNow() {
+    const n = new Date();
+    return n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60;
   }
 
   function fmtCountdown(totalSec) {
@@ -173,6 +209,13 @@
     return Boolean(b && b.fixed && b.mode === 'focus');
   }
 
+  function blockEndMin(b) {
+    const dur = (b.status === 'done' && b.actualMinutes != null && b.actualMinutes > 0)
+      ? b.actualMinutes
+      : b.durationMinutes;
+    return b.startMinutes + Math.max(1, dur);
+  }
+
   function escHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -180,6 +223,10 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function cloneBlocks(list) {
+    return (list || []).map((b) => Object.assign({}, b));
   }
 
   // ---------- Session & API Layer ----------
@@ -220,14 +267,10 @@
     localStorage.removeItem(STORAGE_KEYS.EXPIRES);
   }
 
-  /**
-   * GAS Web App への POST 通信。
-   * Content-Type: text/plain で JSON 文字列を送り、CORS プリフライト（OPTIONS）を回避する。
-   */
   async function postGas(payload) {
     const { gasUrl } = getActiveConfig();
     if (!gasUrl) {
-      throw new Error('GAS Web App URL が設定されていません。右上の設定から確認してください。');
+      throw new Error('GAS Web App URL が設定されていません。右上メニューから確認してください。');
     }
 
     const res = await fetch(gasUrl, {
@@ -262,20 +305,20 @@
     return data;
   }
 
-  async function apiCall(action, args) {
+  async function apiCall(action, args, extraTop) {
     if (!state.sessionToken) {
       handleUnauthorized('ログインが必要です。');
       const err = new Error('UNAUTHORIZED');
       err.isAuthError = true;
       throw err;
     }
-    const data = await postGas({
-      action: action,
-      session_token: state.sessionToken,
-      args: args || {}
-    });
+    const payload = Object.assign(
+      { action: action, session_token: state.sessionToken, args: args || {} },
+      extraTop || {}
+    );
+    const data = await postGas(payload);
     if (!data || data.ok === false) {
-      const msg = (data && (data.message || data.error)) || '操作に失敗しました。';
+      const msg = (data && (data.error || data.message)) || '操作に失敗しました。';
       const err = new Error(msg);
       err.data = data;
       throw err;
@@ -285,7 +328,45 @@
 
   function handleUnauthorized(message) {
     clearStoredSession();
-    showAuthScreen(message || '');
+    showAuthScreen(message || '', true);
+  }
+
+  // ---------- Toast UI (with Undo support) ----------
+
+  function showToast(message, opts) {
+    const options = opts || {};
+    if (state.toastTimer) {
+      clearTimeout(state.toastTimer);
+      state.toastTimer = null;
+    }
+    const bar = $('toast-bar');
+    const msgEl = $('toast-message');
+    const undoBtn = $('btn-toast-undo');
+
+    msgEl.textContent = message;
+    bar.classList.toggle('is-error', Boolean(options.isError));
+
+    if (Array.isArray(options.undoDiffs) && options.undoDiffs.length > 0) {
+      state.lastUndoDiffs = options.undoDiffs;
+      undoBtn.classList.remove('hidden');
+      undoBtn.disabled = false;
+    } else {
+      state.lastUndoDiffs = null;
+      undoBtn.classList.add('hidden');
+    }
+
+    bar.classList.remove('hidden');
+    const duration = options.durationMs || (state.lastUndoDiffs ? 9000 : 4500);
+    state.toastTimer = setTimeout(hideToast, duration);
+  }
+
+  function hideToast() {
+    if (state.toastTimer) {
+      clearTimeout(state.toastTimer);
+      state.toastTimer = null;
+    }
+    state.lastUndoDiffs = null;
+    $('toast-bar').classList.add('hidden');
   }
 
   // ---------- Google Identity Services (GIS) ----------
@@ -295,14 +376,14 @@
   function showAuthScreen(statusMsg, isError) {
     $('auth-screen').classList.remove('hidden');
     $('app-main').classList.add('hidden');
+    $('tab-bar-wrap').classList.add('hidden');
     $('btn-refresh').classList.add('hidden');
     $('top-status-chip').classList.add('hidden');
-    updateSettingsModalFields();
+    updateMenuModalFields();
 
     const statusEl = $('auth-status');
     statusEl.textContent = statusMsg || '';
     statusEl.classList.toggle('error', Boolean(isError));
-
     renderGsiButton();
   }
 
@@ -358,10 +439,7 @@
     statusEl.classList.remove('error');
 
     try {
-      const data = await postGas({
-        action: 'auth_google',
-        id_token: response.credential
-      });
+      const data = await postGas({ action: 'auth_google', id_token: response.credential });
       if (!data || !data.ok || !data.session_token) {
         statusEl.textContent = (data && data.error) || 'ログインに失敗しました。';
         statusEl.classList.add('error');
@@ -380,20 +458,29 @@
   function enterMainApp() {
     $('auth-screen').classList.add('hidden');
     $('app-main').classList.remove('hidden');
+    $('tab-bar-wrap').classList.remove('hidden');
     $('btn-refresh').classList.remove('hidden');
     $('top-status-chip').classList.remove('hidden');
-    updateSettingsModalFields();
+    updateMenuModalFields();
     loadDay(true);
   }
 
-  // ---------- Data Loading & Sync ----------
+  // ---------- Data Loading & Background Sync ----------
 
   function applyDayPayload(dayObj) {
     if (!dayObj) return;
-    if (Array.isArray(dayObj.blocks)) state.blocks = dayObj.blocks;
+    if (dayObj.schema_version != null) state.schemaVersion = dayObj.schema_version;
+    if (dayObj.rev != null) state.rev = dayObj.rev;
+    if (Array.isArray(dayObj.blocks)) {
+      state.blocks = dayObj.blocks.map((b) => Object.assign(
+        { pinned: false, overlapped_during_run: false },
+        b
+      ));
+    }
     if (Array.isArray(dayObj.departures)) state.departures = dayObj.departures;
     if (dayObj.dayState) state.dayState = dayObj.dayState;
     if (dayObj.detectionStatus) state.detectionStatus = dayObj.detectionStatus;
+    updateMenuModalFields();
   }
 
   async function loadDay(showSpinner) {
@@ -410,7 +497,6 @@
       state.error = null;
       applyDayPayload(data);
       renderAll();
-      // 読み込み直後に自動開始／完了が必要かチェック
       checkAndRunScheduleSync();
     } catch (err) {
       if (err.isAuthError) return;
@@ -418,7 +504,7 @@
       if (showSpinner) {
         state.error = err.message || '読み込みに失敗しました。再読み込みしてください。';
       } else {
-        setNotice(err.message || '更新に失敗しました。', true);
+        showToast(err.message || '更新に失敗しました。', { isError: true });
       }
       renderAll();
     } finally {
@@ -438,7 +524,7 @@
   }
 
   function isScheduleSyncNeeded() {
-    if (!state.sessionToken || state.loading || state.syncInFlight) return false;
+    if (!state.sessionToken || state.loading || state.syncInFlight || state.drag) return false;
     const today = todayStr();
     if (state.date > today) return false;
     if (state.dayState && !state.dayState.dayStarted) return false;
@@ -447,20 +533,29 @@
     const past = state.date < today;
     const nowMin = minutesOfDayNow();
     const list = state.blocks;
-    if (past) {
-      return list.some((b) => b.status !== 'done');
-    }
+    if (past) return list.some((b) => b.status !== 'done');
+
+    const overrunners = list.filter((b) => b.status === 'active' && !b.fixed && !b.pinned);
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
       if (!b || b.status === 'done') continue;
-      if (b.status === 'scheduled') {
-        return nowMin >= b.startMinutes;
+      if (b.status === 'scheduled' && nowMin >= b.startMinutes) {
+        if (b.fixed || b.pinned) return true;
+        const blocked = overrunners.some((ov) => b.startMinutes >= ov.startMinutes + ov.durationMinutes);
+        if (!blocked) return true;
       }
-      if (!b.fixed) {
-        const nextFixed = list.slice(i + 1).find((x) => x.fixed && x.status !== 'done');
-        return nextFixed ? nowMin >= nextFixed.startMinutes : false;
+      if (b.status === 'active') {
+        if (b.fixed && nowMin >= b.startMinutes + b.durationMinutes) return true;
+        if (!b.fixed) {
+          const nextFixed = list.slice(i + 1).find((r) => {
+            if (!r.fixed || r.status === 'done') return false;
+            const overlaps = b.startMinutes < (r.startMinutes + r.durationMinutes) &&
+              (b.startMinutes + b.durationMinutes) > r.startMinutes;
+            return !overlaps;
+          });
+          if (nextFixed && nowMin >= nextFixed.startMinutes) return true;
+        }
       }
-      return nowMin >= b.startMinutes + b.durationMinutes;
     }
     return false;
   }
@@ -481,7 +576,6 @@
         renderAll();
       }
     } catch (err) {
-      // バックグラウンド同期の失敗は次の20秒周期で再試行
     } finally {
       state.syncInFlight = false;
     }
@@ -489,64 +583,133 @@
 
   // ---------- Computed View Models ----------
 
-  function computeHeroView() {
+  function computeActiveModels() {
     const isToday = state.date === todayStr();
     const dayStarted = state.dayState ? state.dayState.dayStarted : true;
     const dayEnded = state.dayState ? state.dayState.dayEnded : false;
     const nowMin = minutesOfDayNow();
     const nowMs = Date.now();
 
-    const activeBlock = state.blocks.find((b) => b.status === 'active') || null;
-    const windowBlock = state.blocks.find(
-      (b) =>
-        b.status === 'scheduled' &&
-        b.startMinutes <= nowMin &&
-        nowMin < b.startMinutes + b.durationMinutes
-    ) || null;
-    const currentBlock = isToday && dayStarted && !dayEnded ? (activeBlock || windowBlock) : null;
+    const activeBlocks = (isToday && dayStarted && !dayEnded)
+      ? state.blocks.filter((b) => b.status === 'active')
+      : [];
 
-    const anchorFixedBlock =
-      isToday && currentBlock && !currentBlock.fixed
-        ? (state.blocks.find(
-          (b) =>
-            b.fixed &&
-            b.status !== 'done' &&
-            b.id !== currentBlock.id &&
-            b.startMinutes > currentBlock.startMinutes
-        ) || null)
-        : null;
+    // まだ同期前の開始時刻到達ブロックがあれば参考表示
+    const dueScheduled = (isToday && dayStarted && !dayEnded && activeBlocks.length === 0)
+      ? state.blocks.filter(
+        (b) => b.status === 'scheduled' && b.startMinutes <= nowMin && nowMin < b.startMinutes + b.durationMinutes
+      )
+      : [];
 
-    const nextBlock = isToday && !dayEnded
-      ? (anchorFixedBlock ||
-        state.blocks.find(
-          (b) =>
-            b.status === 'scheduled' &&
-            (!currentBlock || b.id !== currentBlock.id) &&
-            b.startMinutes + b.durationMinutes > nowMin &&
-            (currentBlock == null ||
-              b.startMinutes >= currentBlock.startMinutes + currentBlock.durationMinutes)
-        ) || null)
+    const runningBlocks = activeBlocks.length > 0 ? activeBlocks : dueScheduled;
+
+    const nextBlock = (isToday && !dayEnded)
+      ? (state.blocks.find((b) => b.status === 'scheduled' && b.startMinutes > nowMin) || null)
       : null;
 
-    let heroRemainingSec = null;
-    let heroMode = 'none';
-    let heroBlock = null;
-    if (currentBlock) {
-      heroMode = 'current';
-      heroBlock = currentBlock;
-      const endMs =
-        blockStartMs(state.date, currentBlock.startMinutes) +
-        currentBlock.durationMinutes * 60000;
-      heroRemainingSec = Math.round((endMs - nowMs) / 1000);
-    } else if (nextBlock) {
-      heroMode = 'next';
-      heroBlock = nextBlock;
-      heroRemainingSec = Math.round(
-        (blockStartMs(state.date, nextBlock.startMinutes) - nowMs) / 1000
-      );
-    }
+    const pullOffPriority = activeBlocks.length >= 2 && activeBlocks.some(
+      (b) => b.mode === 'life' || b.mode === 'break' || b.fixed === true
+    );
 
-    return { isToday, dayStarted, dayEnded, nowMin, nowMs, currentBlock, nextBlock, heroBlock, heroMode, heroRemainingSec };
+    return {
+      isToday,
+      dayStarted,
+      dayEnded,
+      nowMin,
+      nowMs,
+      activeBlocks,
+      runningBlocks,
+      nextBlock,
+      pullOffPriority
+    };
+  }
+
+  function remainingSecForBlock(b, nowMs) {
+    const endMs = blockStartMs(state.date, b.startMinutes) + b.durationMinutes * 60000;
+    return Math.round((endMs - nowMs) / 1000);
+  }
+
+  // ---------- Overlap Layout Engine (Google Calendar Style) ----------
+  // 仕様：
+  // - 開始時刻が同一のブロックは横並び（等幅複数列）
+  // - 開始時刻がズレて重複するブロックは遅い方を右オフセットして手前に重ね表示
+
+  function computeOverlapLayout(blocks) {
+    const items = blocks
+      .map((b) => ({
+        block: b,
+        start: b.startMinutes,
+        end: Math.max(b.startMinutes + 15, blockEndMin(b))
+      }))
+      .sort((a, b) => (a.start - b.start) || (b.end - a.end) || (a.block.id - b.block.id));
+
+    const results = [];
+    let cluster = [];
+    let clusterEnd = -1;
+
+    const flushCluster = (cl) => {
+      if (cl.length === 0) return;
+
+      // 開始時刻ごとにグループ化
+      const startGroups = [];
+      for (let i = 0; i < cl.length; i++) {
+        const it = cl[i];
+        const last = startGroups[startGroups.length - 1];
+        if (last && last.start === it.start) {
+          last.items.push(it);
+        } else {
+          startGroups.push({ start: it.start, items: [it] });
+        }
+      }
+
+      // 各開始時刻グループの「先に始まってまだ終わっていないグループ数」＝右オフセット段数(layer)
+      const placedGroups = [];
+      for (let gIdx = 0; gIdx < startGroups.length; gIdx++) {
+        const grp = startGroups[gIdx];
+        let layer = 0;
+        for (let p = 0; p < placedGroups.length; p++) {
+          const pg = placedGroups[p];
+          if (pg.maxEnd > grp.start) {
+            layer = Math.max(layer, pg.layer + 1);
+          }
+        }
+        const baseOffsetPct = Math.min(layer * 14, 42);
+        const availWidthPct = 100 - baseOffsetPct;
+        const n = grp.items.length;
+        const colWidthPct = availWidthPct / n;
+
+        let maxEnd = grp.start;
+        for (let k = 0; k < n; k++) {
+          const it = grp.items[k];
+          if (it.end > maxEnd) maxEnd = it.end;
+          results.push({
+            block: it.block,
+            leftPct: baseOffsetPct + colWidthPct * k,
+            widthPct: colWidthPct,
+            zIndex: 10 + layer * 2 + (n > 1 ? 0 : 1),
+            layer: layer
+          });
+        }
+        placedGroups.push({ start: grp.start, maxEnd: maxEnd, layer: layer });
+      }
+    };
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (cluster.length === 0) {
+        cluster = [it];
+        clusterEnd = it.end;
+      } else if (it.start < clusterEnd) {
+        cluster.push(it);
+        if (it.end > clusterEnd) clusterEnd = it.end;
+      } else {
+        flushCluster(cluster);
+        cluster = [it];
+        clusterEnd = it.end;
+      }
+    }
+    flushCluster(cluster);
+    return results;
   }
 
   // ---------- Mutations ----------
@@ -559,7 +722,7 @@
       await fn();
     } catch (err) {
       if (!err.isAuthError) {
-        setNotice(err.message || fallbackErr, true);
+        showToast(err.message || fallbackErr, { isError: true });
       }
     } finally {
       state.busy = false;
@@ -583,31 +746,24 @@
       if (r.alreadyStarted) {
         setNotice('今日はすでに開始しています。');
       } else if (r.deltaMinutes > 0) {
-        setNotice(
-          'おはようございます。予定より' + r.deltaMinutes + '分遅い開始です。最初のブロックを今から始め、後続の' + r.movedBlocks + '件を調整しました。'
-        );
+        setNotice('おはようございます。予定より' + r.deltaMinutes + '分遅い開始です（後続 ' + r.movedBlocks + '件調整）。');
       } else if (r.deltaMinutes < 0) {
-        setNotice(
-          'おはようございます。予定より' + (-r.deltaMinutes) + '分早い開始です。最初のブロックを今から始め、後続の' + r.movedBlocks + '件を前倒ししました。'
-        );
+        setNotice('おはようございます。予定より' + (-r.deltaMinutes) + '分早い開始です（後続 ' + r.movedBlocks + '件前倒し）。');
       } else {
         setNotice('おはようございます。今日を開始しました。');
       }
       if (r.day) applyDayPayload(r.day);
       renderAll();
-    }, '開始の記録に失敗しました。もう一度お試しください。');
+    }, '開始の記録に失敗しました。');
   }
 
   async function doEndDay() {
     await runBusyAction(async () => {
-      const r = await apiCall('endDay', {
-        date: state.date,
-        nowMs: Date.now()
-      });
+      const r = await apiCall('endDay', { date: state.date, nowMs: Date.now() });
       setNotice('おやすみなさい。引き戻しを終了しました。');
       if (r.day) applyDayPayload(r.day);
       renderAll();
-    }, '終了の記録に失敗しました。もう一度お試しください。');
+    }, '終了の記録に失敗しました。');
   }
 
   async function doCompleteBlock(block) {
@@ -617,56 +773,51 @@
         nowMs: Date.now(),
         fallbackStartMs: blockStartMs(block.date, block.startMinutes)
       });
+      closeDetailModal();
       const shift =
         r.deltaMinutes > 0
-          ? '予定より' + r.deltaMinutes + '分遅く終わったため、後続の' + r.movedBlocks + '件を後ろ倒ししました。'
+          ? '予定より' + r.deltaMinutes + '分遅く終了。'
           : r.deltaMinutes < 0
-            ? '予定より' + (-r.deltaMinutes) + '分早く終わったため、後続の' + r.movedBlocks + '件を前倒ししました。'
+            ? '予定より' + (-r.deltaMinutes) + '分早く終了（後続' + r.movedBlocks + '件前倒し）。'
             : '';
+      const avgNote = r.excludedFromAverage
+        ? '同時進行ありのため平均実績母数からは除外しました。'
+        : '平均約' + Math.round(r.averageMinutes) + '分（' + r.count + '回）。';
       const linkNote =
         r.taskLink === 'failed'
-          ? '（Google Tasksへの完了連携は失敗しました）'
+          ? '（Google Tasks連携失敗）'
           : r.taskLink === 'ok'
-            ? '（Google Tasksも完了にしました）'
+            ? '（Google Tasks完了済み）'
             : '';
-      setNotice(
-        '実績 ' + r.actualMinutes + '分を記録しました。' + shift +
-        'このタスクの平均は約' + Math.round(r.averageMinutes) + '分（' + r.count + '回）です。' + linkNote
-      );
+      showToast('「' + block.title + '」実績 ' + r.actualMinutes + '分を記録。' + shift + avgNote + linkNote);
       if (r.day) applyDayPayload(r.day);
       renderAll();
-    }, '完了の記録に失敗しました。もう一度お試しください。');
+    }, '完了の記録に失敗しました。');
   }
 
   async function doUncompleteBlock(block) {
     await runBusyAction(async () => {
       const r = await apiCall('uncompleteBlock', { id: block.id });
+      closeDetailModal();
       const msg =
         r.taskLink === 'failed'
-          ? 'ブロックを未完了に戻しました（Google Tasksへの取り消し連携は失敗しました）。'
+          ? '未完了に戻しました（Google Tasks取り消し連携は失敗）。'
           : r.taskLink === 'ok'
-            ? 'ブロックを未完了に戻しました（Google Tasksも未完了に戻しました）。'
-            : 'ブロックを未完了に戻しました。';
-      setNotice(msg);
+            ? '未完了に戻しました（Google Tasksも未完了に戻しました）。'
+            : '「' + block.title + '」を未完了に戻しました。';
+      showToast(msg);
       if (r.day) applyDayPayload(r.day);
       renderAll();
-    }, '取り消しに失敗しました。もう一度お試しください。');
+    }, '取り消しに失敗しました。');
   }
 
   async function doShiftDay() {
     await runBusyAction(async () => {
-      const r = await apiCall('shiftDay', {
-        date: state.date,
-        nowMinutes: minutesOfDayNow()
-      });
-      setNotice(
-        r.moved > 0
-          ? '残りのブロックを再配置しました（' + r.moved + '件移動）。'
-          : '再配置の必要なブロックはありませんでした。'
-      );
+      const r = await apiCall('shiftDay', { date: state.date, nowMinutes: minutesOfDayNow() });
+      showToast(r.moved > 0 ? '残りのブロックを再配置しました（' + r.moved + '件移動）。' : '再配置の必要なブロックはありませんでした。');
       if (r.day) applyDayPayload(r.day);
       renderAll();
-    }, '再配置に失敗しました。もう一度お試しください。');
+    }, '再配置に失敗しました。');
   }
 
   async function doPauseDetection() {
@@ -677,16 +828,16 @@
         args: { minutes: 30 }
       });
       if (data.detectionStatus) state.detectionStatus = data.detectionStatus;
-      setNotice(data.message || (data.ok ? '一時停止しました（30分）。' : '一時停止できませんでした。'), !data.ok);
+      showToast(data.message || (data.ok ? '一時停止しました（30分）。' : '一時停止できませんでした。'), { isError: !data.ok });
       renderAll();
-    }, '一時停止の送信に失敗しました。もう一度お試しください。');
+    }, '一時停止の送信に失敗しました。');
   }
 
   async function doUnpauseDetection() {
     await runBusyAction(async () => {
       const r = await apiCall('unpauseDetection', {});
       if (r.detectionStatus) state.detectionStatus = r.detectionStatus;
-      setNotice(r.message || '一時停止を解除しました。');
+      showToast(r.message || '一時停止を解除しました。');
       renderAll();
     }, '一時停止の解除に失敗しました。');
   }
@@ -694,9 +845,9 @@
   async function doAddBlock(values) {
     await runBusyAction(async () => {
       const r = await apiCall('addBlock', Object.assign({ date: state.date }, values));
-      state.showAddForm = false;
+      closeEditorModal();
       if (r.day) applyDayPayload(r.day);
-      setNotice('ブロック「' + values.title + '」を追加しました。');
+      showToast('「' + values.title + '」を追加しました。');
       renderAll();
     }, 'ブロックの追加に失敗しました。');
   }
@@ -704,9 +855,9 @@
   async function doUpdateBlock(id, values) {
     await runBusyAction(async () => {
       const r = await apiCall('updateBlock', Object.assign({ id: id }, values));
-      state.editingId = null;
+      closeEditorModal();
       if (r.day) applyDayPayload(r.day);
-      setNotice('ブロックを更新しました。');
+      showToast('ブロックを更新しました。');
       renderAll();
     }, 'ブロックの更新に失敗しました。');
   }
@@ -715,9 +866,10 @@
     if (!window.confirm('「' + block.title + '」を削除しますか？')) return;
     await runBusyAction(async () => {
       const r = await apiCall('deleteBlock', { id: block.id });
-      if (state.editingId === block.id) state.editingId = null;
+      closeDetailModal();
+      closeEditorModal();
       if (r.day) applyDayPayload(r.day);
-      setNotice('ブロックを削除しました。');
+      showToast('「' + block.title + '」を削除しました。');
       renderAll();
     }, 'ブロックの削除に失敗しました。');
   }
@@ -725,11 +877,13 @@
   async function doCorrectActual(id, minutes) {
     await runBusyAction(async () => {
       const r = await apiCall('correctActualMinutes', { id: id, actualMinutes: minutes });
-      state.editingId = null;
+      closeDetailModal();
+      closeEditorModal();
       if (r.day) applyDayPayload(r.day);
-      setNotice(
-        '実績を' + minutes + '分に訂正しました。このタスクの平均は約' + Math.round(r.averageMinutes) + '分（' + r.count + '回）です。'
-      );
+      const msg = r.excludedFromAverage
+        ? '実績を' + minutes + '分に訂正しました（同時進行のため平均母数外）。'
+        : '実績を' + minutes + '分に訂正しました（平均約' + Math.round(r.averageMinutes) + '分・' + r.count + '回）。';
+      showToast(msg);
       renderAll();
     }, '実績の訂正に失敗しました。');
   }
@@ -737,21 +891,103 @@
   async function doSetDepartureReason(id, reason) {
     await runBusyAction(async () => {
       const r = await apiCall('setDepartureReason', { id: id, reason: reason });
-      state.pendingReasonId = null;
       closeReasonModal();
       if (r.day) applyDayPayload(r.day);
       renderAll();
     }, '理由の保存に失敗しました。');
   }
 
+  /**
+   * ドラッグドロップ後の即時 move_block 送信（デバウンスなし・楽観的更新＋失敗時ロールバック）
+   */
+  async function commitDragMove(blockId, newStartMin, mode) {
+    const prevSnapshot = cloneBlocks(state.blocks);
+    const target = state.blocks.find((b) => b.id === blockId);
+    if (!target) return;
+
+    // 1) 即座に楽観的更新
+    target.startMinutes = newStartMin;
+    target.pinned = true;
+    state.blocks.sort((a, b) => (a.startMinutes - b.startMinutes) || (a.id - b.id));
+    renderAll();
+
+    // 2) デバウンスなしで即座に GAS doPost(move_block) 送信
+    const requestId = newUuid();
+    try {
+      const res = await postGas({
+        action: 'move_block',
+        session_token: state.sessionToken,
+        request_id: requestId,
+        block_id: blockId,
+        start_min: newStartMin,
+        mode: mode
+      });
+
+      if (!res || res.ok === false) {
+        // 拒否（24:00超過・ロック失敗等）→ 元の位置へ戻して理由をトースト表示
+        state.blocks = prevSnapshot;
+        renderAll();
+        showToast((res && res.error) || '移動できませんでした。元の位置に戻しました。', { isError: true });
+        return;
+      }
+
+      if (res.day) applyDayPayload(res.day);
+      renderAll();
+
+      const movedTarget = state.blocks.find((b) => b.id === blockId);
+      const finalStart = movedTarget ? movedTarget.startMinutes : newStartMin;
+      const prefix = shortDatePrefix(state.date);
+      showToast(prefix + ' ' + fmtMin(finalStart) + ' に移動しました', {
+        undoDiffs: Array.isArray(res.moved_diffs) ? res.moved_diffs : []
+      });
+    } catch (err) {
+      if (err.isAuthError) return;
+      state.blocks = prevSnapshot;
+      renderAll();
+      showToast(err.message || '通信エラーのため元の位置に戻しました。', { isError: true });
+    }
+  }
+
+  /**
+   * トースト「元に戻す」タップ時（All-or-Nothing undo_move）
+   */
+  async function doUndoMove() {
+    const diffs = state.lastUndoDiffs;
+    if (!Array.isArray(diffs) || diffs.length === 0) return;
+
+    const undoBtn = $('btn-toast-undo');
+    undoBtn.disabled = true;
+    const requestId = newUuid();
+
+    try {
+      const res = await postGas({
+        action: 'undo_move',
+        session_token: state.sessionToken,
+        request_id: requestId,
+        moved_diffs: diffs
+      });
+
+      if (!res || res.ok === false) {
+        showToast((res && res.error) || '状態が更新されたため元に戻せませんでした', { isError: true });
+        loadDay(false);
+        return;
+      }
+
+      if (res.day) applyDayPayload(res.day);
+      renderAll();
+      showToast('移動を元に戻しました');
+    } catch (err) {
+      if (err.isAuthError) return;
+      showToast('状態が更新されたため元に戻せませんでした', { isError: true });
+      loadDay(false);
+    }
+  }
+
   async function doSyncServerNow() {
     await runBusyAction(async () => {
       const r = await apiCall('syncScheduleNow', {});
-      closeSettingsModal();
-      setNotice(
-        'サーバー同期を実行しました（コマンド適用:' + (r.commandsApplied || 0) +
-        '件 / 開始:' + (r.started || 0) + ' / 完了:' + (r.completed || 0) + '）。'
-      );
+      closeMenuModal();
+      showToast('サーバー同期完了（rev=' + (r.rev || state.rev) + ' / 開始:' + (r.started || 0) + ' / 完了:' + (r.completed || 0) + '）');
       await loadDay(false);
     }, 'サーバー同期に失敗しました。');
   }
@@ -763,8 +999,40 @@
       }
     } catch (e) {}
     clearStoredSession();
-    closeSettingsModal();
+    closeMenuModal();
     showAuthScreen('ログアウトしました。', false);
+  }
+
+  /**
+   * ダッシュボード流用：SW 更新 ＋ 全キャッシュ削除 ＋ 強制再読み込み
+   */
+  async function doForceUpdateApp() {
+    const btn = $('btn-force-update');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '更新中…';
+    }
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(async (reg) => {
+          try { await reg.update(); } catch (e) {}
+          if (reg.waiting) {
+            try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+          }
+          try { await reg.unregister(); } catch (e) {}
+        }));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch (e) {}
+
+    // キャッシュバスター付きで強制リロード
+    const url = new URL(window.location.href);
+    url.searchParams.set('_v', String(Date.now()));
+    window.location.replace(url.toString());
   }
 
   // ---------- Rendering ----------
@@ -780,7 +1048,7 @@
     banner.classList.remove('hidden');
   }
 
-  function renderTopStatus(hero) {
+  function renderTopStatus(model) {
     const chip = $('top-status-chip');
     const dot = $('top-status-dot');
     const text = $('top-status-text');
@@ -797,8 +1065,11 @@
       dot.classList.add('paused');
       const remMin = Math.max(1, Math.ceil((det.pausedUntilMs - Date.now()) / 60000));
       text.textContent = '一時停止 ' + remMin + '分';
-    } else if (hero.currentBlock) {
-      const m = hero.currentBlock.mode;
+    } else if (model.activeBlocks.length >= 2) {
+      dot.classList.add(model.pullOffPriority ? 'ok' : 'active');
+      text.textContent = '同時進行 ' + model.activeBlocks.length + '件';
+    } else if (model.activeBlocks.length === 1) {
+      const m = model.activeBlocks[0].mode;
       if (m === 'focus' || m === 'search' || m === 'paper') dot.classList.add('active');
       else dot.classList.add('ok');
       text.textContent = MODE_META[m].label;
@@ -811,8 +1082,47 @@
         text.textContent = 'おやすみ待ち';
       }
     } else {
-      text.textContent = '待機';
+      dot.classList.add('ok');
+      text.textContent = 'エアポケット';
     }
+  }
+
+  function buildRenderSignature(model) {
+    return [
+      state.activeTab,
+      state.editMode,
+      state.dragMode,
+      state.date,
+      state.rev,
+      model.dayStarted,
+      model.dayEnded,
+      model.runningBlocks.map((b) => b.id + ':' + b.status + ':' + b.overlapped_during_run).join(','),
+      model.nextBlock ? model.nextBlock.id : 'none',
+      model.nowMin >= 22 * 60 ? 'late' : 'early'
+    ].join('|');
+  }
+
+  function renderTabsUI() {
+    const isNow = state.activeTab === 'now';
+    $('tab-now').classList.toggle('active', isNow);
+    $('tab-now').setAttribute('aria-selected', String(isNow));
+    $('tab-timeline').classList.toggle('active', !isNow);
+    $('tab-timeline').setAttribute('aria-selected', String(!isNow));
+
+    $('panel-now').classList.toggle('hidden', !isNow);
+    $('panel-timeline').classList.toggle('hidden', isNow);
+
+    // 編集モードUI
+    const editBtn = $('btn-toggle-edit');
+    editBtn.textContent = state.editMode ? '完了' : '編集';
+    editBtn.classList.toggle('is-editing', state.editMode);
+    $('edit-mode-bar').classList.toggle('hidden', !state.editMode);
+
+    const isPush = state.dragMode === 'push';
+    $('btn-drag-push').classList.toggle('active', isPush);
+    $('btn-drag-push').setAttribute('aria-checked', String(isPush));
+    $('btn-drag-overlap').classList.toggle('active', !isPush);
+    $('btn-drag-overlap').setAttribute('aria-checked', String(!isPush));
   }
 
   function renderAll() {
@@ -821,6 +1131,7 @@
     $('btn-jump-today').classList.toggle('hidden', isToday);
 
     renderNotice();
+    renderTabsUI();
 
     $('state-loading').classList.toggle('hidden', !state.loading);
     const errEl = $('state-error');
@@ -838,61 +1149,52 @@
     }
     content.classList.remove('hidden');
 
-    const hero = computeHeroView();
-    state.lastHeroSignature = buildHeroSignature(hero);
+    const model = computeActiveModels();
+    state.lastRenderSignature = buildRenderSignature(model);
 
-    renderTopStatus(hero);
-    renderLifecycle(hero);
-    renderHero(hero);
-    renderTimeline(hero);
-    renderEditor();
-    renderStats();
+    renderTopStatus(model);
+
+    if (state.activeTab === 'now') {
+      renderLifecycle(model);
+      renderNowActiveSection(model);
+      renderMiniTimeline(model);
+      renderStats();
+    } else {
+      renderFullTimeline(model);
+    }
   }
 
-  function buildHeroSignature(hero) {
-    return [
-      state.date,
-      hero.isToday,
-      hero.dayStarted,
-      hero.dayEnded,
-      hero.heroMode,
-      hero.heroBlock ? hero.heroBlock.id + ':' + hero.heroBlock.status : 'none',
-      hero.nextBlock ? hero.nextBlock.id : 'none',
-      hero.nowMin >= 22 * 60 ? 'late' : 'early'
-    ].join('|');
-  }
-
-  function renderLifecycle(hero) {
+  function renderLifecycle(model) {
     const slot = $('lifecycle-slot');
     const ds = state.dayState;
     let html = '';
 
-    if (hero.isToday && ds && !ds.dayStarted && state.blocks.length > 0) {
+    if (model.isToday && ds && !ds.dayStarted && state.blocks.length > 0) {
       html +=
         '<section aria-label="おはよう" class="card card-accent">' +
           '<p class="card-title">今日はまだ始まっていません</p>' +
-          '<p class="dim-text" style="margin:6px 0 0;">「おはよう」を押すまで、ブロックは自動で開始・完了しません。押した時刻から最初のブロックを開始し、後続を前倒し／押し出しします（固定ブロックは動きません）。</p>' +
-          '<button type="button" id="btn-start-day" data-busy-lock class="btn btn-lg btn-primary btn-full" style="margin-top:14px;">おはよう</button>' +
+          '<p class="dim-text" style="margin:6px 0 0;">「おはよう」を押すまで自動開始・完了は止まっています。押した時刻から最初のブロックを開始し、後続を前倒し／押し出しします。</p>' +
+          '<button type="button" id="btn-start-day" data-busy-lock class="btn btn-lg btn-primary btn-full" style="margin-top:12px;">おはよう</button>' +
         '</section>';
-    } else if (hero.isToday && ds && ds.dayEnded) {
+    } else if (model.isToday && ds && ds.dayEnded) {
       html +=
         '<section aria-label="就寝済み" class="card" style="text-align:center;">' +
           '<p style="margin:0;font-weight:800;">就寝：' + escHtml(ds.sleptAt ? fmtDateTime(ds.sleptAt) : '—') + '</p>' +
           (ds.autoEnded
-            ? '<p class="dim-text" style="margin:6px 0 0;">「おやすみ」が押されなかったため、翌朝4:00に自動で終了しました（寝落ち／未押下）。</p>'
+            ? '<p class="dim-text" style="margin:6px 0 0;">「おやすみ」未押下のため翌朝4:00に自動終了しました（寝落ちリセット）。</p>'
             : '') +
         '</section>';
-    } else if (hero.isToday && ds && ds.awaitingSleep) {
-      const past22 = hero.nowMin >= 22 * 60;
+    } else if (model.isToday && ds && ds.awaitingSleep) {
+      const past22 = model.nowMin >= 22 * 60;
       html +=
         '<section aria-label="おやすみ" class="card card-accent">' +
           '<p class="card-title">おやすみ待ち</p>' +
           '<p class="dim-text" style="margin:6px 0 0;">' +
             (past22
-              ? '22:00を過ぎています。「おやすみ」を押すまで引き戻しがON（集中モード）です。'
-              : '今日の予定は終わりました。22:00までは生活モード、22:00を過ぎると「おやすみ」を押すまで引き戻しがONになります。') +
+              ? '22:00を過ぎています。「おやすみ」を押すまで引き戻しON（集中モード）です。'
+              : '今日の予定は終わりました。22:00から「おやすみ」まで引き戻しONになります。') +
           '</p>' +
-          '<button type="button" id="btn-end-day" data-busy-lock class="btn btn-lg btn-primary btn-full" style="margin-top:14px;">おやすみ</button>' +
+          '<button type="button" id="btn-end-day" data-busy-lock class="btn btn-lg btn-primary btn-full" style="margin-top:12px;">おやすみ</button>' +
         '</section>';
     }
 
@@ -901,102 +1203,10 @@
     }
 
     slot.innerHTML = html;
-
     const btnStart = $('btn-start-day');
     if (btnStart) btnStart.addEventListener('click', doStartDay);
     const btnEnd = $('btn-end-day');
     if (btnEnd) btnEnd.addEventListener('click', doEndDay);
-  }
-
-  function buildHeroHintText(hero) {
-    const b = hero.heroBlock;
-    if (!b) return '';
-    if (isClassBlock(b)) {
-      return b.status === 'active'
-        ? '授業ブロック：予定時刻に自動で終わります。早く終わったときは「この作業終わり」を押すと、その時刻で完了になります。'
-        : '授業ブロック：予定時刻に自動で開始・終了します。';
-    }
-    if (hero.heroMode === 'current') {
-      if (b.status === 'active') {
-        if (hero.heroRemainingSec != null && hero.heroRemainingSec < 0) {
-          return '予定を過ぎても計測中です。「終わり」を押した時刻までが実績になり、後ろの予定はその分ずれます。押さなければ次の固定ブロック（授業など）の開始時刻まで計測が続き、その時刻に自動で終わります（固定ブロックが無い日は、押すまで終わりません）。超過で実施できなかった勉強ブロックは、その日の残りの空き時間へ入れ直されます。';
-        }
-        return '自動で開始済みです。早く終わったら「この作業終わり」を押してください（後ろの予定が前倒しになります）。押さなければ次の固定ブロック（授業など）の開始時刻まで計測が続き、遅れた分も含めて実績に記録されます（固定ブロックが無い場合は、「終わり」を押すまで計測が続きます）。';
-      }
-      return '予定時刻に自動で開始されます。';
-    }
-    return '予定時刻に自動で開始されます。';
-  }
-
-  function renderHero(hero) {
-    const sec = $('hero-section');
-    const b = hero.heroBlock;
-
-    if (!b) {
-      const ds = state.dayState;
-      const title = state.blocks.length === 0
-        ? 'ブロックがまだありません'
-        : '今日のブロックはすべて終了しました';
-      const sub = state.blocks.length === 0
-        ? '下の「ブロックを追加」から今日の予定を組み立ててください。'
-        : (ds && ds.awaitingSleep && !ds.dayEnded)
-          ? '上の「おやすみ」を押すと1日が終了します。'
-          : 'お疲れさまでした。';
-
-      sec.innerHTML =
-        '<div class="hero-empty">' +
-          '<h2>' + escHtml(title) + '</h2>' +
-          '<p>' + escHtml(sub) + '</p>' +
-        '</div>' +
-        (hero.isToday ? renderPauseControlsHtml() : '');
-      bindPauseControls();
-      return;
-    }
-
-    const meta = MODE_META[b.mode] || MODE_META.focus;
-    const statusLabel = hero.heroMode === 'current'
-      ? (b.status === 'active' ? '実行中' : '今のブロック')
-      : '次のブロック';
-    const isOverdue = hero.heroMode === 'current' && hero.heroRemainingSec != null && hero.heroRemainingSec < 0;
-    const timerLabel = hero.heroMode === 'current'
-      ? (isOverdue ? '予定を超過しています' : '残り時間')
-      : '開始まで';
-    const nextText = hero.heroMode === 'current' && hero.nextBlock
-      ? '　次：' + hero.nextBlock.title + '（' + fmtMin(hero.nextBlock.startMinutes) + '〜）'
-      : '';
-
-    let actionsHtml = '';
-    if (hero.isToday) {
-      actionsHtml += '<div class="hero-actions">';
-      if (hero.heroMode === 'current' && b.status === 'active') {
-        actionsHtml +=
-          '<button type="button" id="btn-hero-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>';
-      }
-      actionsHtml += '<p id="hero-hint-text" class="hero-hint">' + escHtml(buildHeroHintText(hero)) + '</p>';
-      actionsHtml +=
-        '<button type="button" id="btn-shift-day" data-busy-lock class="btn btn-md btn-amber btn-full">崩れた（残りを再配置）</button>';
-      actionsHtml += renderPauseControlsHtml();
-      actionsHtml += '</div>';
-    }
-
-    sec.innerHTML =
-      '<div class="hero-meta">' +
-        '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
-        '<span class="dim-text">' + escHtml(statusLabel) + '</span>' +
-        '<span class="hero-range mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
-      '</div>' +
-      '<h1 class="hero-title">' + escHtml(b.title) + '</h1>' +
-      '<p id="hero-timer-text" class="hero-timer mono' + (isOverdue ? ' overdue' : '') + '">' +
-        (hero.heroRemainingSec != null ? fmtCountdown(hero.heroRemainingSec) : '--:--:--') +
-      '</p>' +
-      '<p id="hero-timer-sub" class="hero-sub">' + escHtml(timerLabel + nextText) + '</p>' +
-      actionsHtml;
-
-    const btnComplete = $('btn-hero-complete');
-    if (btnComplete) btnComplete.addEventListener('click', () => doCompleteBlock(b));
-    const btnShift = $('btn-shift-day');
-    if (btnShift) btnShift.addEventListener('click', doShiftDay);
-    bindPauseControls();
   }
 
   function renderPauseControlsHtml() {
@@ -1005,170 +1215,671 @@
     const max = det ? (det.pauseMaxPerDay || 3) : 3;
     const pausedActive = det && det.pausedUntilMs && det.pausedUntilMs > Date.now();
 
-    let html = '<div class="pause-box">';
+    let html = '';
     if (pausedActive) {
       const remSec = Math.max(0, Math.round((det.pausedUntilMs - Date.now()) / 1000));
       html +=
         '<div class="pause-active-banner">' +
           '<span id="pause-countdown-text">一時停止中（残り ' + escHtml(fmtDurationSec(remSec)) + '）</span>' +
-          '<button type="button" id="btn-unpause" data-busy-lock class="btn btn-sm btn-outline">解除</button>' +
+          '<button type="button" id="btn-unpause" data-busy-lock class="btn btn-xs btn-outline">解除</button>' +
         '</div>';
     }
     html +=
-      '<button type="button" id="btn-pause" data-busy-lock class="btn btn-md btn-outline btn-full"' +
-        (used >= max ? ' disabled' : '') + '>' +
-        '一時停止（30分）' + (det ? '　[' + used + '/' + max + '回]' : '') +
-      '</button>' +
-      '<p class="pause-hint">ショートカット検知を30分止めます。自己申告扱いになります（1日' + max + '回まで）</p>' +
-    '</div>';
+      '<div class="hero-actions-row">' +
+        '<button type="button" id="btn-shift-day" data-busy-lock class="btn btn-sm btn-amber">崩れた（再配置）</button>' +
+        '<button type="button" id="btn-pause" data-busy-lock class="btn btn-sm btn-outline"' +
+          (used >= max ? ' disabled' : '') + '>一時停止30分' + (det ? ' [' + used + '/' + max + ']' : '') + '</button>' +
+      '</div>';
     return html;
   }
 
-  function bindPauseControls() {
-    const btnPause = $('btn-pause');
-    if (btnPause) btnPause.addEventListener('click', doPauseDetection);
-    const btnUnpause = $('btn-unpause');
-    if (btnUnpause) btnUnpause.addEventListener('click', doUnpauseDetection);
+  function bindPauseAndShift() {
+    const bShift = $('btn-shift-day');
+    if (bShift) bShift.addEventListener('click', doShiftDay);
+    const bPause = $('btn-pause');
+    if (bPause) bPause.addEventListener('click', doPauseDetection);
+    const bUnpause = $('btn-unpause');
+    if (bUnpause) bUnpause.addEventListener('click', doUnpauseDetection);
   }
 
-  function renderTimeline(hero) {
-    const slot = $('timeline-slot');
-    const countEl = $('timeline-count');
-    countEl.textContent = state.blocks.length > 0 ? state.blocks.length + '件' : '';
+  /**
+   * 「いま」タブ上部：進行中カード（1件＝大カード、2件以上＝コンパクト連結カード、0件＝エアポケット/次ブロック）
+   */
+  function renderNowActiveSection(model) {
+    const sec = $('now-active-section');
+    const running = model.runningBlocks;
 
-    if (state.blocks.length === 0) {
-      slot.innerHTML = '<p class="dim-text">この日のブロックはありません。</p>';
+    if (running.length >= 2) {
+      // 同時進行（2件以上）を縦にコンパクト連結表示・各カードで独立して「終わり」可能
+      const cardsHtml = running.map((b) => {
+        const meta = MODE_META[b.mode] || MODE_META.focus;
+        const rem = remainingSecForBlock(b, model.nowMs);
+        const isOver = rem < 0;
+        const canFinish = b.status === 'active' && !isClassBlock(b);
+        return (
+          '<div class="concurrent-card">' +
+            '<div class="concurrent-top">' +
+              '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">' +
+                '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
+                (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
+                (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
+                (b.taskId ? '<span class="badge-tag link">院試連動</span>' : '') +
+                (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行</span>' : '') +
+              '</div>' +
+              '<span class="dim-text-xs mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
+            '</div>' +
+            '<p class="concurrent-title">' + escHtml(b.title) + '</p>' +
+            '<div class="concurrent-bottom">' +
+              '<span class="concurrent-timer mono' + (isOver ? ' overdue' : '') + '" data-timer-id="' + b.id + '">' +
+                fmtCountdown(rem) +
+              '</span>' +
+              (canFinish
+                ? '<button type="button" class="btn btn-sm btn-primary" data-busy-lock data-complete-id="' + b.id + '">この作業終わり</button>'
+                : '<span class="dim-text-xs">' + (isClassBlock(b) ? '授業（自動完了）' : '開始待ち') + '</span>') +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      sec.innerHTML =
+        '<div class="concurrent-stack">' +
+          '<div class="concurrent-banner">' +
+            '<span>同時進行中（' + running.length + '件）</span>' +
+            '<span style="color:' + (model.pullOffPriority ? 'var(--ok)' : 'var(--accent)') + ';">' +
+              (model.pullOffPriority ? '生活/固定枠優先：引き戻しOFF' : '引き戻しON（平均母数外）') +
+            '</span>' +
+          '</div>' +
+          cardsHtml +
+          (model.isToday ? '<div class="concurrent-footer">' + renderPauseControlsHtml() + '</div>' : '') +
+        '</div>';
+
+      sec.querySelectorAll('button[data-complete-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = Number(btn.getAttribute('data-complete-id'));
+          const blk = state.blocks.find((x) => x.id === id);
+          if (blk) doCompleteBlock(blk);
+        });
+      });
+      bindPauseAndShift();
       return;
     }
 
-    const itemsHtml = state.blocks.map((b) => {
+    if (running.length === 1) {
+      const b = running[0];
       const meta = MODE_META[b.mode] || MODE_META.focus;
-      const isCurrent = hero.currentBlock && hero.currentBlock.id === b.id;
-      const autoLabel = isClassBlock(b)
-        ? '授業・自動で開始／完了（早く終われば「終わり」）'
-        : b.fixed
-          ? '固定・自動で開始／完了'
-          : '自動で開始';
+      const rem = remainingSecForBlock(b, model.nowMs);
+      const isOver = rem < 0;
+      const canFinish = model.isToday && b.status === 'active' && !isClassBlock(b);
+      const nextText = model.nextBlock
+        ? '　次：' + model.nextBlock.title + '（' + fmtMin(model.nextBlock.startMinutes) + '〜）'
+        : '';
 
-      let statusText = b.durationMinutes + '分';
-      if (b.status === 'done') {
-        statusText = b.actualMinutes === 0
-          ? '未実施'
-          : '完了・実績' + (b.actualMinutes != null ? b.actualMinutes : '?') + '分';
-      } else if (b.status === 'active') {
-        statusText = '実行中';
-      }
-
-      let btns = '';
-      if (hero.isToday && b.status === 'active') {
-        btns += '<button type="button" class="btn btn-sm btn-primary" data-busy-lock data-act="complete" data-id="' + b.id + '">終わり</button>';
-      }
-      if (b.status === 'done') {
-        btns += '<button type="button" class="btn btn-sm btn-outline" data-busy-lock data-act="uncomplete" data-id="' + b.id + '">取り消し（未完了に戻す）</button>';
-      }
-      btns += '<button type="button" class="btn btn-sm btn-outline" data-act="edit" data-id="' + b.id + '">編集</button>';
-      btns += '<button type="button" class="btn btn-sm btn-danger-outline" data-busy-lock data-act="delete" data-id="' + b.id + '">削除</button>';
-
-      return (
-        '<li class="block-item' + (isCurrent ? ' is-current' : '') + (b.status === 'done' ? ' is-done' : '') + '"' +
-          (isCurrent ? ' style="border-color:' + meta.color + ';"' : '') + '>' +
-          '<div class="block-top">' +
-            '<span class="block-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
-            '<span class="mode-pill mode-pill-sm" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
-            (b.fixed ? '<span class="block-tag">固定</span>' : '') +
-            (b.taskId ? '<span class="block-tag block-tag-link">院試連動</span>' : '') +
-            (b.status !== 'done' ? '<span class="dim-text" style="font-size:12px;">' + escHtml(autoLabel) + '</span>' : '') +
-            '<span class="block-status' + (b.status === 'active' ? ' active' : '') + '">' + escHtml(statusText) + '</span>' +
+      sec.innerHTML =
+        '<div class="card">' +
+          '<div class="hero-meta">' +
+            '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
+            '<span class="dim-text">' + (b.status === 'active' ? '実行中' : '開始時刻') + '</span>' +
+            (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
+            (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
+            (b.taskId ? '<span class="badge-tag link">院試連動</span>' : '') +
+            (b.overlapped_during_run ? '<span class="badge-tag overlap">同時あり・平均外</span>' : '') +
+            '<span class="hero-range mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
           '</div>' +
-          '<p class="block-title">' + escHtml(b.title) + '</p>' +
-          '<div class="block-actions">' + btns + '</div>' +
-        '</li>'
-      );
-    }).join('');
+          '<h1 class="hero-title">' + escHtml(b.title) + '</h1>' +
+          '<p class="hero-timer mono' + (isOver ? ' overdue' : '') + '" data-timer-id="' + b.id + '">' +
+            fmtCountdown(rem) +
+          '</p>' +
+          '<p id="hero-sub-line" class="hero-sub">' + escHtml((isOver ? '予定を超過しています' : '残り時間') + nextText) + '</p>' +
+          (model.isToday
+            ? '<div class="hero-actions">' +
+                (canFinish
+                  ? '<button type="button" id="btn-hero-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>'
+                  : (isClassBlock(b) ? '<p class="dim-text-xs" style="text-align:center;">授業ブロック：予定時刻に自動で開始／完了します</p>' : '')) +
+                renderPauseControlsHtml() +
+              '</div>'
+            : '') +
+        '</div>';
 
-    slot.innerHTML = '<ul class="timeline-list">' + itemsHtml + '</ul>';
+      const btnComp = $('btn-hero-complete');
+      if (btnComp) btnComp.addEventListener('click', () => doCompleteBlock(b));
+      bindPauseAndShift();
+      return;
+    }
 
-    slot.querySelectorAll('button[data-act]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = Number(btn.getAttribute('data-id'));
-        const act = btn.getAttribute('data-act');
-        const target = state.blocks.find((x) => x.id === id);
-        if (!target) return;
-        if (act === 'complete') doCompleteBlock(target);
-        else if (act === 'uncomplete') doUncompleteBlock(target);
-        else if (act === 'edit') {
-          state.editingId = id;
-          state.showAddForm = false;
-          renderEditor();
-          $('editor-section').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } else if (act === 'delete') doDeleteBlock(target);
+    // 進行中 0 件（エアポケット／開始待ち／終了済み）
+    let bodyHtml = '';
+    if (model.isToday && model.nextBlock) {
+      const rem = Math.round((blockStartMs(state.date, model.nextBlock.startMinutes) - model.nowMs) / 1000);
+      const meta = MODE_META[model.nextBlock.mode] || MODE_META.focus;
+      bodyHtml =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+          '<span class="air-pocket-pill">エアポケット・引き戻しOFF</span>' +
+          '<span class="dim-text-xs mono">次 ' + fmtMin(model.nextBlock.startMinutes) + '〜</span>' +
+        '</div>' +
+        '<p class="hero-title" style="font-size:20px;margin-top:10px;">次：' + escHtml(model.nextBlock.title) +
+          ' <span class="mode-pill" style="background-color:' + meta.color + ';vertical-align:middle;">' + escHtml(meta.label) + '</span></p>' +
+        '<p id="next-countdown" class="hero-timer mono" style="font-size:38px;">' + fmtCountdown(rem) + '</p>' +
+        '<p class="hero-sub">開始まで</p>';
+    } else {
+      bodyHtml =
+        '<div style="text-align:center;padding:12px 4px;">' +
+          '<p class="card-title">' + (state.blocks.length === 0 ? 'ブロックがまだありません' : '進行中のブロックはありません') + '</p>' +
+          '<p class="dim-text" style="margin:6px 0 0;">' +
+            (state.blocks.length === 0
+              ? '「タイムライン」タブの「＋ 追加」から予定を作成できます。'
+              : (state.dayState && state.dayState.awaitingSleep && !state.dayState.dayEnded)
+                ? '上の「おやすみ」を押すと1日が終了します。'
+                : 'お疲れさまでした。') +
+          '</p>' +
+        '</div>';
+    }
+
+    sec.innerHTML =
+      '<div class="card">' +
+        bodyHtml +
+        (model.isToday ? '<div class="hero-actions">' + renderPauseControlsHtml() + '</div>' : '') +
+      '</div>';
+    bindPauseAndShift();
+  }
+
+  /**
+   * 共通の縦時間軸グリッド描画（ミニタイムライン & フルタイムライン両用）
+   */
+  function renderCalendarGrid(container, opts) {
+    const startMin = opts.startMin;
+    const endMin = opts.endMin;
+    const pxPerMin = opts.pxPerMin;
+    const isFull = Boolean(opts.isFull);
+    const isEdit = Boolean(opts.isEdit);
+    const totalHeight = Math.max(120, Math.round((endMin - startMin) * pxPerMin));
+
+    container.style.height = totalHeight + 'px';
+
+    // 1) 時間線（1時間ごと＋30分点線）
+    let gridHtml = '';
+    const firstHour = Math.ceil(startMin / 60);
+    const lastHour = Math.floor(endMin / 60);
+    for (let h = firstHour; h <= lastHour; h++) {
+      const m = h * 60;
+      const top = Math.round((m - startMin) * pxPerMin);
+      gridHtml +=
+        '<div class="cal-hour-row" style="top:' + top + 'px;">' +
+          '<span class="cal-hour-label mono">' + pad2(h) + ':00</span>' +
+        '</div>';
+      if (m + 30 < endMin) {
+        const halfTop = Math.round((m + 30 - startMin) * pxPerMin);
+        gridHtml += '<div class="cal-hour-row half" style="top:' + halfTop + 'px;"></div>';
+      }
+    }
+
+    // 2) 表示対象ブロックの抽出＆重複レイアウト計算
+    const visibleBlocks = state.blocks.filter((b) => {
+      const bEnd = blockEndMin(b);
+      return bEnd > startMin && b.startMinutes < endMin;
+    });
+    const laidOut = computeOverlapLayout(visibleBlocks);
+
+    let eventsHtml = '';
+    for (let i = 0; i < laidOut.length; i++) {
+      const item = laidOut[i];
+      const b = item.block;
+      const meta = MODE_META[b.mode] || MODE_META.focus;
+      const clampedStart = Math.max(startMin, b.startMinutes);
+      const rawEnd = blockEndMin(b);
+      const clampedEnd = Math.min(endMin, Math.max(b.startMinutes + 10, rawEnd));
+
+      const topPx = Math.round((clampedStart - startMin) * pxPerMin);
+      const heightPx = Math.max(26, Math.round((clampedEnd - clampedStart) * pxPerMin) - 2);
+      const canDrag = isFull && isEdit && b.status === 'scheduled' && !b.fixed;
+
+      const statusBadge = b.status === 'done'
+        ? (b.actualMinutes === 0 ? '未実施' : '完了' + (b.actualMinutes != null ? ' ' + b.actualMinutes + '分' : ''))
+        : (b.status === 'active' ? '実行中' : b.durationMinutes + '分');
+
+      let miniBtnsHtml = '';
+      if (isFull && isEdit && heightPx >= 46) {
+        miniBtnsHtml = '<div class="cal-event-mini-actions">';
+        if (b.status === 'done') {
+          miniBtnsHtml += '<button type="button" class="cal-mini-btn" data-inline-act="uncomplete" data-id="' + b.id + '">取り消し</button>';
+        }
+        miniBtnsHtml += '<button type="button" class="cal-mini-btn" data-inline-act="edit" data-id="' + b.id + '">編集</button>';
+        miniBtnsHtml += '<button type="button" class="cal-mini-btn danger" data-inline-act="delete" data-id="' + b.id + '">削除</button>';
+        miniBtnsHtml += '</div>';
+      }
+
+      const tags =
+        (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
+        (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
+        (b.taskId ? '<span class="badge-tag link">院試</span>' : '') +
+        (b.overlapped_during_run ? '<span class="badge-tag overlap">同時</span>' : '');
+
+      const cls =
+        'cal-event' +
+        (b.status === 'active' ? ' is-active' : '') +
+        (b.status === 'done' ? ' is-done' : '') +
+        (b.pinned ? ' is-pinned' : '');
+
+      eventsHtml +=
+        '<div class="' + cls + '" data-block-id="' + b.id + '" ' +
+          'style="top:' + topPx + 'px;height:' + heightPx + 'px;' +
+          'left:' + item.leftPct.toFixed(2) + '%;width:calc(' + item.widthPct.toFixed(2) + '% - 2px);' +
+          'z-index:' + item.zIndex + ';border-left-color:' + meta.color + ';">' +
+          '<div class="cal-event-body">' +
+            '<div class="cal-event-head">' +
+              '<span class="cal-event-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
+              '<span class="cal-event-time" style="margin-left:auto;">' + escHtml(statusBadge) + '</span>' +
+            '</div>' +
+            '<div class="cal-event-title">' + escHtml(b.title) + '</div>' +
+            (heightPx >= 42 && tags ? '<div class="cal-event-sub">' + tags + '</div>' : '') +
+            miniBtnsHtml +
+          '</div>' +
+          (canDrag
+            ? '<div class="drag-handle" data-drag-id="' + b.id + '" aria-label="長押しでドラッグ移動" title="長押しで移動">≡</div>'
+            : '') +
+        '</div>';
+    }
+
+    // 3) 現在時刻ライン（今日表示時）
+    let nowLineHtml = '';
+    if (state.date === todayStr()) {
+      const nowExact = exactMinutesOfDayNow();
+      if (nowExact >= startMin && nowExact <= endMin) {
+        const nowTop = Math.round((nowExact - startMin) * pxPerMin);
+        nowLineHtml =
+          '<div class="cal-now-line" data-now-line="1" style="top:' + nowTop + 'px;">' +
+            '<span class="cal-now-tag mono">' + fmtMin(Math.floor(nowExact)) + '</span>' +
+            '<span class="cal-now-dot"></span>' +
+          '</div>';
+      }
+    }
+
+    container.innerHTML =
+      gridHtml +
+      '<div class="cal-events-layer">' + eventsHtml + '</div>' +
+      nowLineHtml;
+
+    // イベントバインド：カードタップ（通常モード＝詳細シート、編集モード＝詳細または編集）
+    container.querySelectorAll('.cal-event').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('.drag-handle') || e.target.closest('button[data-inline-act]')) return;
+        const id = Number(el.getAttribute('data-block-id'));
+        const blk = state.blocks.find((x) => x.id === id);
+        if (!blk) return;
+        openDetailModal(blk);
       });
+    });
+
+    // 編集モードのインラインボタン
+    container.querySelectorAll('button[data-inline-act]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = Number(btn.getAttribute('data-id'));
+        const act = btn.getAttribute('data-inline-act');
+        const blk = state.blocks.find((x) => x.id === id);
+        if (!blk) return;
+        if (act === 'edit') openEditorModal(blk);
+        else if (act === 'delete') doDeleteBlock(blk);
+        else if (act === 'uncomplete') doUncompleteBlock(blk);
+      });
+    });
+
+    // 右端ハンドル（≡）長押しドラッグ設定
+    if (isFull && isEdit) {
+      container.querySelectorAll('.drag-handle').forEach((handle) => {
+        handle.addEventListener('pointerdown', (e) => startDragWatch(e, handle, container, startMin, pxPerMin));
+      });
+    }
+  }
+
+  function renderMiniTimeline(model) {
+    const grid = $('mini-timeline-grid');
+    const rangeEl = $('mini-tl-range');
+    const centerMin = model.isToday ? minutesOfDayNow() : (state.blocks[0] ? state.blocks[0].startMinutes + 120 : 12 * 60);
+    // 現在時刻の前後2時間（計4時間幅）
+    let startMin = Math.floor((centerMin - 120) / 30) * 30;
+    let endMin = startMin + 240;
+    if (startMin < 0) { startMin = 0; endMin = 240; }
+    if (endMin > 1440) { endMin = 1440; startMin = 1200; }
+
+    rangeEl.textContent = fmtMin(startMin) + ' 〜 ' + fmtMin(endMin) + '（前後2時間）';
+    renderCalendarGrid(grid, {
+      startMin: startMin,
+      endMin: endMin,
+      pxPerMin: MINI_PX_PER_MIN,
+      isFull: false,
+      isEdit: false
     });
   }
 
-  function renderEditor() {
-    const sec = $('editor-section');
-    const editingBlock = state.editingId != null
-      ? (state.blocks.find((b) => b.id === state.editingId) || null)
-      : null;
+  function renderFullTimeline() {
+    const grid = $('full-timeline-grid');
+    renderCalendarGrid(grid, {
+      startMin: FULL_START_MIN,
+      endMin: FULL_END_MIN,
+      pxPerMin: FULL_PX_PER_MIN,
+      isFull: true,
+      isEdit: state.editMode
+    });
+  }
 
-    if (!editingBlock && !state.showAddForm) {
-      sec.innerHTML = '<button type="button" id="btn-show-add" class="btn-dashed">＋ ブロックを追加</button>';
-      $('btn-show-add').addEventListener('click', () => {
-        state.showAddForm = true;
-        state.editingId = null;
-        renderEditor();
-        const titleInput = $('block-title');
-        if (titleInput) titleInput.focus();
-      });
-      return;
+  function scrollFullTimelineToNow() {
+    const targetMin = state.date === todayStr()
+      ? Math.max(0, minutesOfDayNow() - 90)
+      : (state.blocks[0] ? Math.max(0, state.blocks[0].startMinutes - 30) : 6 * 60);
+    const grid = $('full-timeline-grid');
+    if (!grid) return;
+    const rect = grid.getBoundingClientRect();
+    const absTop = window.scrollY + rect.top + Math.round(targetMin * FULL_PX_PER_MIN) - 160;
+    window.scrollTo({ top: Math.max(0, absTop), behavior: 'smooth' });
+  }
+
+  // ---------- Long-Press Vertical Drag on Handle (≡) ----------
+
+  function startDragWatch(downEv, handle, gridEl, gridStartMin, pxPerMin) {
+    if (state.drag) return;
+    const blockId = Number(handle.getAttribute('data-drag-id'));
+    const blk = state.blocks.find((b) => b.id === blockId);
+    if (!blk || blk.fixed || blk.status !== 'scheduled') return;
+
+    const cardEl = handle.closest('.cal-event');
+    const eventsLayer = gridEl.querySelector('.cal-events-layer');
+    if (!cardEl || !eventsLayer) return;
+
+    const startClientX = downEv.clientX;
+    const startClientY = downEv.clientY;
+    const startScrollY = window.scrollY;
+    const pointerId = downEv.pointerId;
+    const origStartMin = blk.startMinutes;
+    const origTopPx = Math.round((origStartMin - gridStartMin) * pxPerMin);
+    const isMouse = downEv.pointerType === 'mouse';
+
+    let active = false;
+    let currentSnappedMin = origStartMin;
+    let ghostEl = null;
+
+    const activateDrag = () => {
+      if (active) return;
+      active = true;
+      state.drag = { blockId: blockId };
+      try { handle.setPointerCapture(pointerId); } catch (e) {}
+      if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
+
+      gridEl.classList.add('dragging-active');
+      cardEl.classList.add('is-dragging');
+
+      ghostEl = document.createElement('div');
+      ghostEl.className = 'cal-drag-ghost';
+      ghostEl.style.top = origTopPx + 'px';
+      ghostEl.style.height = cardEl.style.height;
+      eventsLayer.appendChild(ghostEl);
+
+      updatePill(origStartMin);
+    };
+
+    const updatePill = (snappedMin) => {
+      const pill = $('drag-floating-pill');
+      const modeText = state.dragMode === 'overlap' ? '重なり' : '押し出し';
+      pill.textContent = fmtMin(snappedMin) + '〜' + fmtMin(snappedMin + blk.durationMinutes) + '（' + modeText + '）';
+      pill.classList.remove('hidden');
+    };
+
+    const timer = setTimeout(activateDrag, isMouse ? 90 : 210);
+
+    const onMove = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      const dx = ev.clientX - startClientX;
+      const dy = ev.clientY - startClientY;
+
+      if (!active) {
+        if (isMouse && Math.abs(dy) > 4) {
+          clearTimeout(timer);
+          activateDrag();
+        } else if (Math.hypot(dx, dy) > 10) {
+          // 指が長押し前に大きく動いた → 通常スクロール優先でドラッグ解除
+          cleanup(false);
+          return;
+        } else {
+          return;
+        }
+      }
+
+      ev.preventDefault();
+
+      // 画面上下端付近での自動スクロール
+      const vh = window.innerHeight;
+      if (ev.clientY < 130) window.scrollBy(0, -10);
+      else if (ev.clientY > vh - 90) window.scrollBy(0, 10);
+
+      const rawTopPx = origTopPx + (ev.clientY - startClientY) + (window.scrollY - startScrollY);
+      const rawMin = gridStartMin + (rawTopPx / pxPerMin);
+      const maxStart = Math.max(0, 1440 - blk.durationMinutes);
+      let snapped = Math.round(rawMin / 5) * 5;
+      snapped = Math.max(0, Math.min(maxStart, snapped));
+      currentSnappedMin = snapped;
+
+      const snappedTopPx = Math.round((snapped - gridStartMin) * pxPerMin);
+      cardEl.style.top = snappedTopPx + 'px';
+      if (ghostEl) ghostEl.style.top = snappedTopPx + 'px';
+      const timeEl = cardEl.querySelector('.cal-event-time');
+      if (timeEl) timeEl.textContent = fmtMin(snapped) + '〜' + fmtMin(snapped + blk.durationMinutes);
+      updatePill(snapped);
+    };
+
+    const cleanup = (shouldCommit) => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+
+      if (active) {
+        try { handle.releasePointerCapture(pointerId); } catch (e) {}
+        gridEl.classList.remove('dragging-active');
+        cardEl.classList.remove('is-dragging');
+        if (ghostEl && ghostEl.parentNode) ghostEl.parentNode.removeChild(ghostEl);
+        $('drag-floating-pill').classList.add('hidden');
+        state.drag = null;
+
+        if (shouldCommit && currentSnappedMin !== origStartMin) {
+          commitDragMove(blockId, currentSnappedMin, state.dragMode);
+        } else {
+          renderAll();
+        }
+      }
+    };
+
+    const onUp = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      cleanup(true);
+    };
+
+    const onCancel = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      cleanup(false);
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+  }
+
+  // ---------- Stats Card ----------
+
+  function renderStats() {
+    const sec = $('stats-section');
+    const ended = state.departures.filter((d) => d.returnedAt != null);
+    const totalSec = ended.reduce((s, d) => s + (d.durationSec || 0), 0);
+    const mistakes = ended.filter((d) => d.reason === 'mistake').length;
+    const falseRate = ended.length > 0 ? Math.round((mistakes / ended.length) * 100) : 0;
+    const unreasoned = ended.filter((d) => !d.reason);
+
+    let unreasonedHtml = '';
+    if (unreasoned.length > 0) {
+      unreasonedHtml =
+        '<div class="unreasoned-list">' +
+          unreasoned.map((d) => {
+            const dt = new Date(d.leftAt);
+            const hm = isNaN(dt.getTime()) ? '--:--' : pad2(dt.getHours()) + ':' + pad2(dt.getMinutes());
+            return (
+              '<div class="unreasoned-row">' +
+                '<span>' + hm + ' から ' + escHtml(fmtDurationSec(d.durationSec || 0)) + '</span>' +
+                '<button type="button" class="btn btn-xs btn-primary" data-dep-id="' + d.id + '">理由入力</button>' +
+              '</div>'
+            );
+          }).join('') +
+        '</div>';
     }
 
+    const det = state.detectionStatus;
+    let detHtml = '';
+    if (!det) {
+      detHtml = '<p class="dim-text detection-line">最終検知を確認中…</p>';
+    } else if (!det.reachable) {
+      detHtml = '<p class="dim-text detection-line">最終検知を取得できませんでした。</p>';
+    } else {
+      const modeName = det.mode && MODE_META[det.mode] ? MODE_META[det.mode].label : '待機（引き戻しOFF）';
+      detHtml += '<p class="detection-line">現在のGAS判定モード：<strong>' + escHtml(modeName) + '</strong>' +
+        (det.paused ? '（一時停止中）' : '') + '</p>';
+      if (det.lastEventTs) {
+        detHtml += '<p class="detection-line">最終検知：<strong>' + escHtml(fmtDateTime(det.lastEventTs)) + '</strong>' +
+          (det.lastEventApp ? '（' + escHtml(det.lastEventApp) + '）' : '') + '</p>';
+      } else {
+        detHtml += '<p class="dim-text detection-line">検知はまだ届いていません。</p>';
+      }
+    }
+
+    sec.innerHTML =
+      '<h2 class="card-title-sm">ショートカット検知・離脱記録</h2>' +
+      '<div class="stats-grid">' +
+        '<div><p class="stat-value mono">' + ended.length + '</p><p class="stat-label">離脱回数</p></div>' +
+        '<div><p class="stat-value mono">' + Math.floor(totalSec / 60) + '<span class="stat-unit">分</span></p><p class="stat-label">離脱合計</p></div>' +
+        '<div><p class="stat-value mono">' + falseRate + '<span class="stat-unit">%</span></p><p class="stat-label">誤検知率</p></div>' +
+      '</div>' +
+      unreasonedHtml +
+      '<div class="detection-block">' + detHtml + '</div>';
+
+    sec.querySelectorAll('button[data-dep-id]').forEach((btn) => {
+      btn.addEventListener('click', () => openReasonModal(Number(btn.getAttribute('data-dep-id'))));
+    });
+  }
+
+  // ---------- Block Detail / Completion Sheet ----------
+
+  function openDetailModal(b) {
+    state.detailBlockId = b.id;
+    const meta = MODE_META[b.mode] || MODE_META.focus;
+    $('detail-title').textContent = b.title;
+
+    const statusLabel = b.status === 'done'
+      ? (b.actualMinutes === 0 ? '未実施（実績0分）' : '完了（実績 ' + (b.actualMinutes != null ? b.actualMinutes : '?') + '分）')
+      : (b.status === 'active' ? '実行中' : '予定');
+
+    const tags =
+      '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
+      '<span class="badge-tag">' + escHtml(statusLabel) + '</span>' +
+      (b.fixed ? '<span class="badge-tag">固定枠</span>' : '') +
+      (b.pinned ? '<span class="badge-tag pin">手動配置（ピン留め）</span>' : '') +
+      (b.taskId ? '<span class="badge-tag link">院試 Google Tasks 連動</span>' : '') +
+      (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり（平均母数外）</span>' : '');
+
+    let actionBtns = '<div class="form-stack">';
+    if (b.status === 'active' && !isClassBlock(b)) {
+      actionBtns += '<button type="button" id="btn-detail-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>';
+    }
+    if (b.status === 'done') {
+      actionBtns += '<button type="button" id="btn-detail-uncomplete" data-busy-lock class="btn btn-md btn-outline-accent btn-full">取り消し（未完了に戻す）</button>';
+    }
+    actionBtns +=
+      '<div class="form-buttons">' +
+        '<button type="button" id="btn-detail-edit" class="btn btn-md btn-outline" style="flex:1;">編集</button>' +
+        '<button type="button" id="btn-detail-delete" data-busy-lock class="btn btn-md btn-danger-outline" style="flex:1;">削除</button>' +
+      '</div>';
+    actionBtns += '</div>';
+
+    let correctionHtml = '';
+    if (b.status === 'done' && b.actualMinutes != null && b.actualMinutes > 0) {
+      correctionHtml =
+        '<div class="divider-block">' +
+          '<p class="dim-text-xs" style="margin-bottom:8px;">実績（現在 ' + b.actualMinutes + '分）を訂正できます。</p>' +
+          '<div class="correction-row">' +
+            '<div>' +
+              '<label for="detail-actual-input" class="field-label">実績（分）</label>' +
+              '<input id="detail-actual-input" type="number" inputmode="numeric" min="1" max="1440" class="field-input" value="' + b.actualMinutes + '" />' +
+            '</div>' +
+            '<button type="button" id="btn-detail-correct" data-busy-lock class="btn btn-md btn-outline-accent">訂正</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    $('detail-body').innerHTML =
+      '<div class="detail-meta-row">' + tags + '</div>' +
+      '<div class="detail-time-box mono">' +
+        '予定：' + fmtMin(b.startMinutes) + ' 〜 ' + fmtMin(b.startMinutes + b.durationMinutes) +
+        '（' + b.durationMinutes + '分）' +
+        (b.startedAt ? '<br />開始：' + escHtml(fmtDateTime(b.startedAt)) : '') +
+      '</div>' +
+      actionBtns +
+      correctionHtml;
+
+    const bComp = $('btn-detail-complete');
+    if (bComp) bComp.addEventListener('click', () => doCompleteBlock(b));
+    const bUndo = $('btn-detail-uncomplete');
+    if (bUndo) bUndo.addEventListener('click', () => doUncompleteBlock(b));
+    $('btn-detail-edit').addEventListener('click', () => {
+      closeDetailModal();
+      openEditorModal(b);
+    });
+    $('btn-detail-delete').addEventListener('click', () => doDeleteBlock(b));
+    const bCorr = $('btn-detail-correct');
+    if (bCorr) {
+      bCorr.addEventListener('click', () => {
+        const val = Number($('detail-actual-input').value);
+        if (!isFinite(val) || val < 1 || val > 1440) {
+          showToast('実績は1〜1440分で入力してください。', { isError: true });
+          return;
+        }
+        doCorrectActual(b.id, Math.round(val));
+      });
+    }
+
+    $('detail-modal').classList.remove('hidden');
+  }
+
+  function closeDetailModal() {
+    state.detailBlockId = null;
+    $('detail-modal').classList.add('hidden');
+  }
+
+  // ---------- Add / Edit Modal ----------
+
+  function openEditorModal(editingBlock) {
     const isEdit = Boolean(editingBlock);
+    state.editorEditingId = isEdit ? editingBlock.id : null;
+    $('editor-modal-title').textContent = isEdit ? 'ブロックを編集' : 'ブロックを追加';
+
     const initial = isEdit
       ? {
         title: editingBlock.title,
         startMinutes: editingBlock.startMinutes,
         durationMinutes: editingBlock.durationMinutes,
         mode: editingBlock.mode,
-        fixed: editingBlock.fixed
+        fixed: editingBlock.fixed,
+        pinned: Boolean(editingBlock.pinned)
       }
       : {
         title: '',
-        startMinutes: Math.min(minutesOfDayNow(), 1439),
-        durationMinutes: 50,
+        startMinutes: Math.min(Math.floor(minutesOfDayNow() / 5) * 5 + 5, 1435),
+        durationMinutes: 30,
         mode: 'focus',
-        fixed: false
+        fixed: false,
+        pinned: false
       };
 
     state.formMode = initial.mode;
     state.formDurationTouched = false;
     state.lastEstimateQuery = '';
 
-    let extraHtml = '';
-    if (isEdit && editingBlock.status === 'done' && editingBlock.actualMinutes === 0) {
-      extraHtml =
-        '<div class="divider-block">' +
-          '<h3 style="margin:0;font-size:15px;font-weight:800;">未実施</h3>' +
-          '<p class="dim-text" style="margin:6px 0 0;">このブロックは、前のブロックの超過や時間調整で実施できなかったため「未実施」として記録されています（実績0分で、タスクの平均には含まれていません）。</p>' +
-        '</div>';
-    } else if (isEdit && editingBlock.status === 'done' && editingBlock.actualMinutes != null) {
-      extraHtml =
-        '<div class="divider-block">' +
-          '<h3 style="margin:0;font-size:15px;font-weight:800;">実績の訂正</h3>' +
-          '<p class="dim-text" style="margin:6px 0 12px;">現在の実績は' + editingBlock.actualMinutes + '分です。「終わり」の押し忘れなどで実績がずれた場合は、実際の所要時間に直せます（タスクの平均にも反映されます）。</p>' +
-          '<div class="correction-row">' +
-            '<div>' +
-              '<label for="actual-minutes-input" class="field-label">実績（分）</label>' +
-              '<input id="actual-minutes-input" type="number" inputmode="numeric" min="1" max="1440" class="field-input" value="' + editingBlock.actualMinutes + '" />' +
-            '</div>' +
-            '<button type="button" id="btn-correct-actual" data-busy-lock class="btn btn-md btn-outline-accent">実績を訂正する</button>' +
-          '</div>' +
-          '<p id="actual-error" class="form-error hidden" style="margin-top:6px;"></p>' +
-        '</div>';
-    }
-
-    const modePillsHtml = MODE_ORDER.map((mo) => {
+    const modeList = (isEdit && initial.mode === 'break') ? ALL_MODE_ORDER : CREATE_MODE_ORDER;
+    const modePillsHtml = modeList.map((mo) => {
       const m = MODE_META[mo];
       const active = mo === initial.mode;
       return (
@@ -1179,47 +1890,49 @@
       );
     }).join('');
 
-    sec.innerHTML =
-      '<div class="card" style="margin-top:0;">' +
-        '<h2 class="card-title" style="margin-bottom:12px;">' + (isEdit ? 'ブロックを編集' : 'ブロックを追加') + '</h2>' +
-        '<form id="block-form" class="form-stack">' +
+    $('editor-modal-body').innerHTML =
+      '<form id="block-form" class="form-stack">' +
+        '<div>' +
+          '<label for="block-title" class="field-label">タイトル</label>' +
+          '<input id="block-title" type="text" maxlength="100" class="field-input" placeholder="例：線形代数の演習" value="' + escHtml(initial.title) + '" />' +
+          '<p id="estimate-hint" class="estimate-hint hidden"></p>' +
+        '</div>' +
+        '<div class="field-row">' +
           '<div>' +
-            '<label for="block-title" class="field-label">タイトル</label>' +
-            '<input id="block-title" type="text" maxlength="100" class="field-input" placeholder="例：線形代数の演習" value="' + escHtml(initial.title) + '" />' +
-            '<p id="estimate-hint" class="estimate-hint hidden"></p>' +
-          '</div>' +
-          '<div class="field-row">' +
-            '<div>' +
-              '<label for="block-start" class="field-label">開始時刻</label>' +
-              '<input id="block-start" type="time" class="field-input" value="' + fmtMin(Math.min(initial.startMinutes, 1439)) + '" />' +
-            '</div>' +
-            '<div>' +
-              '<label for="block-duration" class="field-label">長さ（分）</label>' +
-              '<input id="block-duration" type="number" inputmode="numeric" min="1" max="720" class="field-input" value="' + initial.durationMinutes + '" />' +
-            '</div>' +
+            '<label for="block-start" class="field-label">開始時刻</label>' +
+            '<input id="block-start" type="time" class="field-input" value="' + fmtMin(Math.min(initial.startMinutes, 1439)) + '" />' +
           '</div>' +
           '<div>' +
-            '<span class="field-label">モード</span>' +
-            '<div id="mode-pills" class="mode-pills">' + modePillsHtml + '</div>' +
+            '<label for="block-duration" class="field-label">長さ（分）</label>' +
+            '<input id="block-duration" type="number" inputmode="numeric" min="1" max="720" class="field-input" value="' + initial.durationMinutes + '" />' +
           '</div>' +
-          '<label class="checkbox-row">' +
-            '<input id="block-fixed" type="checkbox"' + (initial.fixed ? ' checked' : '') + ' />' +
-            '<span>固定ブロック（授業・バイトなど、自動調整でも動かさない）</span>' +
-          '</label>' +
-          '<p id="block-form-error" class="form-error hidden" role="alert"></p>' +
-          '<div class="form-buttons">' +
-            '<button type="submit" data-busy-lock class="btn btn-md btn-primary">' + (isEdit ? '保存する' : '追加する') + '</button>' +
-            '<button type="button" id="btn-form-cancel" class="btn btn-md btn-outline">キャンセル</button>' +
-          '</div>' +
-        '</form>' +
-        extraHtml +
-      '</div>';
+        '</div>' +
+        '<div>' +
+          '<span class="field-label">モード</span>' +
+          '<div id="mode-pills" class="mode-pills">' + modePillsHtml + '</div>' +
+        '</div>' +
+        '<label class="checkbox-row">' +
+          '<input id="block-fixed" type="checkbox"' + (initial.fixed ? ' checked' : '') + ' />' +
+          '<span>固定ブロック（授業・バイトなど、自動調整でも動かさない）</span>' +
+        '</label>' +
+        (isEdit
+          ? '<label class="checkbox-row">' +
+              '<input id="block-pinned" type="checkbox"' + (initial.pinned ? ' checked' : '') + ' />' +
+              '<span>ピン留め（自動押し出し・前倒し・refreshから保護）</span>' +
+            '</label>'
+          : '') +
+        '<p id="block-form-error" class="form-error hidden" role="alert"></p>' +
+        '<div class="form-buttons">' +
+          '<button type="submit" data-busy-lock class="btn btn-md btn-primary">' + (isEdit ? '保存する' : '追加する') + '</button>' +
+          '<button type="button" id="btn-form-cancel" class="btn btn-md btn-outline">キャンセル</button>' +
+        '</div>' +
+      '</form>';
 
-    // Mode pill events
-    sec.querySelectorAll('#mode-pills .mode-choice').forEach((btn) => {
+    const body = $('editor-modal-body');
+    body.querySelectorAll('#mode-pills .mode-choice').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.formMode = btn.getAttribute('data-mode');
-        sec.querySelectorAll('#mode-pills .mode-choice').forEach((other) => {
+        body.querySelectorAll('#mode-pills .mode-choice').forEach((other) => {
           const mo = other.getAttribute('data-mode');
           const active = mo === state.formMode;
           other.setAttribute('aria-pressed', String(active));
@@ -1229,20 +1942,14 @@
       });
     });
 
-    $('block-duration').addEventListener('input', () => {
-      state.formDurationTouched = true;
-    });
+    $('block-duration').addEventListener('input', () => { state.formDurationTouched = true; });
 
-    // Debounced estimate lookup on Add form
     if (!isEdit) {
       $('block-title').addEventListener('input', (e) => {
         const q = e.target.value.trim();
         if (state.estimateTimer) clearTimeout(state.estimateTimer);
         const hintEl = $('estimate-hint');
-        if (!q) {
-          hintEl.classList.add('hidden');
-          return;
-        }
+        if (!q) { hintEl.classList.add('hidden'); return; }
         state.estimateTimer = setTimeout(async () => {
           state.lastEstimateQuery = q;
           try {
@@ -1252,10 +1959,8 @@
             if (!el) return;
             if (est.found) {
               const rounded = Math.max(1, Math.round(est.averageMinutes));
-              const adoptNote = est.count >= MIN_ESTIMATE_SAMPLES
-                ? '（5回以上のため自動反映）'
-                : '（5回以上で自動採用）';
-              el.textContent = '過去の平均実績：約' + rounded + '分（' + est.count + '回）' + adoptNote;
+              el.textContent = '過去の平均実績：約' + rounded + '分（' + est.count + '回）' +
+                (est.count >= MIN_ESTIMATE_SAMPLES ? '（自動反映）' : '（5回以上で自動採用）');
               el.classList.remove('hidden');
               if (est.count >= MIN_ESTIMATE_SAMPLES && !state.formDurationTouched) {
                 const durInput = $('block-duration');
@@ -1269,11 +1974,7 @@
       });
     }
 
-    $('btn-form-cancel').addEventListener('click', () => {
-      state.showAddForm = false;
-      state.editingId = null;
-      renderEditor();
-    });
+    $('btn-form-cancel').addEventListener('click', closeEditorModal);
 
     $('block-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1282,6 +1983,7 @@
       const startVal = $('block-start').value;
       const durVal = Number($('block-duration').value);
       const fixed = $('block-fixed').checked;
+      const pinnedEl = $('block-pinned');
 
       if (!title) {
         errEl.textContent = 'タイトルを入力してください。';
@@ -1308,143 +2010,50 @@
         mode: state.formMode,
         fixed: fixed
       };
+      if (pinnedEl) values.pinned = pinnedEl.checked;
       if (isEdit) doUpdateBlock(editingBlock.id, values);
       else doAddBlock(values);
     });
 
-    const btnCorrect = $('btn-correct-actual');
-    if (btnCorrect && editingBlock) {
-      btnCorrect.addEventListener('click', () => {
-        const val = Number($('actual-minutes-input').value);
-        const errEl = $('actual-error');
-        if (!isFinite(val) || val < 1 || val > 1440) {
-          errEl.textContent = '実績は1〜1440分で入力してください。';
-          errEl.classList.remove('hidden');
-          return;
-        }
-        errEl.classList.add('hidden');
-        doCorrectActual(editingBlock.id, Math.round(val));
-      });
-    }
+    $('editor-modal').classList.remove('hidden');
+    if (!isEdit) $('block-title').focus();
   }
 
-  function renderStats() {
-    const sec = $('stats-section');
-    const ended = state.departures.filter((d) => d.returnedAt != null);
-    const totalSec = ended.reduce((s, d) => s + (d.durationSec || 0), 0);
-    const mistakes = ended.filter((d) => d.reason === 'mistake').length;
-    const falseRate = ended.length > 0 ? Math.round((mistakes / ended.length) * 100) : 0;
-    const unreasoned = ended.filter((d) => !d.reason);
-
-    let breakdownHtml = '';
-    if (ended.length > 0) {
-      const rows = REASON_OPTIONS.map((r) => {
-        const c = ended.filter((d) => d.reason === r.value).length;
-        if (c === 0) return '';
-        return '<li><span>' + escHtml(r.label) + '</span><span class="mono">' + c + '件</span></li>';
-      }).join('');
-      const unRow = unreasoned.length > 0
-        ? '<li style="color:var(--amber);"><span>理由未入力</span><span class="mono">' + unreasoned.length + '件</span></li>'
-        : '';
-      breakdownHtml = '<ul class="reason-list">' + rows + unRow + '</ul>';
-    } else {
-      breakdownHtml = '<p class="dim-text" style="margin:10px 0 0;">離脱はまだ記録されていません。違反の記録はショートカット検知に一本化されています（下の「ショートカット検知」を参照）。</p>';
-    }
-
-    let unreasonedHtml = '';
-    if (unreasoned.length > 0) {
-      unreasonedHtml =
-        '<div class="unreasoned-list">' +
-          unreasoned.map((d) => {
-            const dt = new Date(d.leftAt);
-            const hm = isNaN(dt.getTime()) ? '--:--' : pad2(dt.getHours()) + ':' + pad2(dt.getMinutes());
-            return (
-              '<div class="unreasoned-row">' +
-                '<span>' + hm + ' から ' + escHtml(fmtDurationSec(d.durationSec || 0)) + '</span>' +
-                '<button type="button" class="btn btn-sm btn-primary" data-dep-id="' + d.id + '">理由を入力</button>' +
-              '</div>'
-            );
-          }).join('') +
-        '</div>';
-    }
-
-    const det = state.detectionStatus;
-    let detHtml = '';
-    if (!det) {
-      detHtml = '<p class="dim-text detection-line">最終検知を確認中…</p>';
-    } else if (!det.reachable) {
-      detHtml = '<p class="dim-text detection-line">最終検知を取得できませんでした（検知窓口に接続できません）。</p>';
-    } else {
-      const modeName = det.mode && MODE_META[det.mode] ? MODE_META[det.mode].label : '待機（引き戻しOFF）';
-      detHtml += '<p class="detection-line">現在のGAS判定モード：<strong>' + escHtml(modeName) + '</strong>' +
-        (det.paused ? '（一時停止中）' : '') + '</p>';
-      if (det.lastEventTs) {
-        detHtml +=
-          '<p class="detection-line">最後に検知が届いた日時：<strong>' + escHtml(fmtDateTime(det.lastEventTs)) + '</strong>' +
-          (det.lastEventApp ? '（' + escHtml(det.lastEventApp) + '）' : '') + '</p>';
-      } else {
-        detHtml += '<p class="dim-text detection-line">検知はまだ届いていません。</p>';
-      }
-    }
-
-    sec.innerHTML =
-      '<h2 class="card-title">離脱の記録（この日）</h2>' +
-      '<div class="stats-grid">' +
-        '<div><p class="stat-value mono">' + ended.length + '</p><p class="stat-label">離脱回数</p></div>' +
-        '<div><p class="stat-value mono">' + Math.floor(totalSec / 60) + '<span class="stat-unit">分</span></p><p class="stat-label">離脱合計</p></div>' +
-        '<div><p class="stat-value mono">' + falseRate + '<span class="stat-unit">%</span></p><p class="stat-label">誤検知率</p></div>' +
-      '</div>' +
-      breakdownHtml +
-      unreasonedHtml +
-      '<div class="detection-block">' +
-        '<h3>ショートカット検知</h3>' +
-        detHtml +
-      '</div>' +
-      '<p class="spec-memo">ペナルティ仕様メモ：離脱分のペナルティは休憩・娯楽枠のみ対象（1日上限30分・7日で帳消し・自己申告は半減）。睡眠・食事・生活枠からは絶対に差し引きません。</p>';
-
-    sec.querySelectorAll('button[data-dep-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        openReasonModal(Number(btn.getAttribute('data-dep-id')));
-      });
-    });
+  function closeEditorModal() {
+    state.editorEditingId = null;
+    $('editor-modal').classList.add('hidden');
   }
 
   // ---------- 1-Second Live Timer Tick ----------
 
   function tickTimer() {
-    if (!state.sessionToken || state.loading || state.error) return;
-    const hero = computeHeroView();
-    const sig = buildHeroSignature(hero);
-
-    // ブロック切替や22:00境界を跨いだら再描画
-    if (sig !== state.lastHeroSignature) {
+    if (!state.sessionToken || state.loading || state.error || state.drag) return;
+    const model = computeActiveModels();
+    const sig = buildRenderSignature(model);
+    if (sig !== state.lastRenderSignature) {
       renderAll();
       return;
     }
 
-    renderTopStatus(hero);
+    renderTopStatus(model);
 
-    const timerEl = $('hero-timer-text');
-    if (timerEl && hero.heroBlock && hero.heroRemainingSec != null) {
-      const isOverdue = hero.heroMode === 'current' && hero.heroRemainingSec < 0;
-      timerEl.textContent = fmtCountdown(hero.heroRemainingSec);
-      timerEl.classList.toggle('overdue', isOverdue);
+    // 進行中カード（単体・複数同時進行すべて）のタイマーを1秒更新
+    document.querySelectorAll('[data-timer-id]').forEach((el) => {
+      const id = Number(el.getAttribute('data-timer-id'));
+      const blk = state.blocks.find((b) => b.id === id);
+      if (!blk) return;
+      const rem = remainingSecForBlock(blk, model.nowMs);
+      el.textContent = fmtCountdown(rem);
+      el.classList.toggle('overdue', rem < 0);
+    });
 
-      const subEl = $('hero-timer-sub');
-      if (subEl) {
-        const timerLabel = hero.heroMode === 'current'
-          ? (isOverdue ? '予定を超過しています' : '残り時間')
-          : '開始まで';
-        const nextText = hero.heroMode === 'current' && hero.nextBlock
-          ? '　次：' + hero.nextBlock.title + '（' + fmtMin(hero.nextBlock.startMinutes) + '〜）'
-          : '';
-        subEl.textContent = timerLabel + nextText;
-      }
-
-      const hintEl = $('hero-hint-text');
-      if (hintEl) hintEl.textContent = buildHeroHintText(hero);
+    const nextCd = $('next-countdown');
+    if (nextCd && model.nextBlock) {
+      const rem = Math.round((blockStartMs(state.date, model.nextBlock.startMinutes) - model.nowMs) / 1000);
+      nextCd.textContent = fmtCountdown(rem);
     }
 
+    // 一時停止カウントダウン
     const pauseEl = $('pause-countdown-text');
     const det = state.detectionStatus;
     if (pauseEl && det && det.pausedUntilMs) {
@@ -1457,26 +2066,32 @@
         pauseEl.textContent = '一時停止中（残り ' + fmtDurationSec(remSec) + '）';
       }
     }
+
+    // 現在時刻ラインの位置を滑らかに更新
+    if (model.isToday) {
+      const nowExact = exactMinutesOfDayNow();
+      const fullLine = $('full-timeline-grid') && $('full-timeline-grid').querySelector('[data-now-line]');
+      if (fullLine) {
+        fullLine.style.top = Math.round((nowExact - FULL_START_MIN) * FULL_PX_PER_MIN) + 'px';
+        const tag = fullLine.querySelector('.cal-now-tag');
+        if (tag) tag.textContent = fmtMin(Math.floor(nowExact));
+      }
+    }
   }
 
-  // ---------- Modals (Departure Reason & Settings) ----------
+  // ---------- Modals (Reason & Menu) ----------
 
   function openReasonModal(depId) {
     const dep = state.departures.find((d) => d.id === depId);
     if (!dep) return;
     state.pendingReasonId = depId;
-    $('reason-modal-desc').textContent =
-      fmtDurationSec(dep.durationSec || 0) + 'の離脱が記録されました。何をしていましたか？';
+    $('reason-modal-desc').textContent = fmtDurationSec(dep.durationSec || 0) + 'の離脱が記録されました。何をしていましたか？';
     const grid = $('reason-grid');
     grid.innerHTML = REASON_OPTIONS.map((r) =>
-      '<button type="button" class="reason-choice" data-busy-lock data-reason="' + r.value + '">' +
-        escHtml(r.label) +
-      '</button>'
+      '<button type="button" class="reason-choice" data-busy-lock data-reason="' + r.value + '">' + escHtml(r.label) + '</button>'
     ).join('');
     grid.querySelectorAll('button[data-reason]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        doSetDepartureReason(depId, btn.getAttribute('data-reason'));
-      });
+      btn.addEventListener('click', () => doSetDepartureReason(depId, btn.getAttribute('data-reason')));
     });
     $('reason-modal').classList.remove('hidden');
   }
@@ -1486,60 +2101,108 @@
     $('reason-modal').classList.add('hidden');
   }
 
-  function updateSettingsModalFields() {
+  function updateMenuModalFields() {
     const cfg = getActiveConfig();
     $('settings-email').textContent = state.email || '未ログイン';
     $('settings-expires').textContent = state.expiresAt ? fmtDateTime(state.expiresAt) : '—';
+    $('settings-rev').textContent = 'schema v' + state.schemaVersion + ' / rev ' + state.rev;
     $('settings-gas-url').textContent = cfg.gasUrl || '未設定';
     $('settings-client-id').textContent = cfg.clientId || '未設定';
     $('input-gas-url').value = cfg.overrideGasUrl;
     $('input-client-id').value = cfg.overrideClientId;
+
+    // 右上メニュー最下部のバージョン表記（「画面 vXX」）
+    const verText = cfg.appVersion.startsWith('v') ? cfg.appVersion : ('v' + cfg.appVersion);
+    $('menu-app-version').textContent = '画面 ' + verText;
 
     const loggedIn = Boolean(state.sessionToken);
     $('btn-sync-now').classList.toggle('hidden', !loggedIn);
     $('btn-logout').classList.toggle('hidden', !loggedIn);
   }
 
-  function openSettingsModal() {
-    updateSettingsModalFields();
-    $('settings-modal').classList.remove('hidden');
+  function openMenuModal() {
+    updateMenuModalFields();
+    $('menu-modal').classList.remove('hidden');
   }
 
-  function closeSettingsModal() {
-    $('settings-modal').classList.add('hidden');
+  function closeMenuModal() {
+    $('menu-modal').classList.add('hidden');
   }
 
   // ---------- Event Wiring & Boot ----------
 
   function bindGlobalEvents() {
+    // Tabs
+    $('tab-now').addEventListener('click', () => {
+      state.activeTab = 'now';
+      renderAll();
+    });
+    $('tab-timeline').addEventListener('click', () => {
+      state.activeTab = 'timeline';
+      renderAll();
+      if (!state.scrolledFullOnce) {
+        state.scrolledFullOnce = true;
+        setTimeout(scrollFullTimelineToNow, 40);
+      }
+    });
+    $('btn-goto-timeline').addEventListener('click', () => {
+      state.activeTab = 'timeline';
+      renderAll();
+      setTimeout(scrollFullTimelineToNow, 40);
+    });
+
+    // Timeline toolbar
+    $('btn-tl-add').addEventListener('click', () => openEditorModal(null));
+    $('btn-tl-scroll-now').addEventListener('click', scrollFullTimelineToNow);
+    $('btn-toggle-edit').addEventListener('click', () => {
+      state.editMode = !state.editMode;
+      renderAll();
+    });
+    $('btn-drag-push').addEventListener('click', () => {
+      state.dragMode = 'push';
+      renderTabsUI();
+    });
+    $('btn-drag-overlap').addEventListener('click', () => {
+      state.dragMode = 'overlap';
+      renderTabsUI();
+    });
+
+    // Date navigation
     $('btn-prev-day').addEventListener('click', () => {
       state.date = addDays(state.date, -1);
-      state.showAddForm = false;
-      state.editingId = null;
+      state.scrolledFullOnce = false;
       loadDay(true);
     });
     $('btn-next-day').addEventListener('click', () => {
       state.date = addDays(state.date, 1);
-      state.showAddForm = false;
-      state.editingId = null;
+      state.scrolledFullOnce = false;
       loadDay(true);
     });
     $('btn-jump-today').addEventListener('click', () => {
       state.date = todayStr();
-      state.showAddForm = false;
-      state.editingId = null;
+      state.scrolledFullOnce = false;
       loadDay(true);
     });
 
+    // Top bar & notice
     $('btn-refresh').addEventListener('click', () => loadDay(false));
     $('btn-close-notice').addEventListener('click', () => setNotice(null));
 
-    $('btn-open-settings').addEventListener('click', openSettingsModal);
-    $('btn-auth-settings').addEventListener('click', openSettingsModal);
-    $('btn-close-settings').addEventListener('click', closeSettingsModal);
-    $('settings-modal').addEventListener('click', (e) => {
-      if (e.target === $('settings-modal')) closeSettingsModal();
-    });
+    // Toast
+    $('btn-toast-undo').addEventListener('click', doUndoMove);
+    $('btn-toast-close').addEventListener('click', hideToast);
+
+    // Detail & Editor modals
+    $('btn-close-detail').addEventListener('click', closeDetailModal);
+    $('detail-modal').addEventListener('click', (e) => { if (e.target === $('detail-modal')) closeDetailModal(); });
+    $('btn-close-editor').addEventListener('click', closeEditorModal);
+    $('editor-modal').addEventListener('click', (e) => { if (e.target === $('editor-modal')) closeEditorModal(); });
+
+    // Menu (≡) & Force Update
+    $('btn-open-menu').addEventListener('click', openMenuModal);
+    $('btn-auth-settings').addEventListener('click', openMenuModal);
+    $('btn-close-menu').addEventListener('click', closeMenuModal);
+    $('menu-modal').addEventListener('click', (e) => { if (e.target === $('menu-modal')) closeMenuModal(); });
 
     $('settings-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1550,10 +2213,10 @@
       if (cid) localStorage.setItem(STORAGE_KEYS.OVERRIDE_CLIENT_ID, cid);
       else localStorage.removeItem(STORAGE_KEYS.OVERRIDE_CLIENT_ID);
 
-      updateSettingsModalFields();
-      closeSettingsModal();
+      updateMenuModalFields();
+      closeMenuModal();
       if (state.sessionToken) {
-        setNotice('接続設定を保存しました。');
+        showToast('接続設定を保存しました。');
         loadDay(false);
       } else {
         showAuthScreen('接続設定を保存しました。Googleアカウントでログインしてください。', false);
@@ -1563,23 +2226,23 @@
     $('btn-reset-settings').addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEYS.OVERRIDE_GAS_URL);
       localStorage.removeItem(STORAGE_KEYS.OVERRIDE_CLIENT_ID);
-      updateSettingsModalFields();
+      updateMenuModalFields();
       if (!state.sessionToken) renderGsiButton();
-      setNotice('config.js の既定設定に戻しました。');
+      showToast('config.js の既定設定に戻しました。');
     });
 
     $('btn-sync-now').addEventListener('click', doSyncServerNow);
     $('btn-logout').addEventListener('click', doLogout);
+    $('btn-force-update').addEventListener('click', doForceUpdateApp);
 
+    // Reason modal
     $('btn-close-reason').addEventListener('click', closeReasonModal);
     $('btn-reason-later').addEventListener('click', closeReasonModal);
-    $('reason-modal').addEventListener('click', (e) => {
-      if (e.target === $('reason-modal')) closeReasonModal();
-    });
+    $('reason-modal').addEventListener('click', (e) => { if (e.target === $('reason-modal')) closeReasonModal(); });
 
     // iPhone PWA 復帰時に最新状態を自動再読込
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && state.sessionToken) {
+      if (document.visibilityState === 'visible' && state.sessionToken && !state.drag) {
         loadDay(false);
       }
     });
@@ -1594,6 +2257,7 @@
   function boot() {
     registerServiceWorker();
     bindGlobalEvents();
+    updateMenuModalFields();
 
     if (loadStoredSession()) {
       enterMainApp();
@@ -1607,9 +2271,9 @@
     setInterval(() => {
       if (state.sessionToken) checkAndRunScheduleSync();
     }, 20000);
-    // 60秒ごとにバックグラウンド再読込（VMコマンド反映・毎分進行を自動反映）
+    // 60秒ごとにバックグラウンド再読込
     setInterval(() => {
-      if (state.sessionToken && document.visibilityState === 'visible' && !state.busy) {
+      if (state.sessionToken && document.visibilityState === 'visible' && !state.busy && !state.drag) {
         loadDay(false);
       }
     }, 60000);
