@@ -1,4 +1,4 @@
-// app.js — 集中ガード 静的PWA v11（2タブ・カレンダータイムライン・長押しドラッグ・未配置候補追加・強制更新UI）
+// app.js — 集中ガード 静的PWA v12（2タブ・カレンダータイムライン・長押しドラッグ・未配置候補追加・実績高さ反映・強制更新UI）
 'use strict';
 
 (function () {
@@ -96,7 +96,7 @@
   function getDefaultConfig() {
     const cfg = window.FG_CONFIG || {};
     return {
-      appVersion: String(cfg.APP_VERSION || 'v11').trim(),
+      appVersion: String(cfg.APP_VERSION || 'v12').trim(),
       gasUrl: String(cfg.GAS_WEB_APP_URL || '').trim(),
       clientId: String(cfg.GOOGLE_CLIENT_ID || '').trim()
     };
@@ -212,11 +212,23 @@
     return Boolean(b && b.fixed && b.mode === 'focus');
   }
 
+  function blockActualMinutes(b) {
+    if (!b) return null;
+    const raw = b.actualMinutes != null ? b.actualMinutes : b.actual_min;
+    return (raw != null && isFinite(Number(raw))) ? Math.round(Number(raw)) : null;
+  }
+
+  function blockDisplayDurationMin(b) {
+    const actual = blockActualMinutes(b);
+    if (b && b.status === 'done' && actual != null && actual > 0) {
+      return actual;
+    }
+    const rawDur = b && (b.durationMinutes != null ? b.durationMinutes : b.duration_min);
+    return Math.max(1, Math.round(Number(rawDur) || 1));
+  }
+
   function blockEndMin(b) {
-    const dur = (b.status === 'done' && b.actualMinutes != null && b.actualMinutes > 0)
-      ? b.actualMinutes
-      : b.durationMinutes;
-    return b.startMinutes + Math.max(1, dur);
+    return b.startMinutes + blockDisplayDurationMin(b);
   }
 
   function escHtml(str) {
@@ -808,14 +820,17 @@
             ? '予定より' + (-r.deltaMinutes) + '分早く終了（後続' + r.movedBlocks + '件前倒し）。'
             : '';
       const avgNote = r.excludedFromAverage
-        ? '同時進行ありのため平均実績母数からは除外しました。'
+        ? ''
         : '平均約' + Math.round(r.averageMinutes) + '分（' + r.count + '回）。';
       const linkNote =
         r.taskLink === 'failed'
           ? '（Google Tasks連携失敗）'
           : r.taskLink === 'ok'
-            ? '（Google Tasks完了済み）'
+            ? (r.parentTaskCompleted ? '（Google Tasks＆親タスク完了）' : '（Google Tasks完了済み）')
             : '';
+      if (r.taskLink === 'failed' && r.taskLinkError) {
+        console.error('Google Tasks linkage failed:', r.taskLinkError);
+      }
       showToast('「' + block.title + '」実績 ' + r.actualMinutes + '分を記録。' + shift + avgNote + linkNote);
       if (r.day) applyDayPayload(r.day);
       renderAll();
@@ -915,7 +930,7 @@
       closeEditorModal();
       if (r.day) applyDayPayload(r.day);
       const msg = r.excludedFromAverage
-        ? '実績を' + minutes + '分に訂正しました（同時進行のため平均母数外）。'
+        ? '実績を' + minutes + '分に訂正しました。'
         : '実績を' + minutes + '分に訂正しました（平均約' + Math.round(r.averageMinutes) + '分・' + r.count + '回）。';
       showToast(msg);
       renderAll();
@@ -1320,7 +1335,7 @@
           '<div class="concurrent-banner">' +
             '<span>同時進行中（' + running.length + '件）</span>' +
             '<span style="color:' + (model.pullOffPriority ? 'var(--ok)' : 'var(--accent)') + ';">' +
-              (model.pullOffPriority ? '生活/固定枠優先：引き戻しOFF' : '引き戻しON（平均母数外）') +
+              (model.pullOffPriority ? '生活/固定枠優先：引き戻しOFF' : '引き戻しON（同時進行）') +
             '</span>' +
           '</div>' +
           cardsHtml +
@@ -1357,7 +1372,7 @@
             (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
             (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
             (b.taskId ? '<span class="badge-tag link">院試連動</span>' : '') +
-            (b.overlapped_during_run ? '<span class="badge-tag overlap">同時あり・平均外</span>' : '') +
+            (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり</span>' : '') +
             '<span class="hero-range mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
           '</div>' +
           '<h1 class="hero-title">' + escHtml(b.title) + '</h1>' +
@@ -1461,14 +1476,15 @@
       const meta = MODE_META[b.mode] || MODE_META.focus;
       const clampedStart = Math.max(startMin, b.startMinutes);
       const rawEnd = blockEndMin(b);
-      const clampedEnd = Math.min(endMin, Math.max(b.startMinutes + 10, rawEnd));
+      const actualMin = blockActualMinutes(b);
+      const clampedEnd = Math.min(endMin, Math.max(b.startMinutes + 5, rawEnd));
 
       const topPx = Math.round((clampedStart - startMin) * pxPerMin);
       const heightPx = Math.max(26, Math.round((clampedEnd - clampedStart) * pxPerMin) - 2);
       const canDrag = isFull && isEdit && b.status === 'scheduled' && !b.fixed;
 
       const statusBadge = b.status === 'done'
-        ? (b.actualMinutes === 0 ? '未実施' : '完了' + (b.actualMinutes != null ? ' ' + b.actualMinutes + '分' : ''))
+        ? (actualMin === 0 ? '未実施' : '完了' + (actualMin != null ? ' ' + actualMin + '分' : ''))
         : (b.status === 'active' ? '実行中' : b.durationMinutes + '分');
 
       let miniBtnsHtml = '';
@@ -1501,7 +1517,7 @@
           'z-index:' + item.zIndex + ';border-left-color:' + meta.color + ';">' +
           '<div class="cal-event-body">' +
             '<div class="cal-event-head">' +
-              '<span class="cal-event-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
+              '<span class="cal-event-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(rawEnd) + '</span>' +
               '<span class="cal-event-time" style="margin-left:auto;">' + escHtml(statusBadge) + '</span>' +
             '</div>' +
             '<div class="cal-event-title">' + escHtml(b.title) + '</div>' +
@@ -1804,8 +1820,11 @@
     const meta = MODE_META[b.mode] || MODE_META.focus;
     $('detail-title').textContent = b.title;
 
+    const actualVal = blockActualMinutes(b);
+    const dispDur = blockDisplayDurationMin(b);
+    const dispEnd = blockEndMin(b);
     const statusLabel = b.status === 'done'
-      ? (b.actualMinutes === 0 ? '未実施（実績0分）' : '完了（実績 ' + (b.actualMinutes != null ? b.actualMinutes : '?') + '分）')
+      ? (actualVal === 0 ? '未実施（実績0分）' : '完了（実績 ' + (actualVal != null ? actualVal : '?') + '分）')
       : (b.status === 'active' ? '実行中' : '予定');
 
     const tags =
@@ -1814,7 +1833,7 @@
       (b.fixed ? '<span class="badge-tag">固定枠</span>' : '') +
       (b.pinned ? '<span class="badge-tag pin">手動配置（ピン留め）</span>' : '') +
       (b.taskId ? '<span class="badge-tag link">院試 Google Tasks 連動</span>' : '') +
-      (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり（平均母数外）</span>' : '');
+      (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり</span>' : '');
 
     let actionBtns = '<div class="form-stack">';
     const canFinishInSheet =
@@ -1836,25 +1855,30 @@
     actionBtns += '</div>';
 
     let correctionHtml = '';
-    if (b.status === 'done' && b.actualMinutes != null && b.actualMinutes > 0) {
+    if (b.status === 'done' && actualVal != null) {
+      const inputInit = actualVal > 0 ? actualVal : Math.max(1, b.durationMinutes || 30);
       correctionHtml =
         '<div class="divider-block">' +
-          '<p class="dim-text-xs" style="margin-bottom:8px;">実績（現在 ' + b.actualMinutes + '分）を訂正できます。</p>' +
+          '<p class="dim-text-xs" style="margin-bottom:8px;">実績（現在 ' + actualVal + '分）を訂正できます（タイムラインの高さにも即反映）。</p>' +
           '<div class="correction-row">' +
             '<div>' +
               '<label for="detail-actual-input" class="field-label">実績（分）</label>' +
-              '<input id="detail-actual-input" type="number" inputmode="numeric" min="1" max="1440" class="field-input" value="' + b.actualMinutes + '" />' +
+              '<input id="detail-actual-input" type="number" inputmode="numeric" min="1" max="1440" class="field-input" value="' + inputInit + '" />' +
             '</div>' +
             '<button type="button" id="btn-detail-correct" data-busy-lock class="btn btn-md btn-outline-accent">訂正</button>' +
           '</div>' +
         '</div>';
     }
 
+    const timeBoxLabel = (b.status === 'done' && actualVal != null && actualVal > 0) ? '実績' : '予定';
+    const plannedSub = (b.status === 'done' && b.plannedDurationMinutes && b.plannedDurationMinutes !== dispDur)
+      ? '（元予定 ' + b.plannedDurationMinutes + '分）'
+      : '';
     $('detail-body').innerHTML =
       '<div class="detail-meta-row">' + tags + '</div>' +
       '<div class="detail-time-box mono">' +
-        '予定：' + fmtMin(b.startMinutes) + ' 〜 ' + fmtMin(b.startMinutes + b.durationMinutes) +
-        '（' + b.durationMinutes + '分）' +
+        timeBoxLabel + '：' + fmtMin(b.startMinutes) + ' 〜 ' + fmtMin(dispEnd) +
+        '（' + dispDur + '分）' + plannedSub +
         (b.startedAt ? '<br />開始：' + escHtml(fmtDateTime(b.startedAt)) : '') +
       '</div>' +
       actionBtns +
@@ -1907,11 +1931,12 @@
     state.formPlacementMode = 'push';
     $('editor-modal-title').textContent = isEdit ? 'ブロックを編集' : 'ブロックを追加';
 
+    const isEditDone = isEdit && editingBlock.status === 'done';
     const initial = isEdit
       ? {
         title: editingBlock.title,
         startMinutes: editingBlock.startMinutes,
-        durationMinutes: editingBlock.durationMinutes,
+        durationMinutes: isEditDone ? blockDisplayDurationMin(editingBlock) : editingBlock.durationMinutes,
         mode: editingBlock.mode,
         fixed: editingBlock.fixed,
         pinned: Boolean(editingBlock.pinned)
@@ -1993,7 +2018,7 @@
             '<input id="block-start" type="time" class="field-input" value="' + fmtMin(Math.min(initial.startMinutes, 1439)) + '" />' +
           '</div>' +
           '<div>' +
-            '<label for="block-duration" class="field-label">長さ（分）</label>' +
+            '<label for="block-duration" class="field-label">' + (isEditDone ? '実績（分）' : '長さ（分）') + '</label>' +
             '<input id="block-duration" type="number" inputmode="numeric" min="1" max="720" class="field-input" value="' + initial.durationMinutes + '" />' +
           '</div>' +
         '</div>' +
@@ -2174,6 +2199,9 @@
         fixed: fixed
       };
       if (pinnedEl) values.pinned = pinnedEl.checked;
+      if (isEditDone) {
+        values.actualMinutes = Math.round(durVal);
+      }
       if (!isEdit) {
         values.placement_mode = state.formPlacementMode;
         if (state.selectedCandidate) {
