@@ -112,9 +112,12 @@
                 <h2 class="card-title-sm">前後2時間のタイムライン</h2>
                 <p id="mini-tl-range" class="dim-text-xs mono"></p>
               </div>
-              <button type="button" id="btn-goto-timeline" class="btn btn-xs btn-outline">
-                1日全体を見る →
-              </button>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button type="button" id="btn-now-add" class="btn btn-xs btn-outline">＋ 追加</button>
+                <button type="button" id="btn-goto-timeline" class="btn btn-xs btn-outline">
+                  全体 →
+                </button>
+              </div>
             </div>
             <div id="mini-timeline-grid" class="cal-grid cal-grid-mini"></div>
           </section>
@@ -255,7 +258,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v10</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v11</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
       </div>

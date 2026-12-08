@@ -1,6 +1,6 @@
-// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v10）
+// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v11）
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
-const CACHE_NAME = 'focus-guard-shell-v10';
+const CACHE_NAME = 'focus-guard-shell-v11';
 const SHELL_ASSETS = [
   './',
   './index.html',

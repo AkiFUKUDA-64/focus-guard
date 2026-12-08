@@ -1,4 +1,4 @@
-// app.js — 集中ガード 静的PWA v10（2タブ・カレンダータイムライン・長押しドラッグ・即時保存＆Undo・強制更新UI）
+// app.js — 集中ガード 静的PWA v11（2タブ・カレンダータイムライン・長押しドラッグ・未配置候補追加・強制更新UI）
 'use strict';
 
 (function () {
@@ -57,6 +57,7 @@
     schemaVersion: 2,
     rev: 0,
     blocks: [],
+    unplacedCandidates: [],
     departures: [],
     dayState: null,
     detectionStatus: null,
@@ -70,6 +71,8 @@
 
     // Form draft state
     formMode: 'focus',
+    formPlacementMode: 'push', // 'push' | 'overlap'
+    selectedCandidate: null,
     formDurationTouched: false,
     estimateTimer: null,
     lastEstimateQuery: '',
@@ -93,7 +96,7 @@
   function getDefaultConfig() {
     const cfg = window.FG_CONFIG || {};
     return {
-      appVersion: String(cfg.APP_VERSION || 'v10').trim(),
+      appVersion: String(cfg.APP_VERSION || 'v11').trim(),
       gasUrl: String(cfg.GAS_WEB_APP_URL || '').trim(),
       clientId: String(cfg.GOOGLE_CLIENT_ID || '').trim()
     };
@@ -477,10 +480,25 @@
         b
       ));
     }
+    if (Array.isArray(dayObj.unplaced_candidates)) {
+      state.unplacedCandidates = dayObj.unplaced_candidates.slice().sort(
+        (a, b) => (Number(a.priority ?? 99) - Number(b.priority ?? 99))
+      );
+    }
     if (Array.isArray(dayObj.departures)) state.departures = dayObj.departures;
     if (dayObj.dayState) state.dayState = dayObj.dayState;
     if (dayObj.detectionStatus) state.detectionStatus = dayObj.detectionStatus;
+    updateAddButtonBadges();
     updateMenuModalFields();
+  }
+
+  function updateAddButtonBadges() {
+    const count = Array.isArray(state.unplacedCandidates) ? state.unplacedCandidates.length : 0;
+    const badgeHtml = count > 0 ? ' <span class="cand-count-pill">' + count + '</span>' : '';
+    const tlAdd = $('btn-tl-add');
+    if (tlAdd) tlAdd.innerHTML = '＋ 追加' + badgeHtml;
+    const nowAdd = $('btn-now-add');
+    if (nowAdd) nowAdd.innerHTML = '＋ 追加' + badgeHtml;
   }
 
   async function loadDay(showSpinner) {
@@ -594,20 +612,29 @@
       ? state.blocks.filter((b) => b.status === 'active')
       : [];
 
-    // まだ同期前の開始時刻到達ブロックがあれば参考表示
-    const dueScheduled = (isToday && dayStarted && !dayEnded && activeBlocks.length === 0)
+    // 現在時刻を含む未同期ブロック（pinned/fixed の重ね配置、または active 0件時の時刻到達ブロック）も確実に進行中カードへ表示
+    const dueScheduled = (isToday && dayStarted && !dayEnded)
       ? state.blocks.filter(
-        (b) => b.status === 'scheduled' && b.startMinutes <= nowMin && nowMin < b.startMinutes + b.durationMinutes
+        (b) =>
+          b.status === 'scheduled' &&
+          b.startMinutes <= nowMin &&
+          nowMin < b.startMinutes + b.durationMinutes &&
+          (b.pinned === true || b.fixed === true || activeBlocks.length === 0)
       )
       : [];
 
-    const runningBlocks = activeBlocks.length > 0 ? activeBlocks : dueScheduled;
+    const runningMap = new Map();
+    activeBlocks.forEach((b) => runningMap.set(b.id, b));
+    dueScheduled.forEach((b) => { if (!runningMap.has(b.id)) runningMap.set(b.id, b); });
+    const runningBlocks = Array.from(runningMap.values()).sort(
+      (a, b) => (a.startMinutes - b.startMinutes) || (a.id - b.id)
+    );
 
     const nextBlock = (isToday && !dayEnded)
       ? (state.blocks.find((b) => b.status === 'scheduled' && b.startMinutes > nowMin) || null)
       : null;
 
-    const pullOffPriority = activeBlocks.length >= 2 && activeBlocks.some(
+    const pullOffPriority = runningBlocks.length >= 2 && runningBlocks.some(
       (b) => b.mode === 'life' || b.mode === 'break' || b.fixed === true
     );
 
@@ -844,10 +871,13 @@
 
   async function doAddBlock(values) {
     await runBusyAction(async () => {
-      const r = await apiCall('addBlock', Object.assign({ date: state.date }, values));
+      const requestId = newUuid();
+      const payloadArgs = Object.assign({ date: state.date }, values);
+      const r = await apiCall('addBlock', payloadArgs, { request_id: requestId });
       closeEditorModal();
       if (r.day) applyDayPayload(r.day);
-      showToast('「' + values.title + '」を追加しました。');
+      const candNote = r.removed_candidate_id ? '（未配置候補から配置）' : '';
+      showToast('「' + values.title + '」を追加しました' + candNote);
       renderAll();
     }, 'ブロックの追加に失敗しました。');
   }
@@ -865,11 +895,15 @@
   async function doDeleteBlock(block) {
     if (!window.confirm('「' + block.title + '」を削除しますか？')) return;
     await runBusyAction(async () => {
-      const r = await apiCall('deleteBlock', { id: block.id });
+      const r = await apiCall('deleteBlock', { id: block.id }, { request_id: newUuid() });
       closeDetailModal();
       closeEditorModal();
       if (r.day) applyDayPayload(r.day);
-      showToast('「' + block.title + '」を削除しました。');
+      showToast(
+        r.restored_candidate
+          ? '「' + block.title + '」を削除し、未配置候補へ戻しました。'
+          : '「' + block.title + '」を削除しました。'
+      );
       renderAll();
     }, 'ブロックの削除に失敗しました。');
   }
@@ -1065,14 +1099,14 @@
       dot.classList.add('paused');
       const remMin = Math.max(1, Math.ceil((det.pausedUntilMs - Date.now()) / 60000));
       text.textContent = '一時停止 ' + remMin + '分';
-    } else if (model.activeBlocks.length >= 2) {
+    } else if (model.runningBlocks.length >= 2) {
       dot.classList.add(model.pullOffPriority ? 'ok' : 'active');
-      text.textContent = '同時進行 ' + model.activeBlocks.length + '件';
-    } else if (model.activeBlocks.length === 1) {
-      const m = model.activeBlocks[0].mode;
+      text.textContent = '同時進行 ' + model.runningBlocks.length + '件';
+    } else if (model.runningBlocks.length === 1) {
+      const m = model.runningBlocks[0].mode;
       if (m === 'focus' || m === 'search' || m === 'paper') dot.classList.add('active');
       else dot.classList.add('ok');
-      text.textContent = MODE_META[m].label;
+      text.textContent = (MODE_META[m] || MODE_META.focus).label;
     } else if (state.dayState && state.dayState.awaitingSleep && !state.dayState.dayEnded) {
       if (minutesOfDayNow() >= 22 * 60) {
         dot.classList.add('active');
@@ -1250,12 +1284,12 @@
     const running = model.runningBlocks;
 
     if (running.length >= 2) {
-      // 同時進行（2件以上）を縦にコンパクト連結表示・各カードで独立して「終わり」可能
+      // 同時進行（2件以上）を縦にコンパクト連結表示・非固定ブロック（pinned含む）は各カードで独立して「終わり」可能
       const cardsHtml = running.map((b) => {
         const meta = MODE_META[b.mode] || MODE_META.focus;
         const rem = remainingSecForBlock(b, model.nowMs);
         const isOver = rem < 0;
-        const canFinish = b.status === 'active' && !isClassBlock(b);
+        const canFinish = model.isToday && !b.fixed && b.status !== 'done';
         return (
           '<div class="concurrent-card">' +
             '<div class="concurrent-top">' +
@@ -1275,7 +1309,7 @@
               '</span>' +
               (canFinish
                 ? '<button type="button" class="btn btn-sm btn-primary" data-busy-lock data-complete-id="' + b.id + '">この作業終わり</button>'
-                : '<span class="dim-text-xs">' + (isClassBlock(b) ? '授業（自動完了）' : '開始待ち') + '</span>') +
+                : '<span class="dim-text-xs">' + (isClassBlock(b) ? '授業（自動完了）' : '固定枠（自動完了）') + '</span>') +
             '</div>' +
           '</div>'
         );
@@ -1309,7 +1343,8 @@
       const meta = MODE_META[b.mode] || MODE_META.focus;
       const rem = remainingSecForBlock(b, model.nowMs);
       const isOver = rem < 0;
-      const canFinish = model.isToday && b.status === 'active' && !isClassBlock(b);
+      // 非固定ブロック（pinned: true 含む）は必ず「この作業終わり」ボタンを表示（pinned を fixed と混同しない）
+      const canFinish = model.isToday && !b.fixed && b.status !== 'done';
       const nextText = model.nextBlock
         ? '　次：' + model.nextBlock.title + '（' + fmtMin(model.nextBlock.startMinutes) + '〜）'
         : '';
@@ -1318,7 +1353,7 @@
         '<div class="card">' +
           '<div class="hero-meta">' +
             '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
-            '<span class="dim-text">' + (b.status === 'active' ? '実行中' : '開始時刻') + '</span>' +
+            '<span class="dim-text">' + (b.status === 'active' ? '実行中' : '進行中') + '</span>' +
             (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
             (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
             (b.taskId ? '<span class="badge-tag link">院試連動</span>' : '') +
@@ -1334,7 +1369,7 @@
             ? '<div class="hero-actions">' +
                 (canFinish
                   ? '<button type="button" id="btn-hero-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>'
-                  : (isClassBlock(b) ? '<p class="dim-text-xs" style="text-align:center;">授業ブロック：予定時刻に自動で開始／完了します</p>' : '')) +
+                  : (b.fixed ? '<p class="dim-text-xs" style="text-align:center;">固定ブロック：予定時刻に自動で開始／完了します</p>' : '')) +
                 renderPauseControlsHtml() +
               '</div>'
             : '') +
@@ -1782,7 +1817,12 @@
       (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり（平均母数外）</span>' : '');
 
     let actionBtns = '<div class="form-stack">';
-    if (b.status === 'active' && !isClassBlock(b)) {
+    const canFinishInSheet =
+      state.date === todayStr() &&
+      !b.fixed &&
+      b.status !== 'done' &&
+      (b.status === 'active' || b.startMinutes <= minutesOfDayNow());
+    if (canFinishInSheet) {
       actionBtns += '<button type="button" id="btn-detail-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>';
     }
     if (b.status === 'done') {
@@ -1849,11 +1889,22 @@
     $('detail-modal').classList.add('hidden');
   }
 
-  // ---------- Add / Edit Modal ----------
+  // ---------- Add / Edit Modal (with Unplaced Candidates Picker) ----------
+
+  function candidateCategoryClass(cat) {
+    const c = String(cat || '');
+    if (c.indexOf('院試') >= 0) return 'cat-grad';
+    if (c.indexOf('対策') >= 0 || c.indexOf('テスト') >= 0) return 'cat-exam';
+    if (c.indexOf('予習') >= 0) return 'cat-preview';
+    if (c.indexOf('課題') >= 0) return 'cat-assign';
+    return 'cat-other';
+  }
 
   function openEditorModal(editingBlock) {
     const isEdit = Boolean(editingBlock);
     state.editorEditingId = isEdit ? editingBlock.id : null;
+    state.selectedCandidate = null;
+    state.formPlacementMode = 'push';
     $('editor-modal-title').textContent = isEdit ? 'ブロックを編集' : 'ブロックを追加';
 
     const initial = isEdit
@@ -1878,6 +1929,34 @@
     state.formDurationTouched = false;
     state.lastEstimateQuery = '';
 
+    // 未配置候補セクション（ブロック追加時かつ1件以上あるときのみ表示）
+    const candidates = !isEdit && Array.isArray(state.unplacedCandidates)
+      ? state.unplacedCandidates.slice().sort((a, b) => Number(a.priority ?? 99) - Number(b.priority ?? 99))
+      : [];
+
+    let candidatesHtml = '';
+    if (candidates.length > 0) {
+      const listHtml = candidates.map((c) =>
+        '<button type="button" class="candidate-card" data-cand-id="' + escHtml(c.id) + '">' +
+          '<span class="cat-badge ' + candidateCategoryClass(c.category) + '">' + escHtml(c.category || '課題') + '</span>' +
+          '<span class="cand-name">' + escHtml(c.title) + '</span>' +
+          '<span class="cand-dur mono">' + Math.round(Number(c.duration_min || 30)) + '分</span>' +
+        '</button>'
+      ).join('');
+      candidatesHtml =
+        '<div id="candidates-section" class="candidates-section">' +
+          '<div class="candidates-head">' +
+            '<p class="candidates-title">今日入れられなかった候補（' + candidates.length + '件）</p>' +
+            '<span class="dim-text-xs">タップで自動入力</span>' +
+          '</div>' +
+          '<div class="candidates-list">' + listHtml + '</div>' +
+          '<div id="selected-cand-banner" class="selected-cand-banner hidden">' +
+            '<span id="selected-cand-text"></span>' +
+            '<button type="button" id="btn-clear-candidate" class="btn btn-xs btn-outline">選択解除</button>' +
+          '</div>' +
+        '</div>';
+    }
+
     const modeList = (isEdit && initial.mode === 'break') ? ALL_MODE_ORDER : CREATE_MODE_ORDER;
     const modePillsHtml = modeList.map((mo) => {
       const m = MODE_META[mo];
@@ -1890,7 +1969,18 @@
       );
     }).join('');
 
+    const placementHtml = !isEdit
+      ? '<div>' +
+          '<span class="field-label">配置モード</span>' +
+          '<div class="mode-switch" role="radiogroup" aria-label="追加時の配置モード">' +
+            '<button type="button" id="btn-place-push" role="radio" aria-checked="true" class="mode-switch-btn active">押し出し</button>' +
+            '<button type="button" id="btn-place-overlap" role="radio" aria-checked="false" class="mode-switch-btn">重なり</button>' +
+          '</div>' +
+        '</div>'
+      : '';
+
     $('editor-modal-body').innerHTML =
+      candidatesHtml +
       '<form id="block-form" class="form-stack">' +
         '<div>' +
           '<label for="block-title" class="field-label">タイトル</label>' +
@@ -1911,6 +2001,7 @@
           '<span class="field-label">モード</span>' +
           '<div id="mode-pills" class="mode-pills">' + modePillsHtml + '</div>' +
         '</div>' +
+        placementHtml +
         '<label class="checkbox-row">' +
           '<input id="block-fixed" type="checkbox"' + (initial.fixed ? ' checked' : '') + ' />' +
           '<span>固定ブロック（授業・バイトなど、自動調整でも動かさない）</span>' +
@@ -1929,24 +2020,96 @@
       '</form>';
 
     const body = $('editor-modal-body');
+
+    const applyModeSelection = (newMode) => {
+      state.formMode = MODE_META[newMode] ? newMode : 'focus';
+      body.querySelectorAll('#mode-pills .mode-choice').forEach((other) => {
+        const mo = other.getAttribute('data-mode');
+        const active = mo === state.formMode;
+        other.setAttribute('aria-pressed', String(active));
+        other.style.backgroundColor = active ? MODE_META[mo].color : 'var(--bg)';
+        other.style.color = active ? '#fff' : 'var(--text)';
+      });
+    };
+
     body.querySelectorAll('#mode-pills .mode-choice').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.formMode = btn.getAttribute('data-mode');
-        body.querySelectorAll('#mode-pills .mode-choice').forEach((other) => {
-          const mo = other.getAttribute('data-mode');
-          const active = mo === state.formMode;
-          other.setAttribute('aria-pressed', String(active));
-          other.style.backgroundColor = active ? MODE_META[mo].color : 'var(--bg)';
-          other.style.color = active ? '#fff' : 'var(--text)';
+      btn.addEventListener('click', () => applyModeSelection(btn.getAttribute('data-mode')));
+    });
+
+    // 配置モード（押し出し / 重なり）切替
+    if (!isEdit) {
+      const btnPlacePush = $('btn-place-push');
+      const btnPlaceOverlap = $('btn-place-overlap');
+      const syncPlaceUi = () => {
+        const isPush = state.formPlacementMode === 'push';
+        if (btnPlacePush) {
+          btnPlacePush.classList.toggle('active', isPush);
+          btnPlacePush.setAttribute('aria-checked', String(isPush));
+        }
+        if (btnPlaceOverlap) {
+          btnPlaceOverlap.classList.toggle('active', !isPush);
+          btnPlaceOverlap.setAttribute('aria-checked', String(!isPush));
+        }
+      };
+      if (btnPlacePush) btnPlacePush.addEventListener('click', () => { state.formPlacementMode = 'push'; syncPlaceUi(); });
+      if (btnPlaceOverlap) btnPlaceOverlap.addEventListener('click', () => { state.formPlacementMode = 'overlap'; syncPlaceUi(); });
+    }
+
+    // 未配置候補タップ選択＆選択解除
+    const clearCandidateSelection = (resetFields) => {
+      state.selectedCandidate = null;
+      body.querySelectorAll('.candidate-card').forEach((el) => el.classList.remove('is-selected'));
+      const banner = $('selected-cand-banner');
+      if (banner) banner.classList.add('hidden');
+      if (resetFields) {
+        $('block-title').value = '';
+        $('block-duration').value = '30';
+        state.formDurationTouched = false;
+        applyModeSelection('focus');
+      }
+    };
+
+    if (candidates.length > 0) {
+      body.querySelectorAll('.candidate-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          const cid = card.getAttribute('data-cand-id');
+          if (state.selectedCandidate && String(state.selectedCandidate.id) === String(cid)) {
+            clearCandidateSelection(true);
+            return;
+          }
+          const cand = candidates.find((x) => String(x.id) === String(cid));
+          if (!cand) return;
+          state.selectedCandidate = cand;
+          body.querySelectorAll('.candidate-card').forEach((el) => {
+            el.classList.toggle('is-selected', el.getAttribute('data-cand-id') === String(cid));
+          });
+          $('block-title').value = cand.title;
+          $('block-duration').value = String(Math.max(1, Math.round(Number(cand.duration_min || 30))));
+          state.formDurationTouched = true;
+          applyModeSelection(cand.mode || 'focus');
+          const estHint = $('estimate-hint');
+          if (estHint) estHint.classList.add('hidden');
+          const banner = $('selected-cand-banner');
+          const bannerText = $('selected-cand-text');
+          if (banner && bannerText) {
+            bannerText.textContent = '候補選択中：' + cand.title;
+            banner.classList.remove('hidden');
+          }
         });
       });
-    });
+      const clearBtn = $('btn-clear-candidate');
+      if (clearBtn) clearBtn.addEventListener('click', () => clearCandidateSelection(true));
+    }
 
     $('block-duration').addEventListener('input', () => { state.formDurationTouched = true; });
 
     if (!isEdit) {
       $('block-title').addEventListener('input', (e) => {
         const q = e.target.value.trim();
+        // 手動でタイトルを大きく書き換えた場合は候補選択を解除して通常入力へ切り替え
+        if (state.selectedCandidate && q !== state.selectedCandidate.title) {
+          clearCandidateSelection(false);
+        }
         if (state.estimateTimer) clearTimeout(state.estimateTimer);
         const hintEl = $('estimate-hint');
         if (!q) { hintEl.classList.add('hidden'); return; }
@@ -2011,16 +2174,25 @@
         fixed: fixed
       };
       if (pinnedEl) values.pinned = pinnedEl.checked;
+      if (!isEdit) {
+        values.placement_mode = state.formPlacementMode;
+        if (state.selectedCandidate) {
+          values.candidate_id = state.selectedCandidate.id;
+          values.source_candidate = state.selectedCandidate;
+          values.meta = state.selectedCandidate.meta || {};
+        }
+      }
       if (isEdit) doUpdateBlock(editingBlock.id, values);
       else doAddBlock(values);
     });
 
     $('editor-modal').classList.remove('hidden');
-    if (!isEdit) $('block-title').focus();
+    if (!isEdit && candidates.length === 0) $('block-title').focus();
   }
 
   function closeEditorModal() {
     state.editorEditingId = null;
+    state.selectedCandidate = null;
     $('editor-modal').classList.add('hidden');
   }
 
@@ -2151,7 +2323,8 @@
       setTimeout(scrollFullTimelineToNow, 40);
     });
 
-    // Timeline toolbar
+    // Timeline & Now toolbar
+    $('btn-now-add').addEventListener('click', () => openEditorModal(null));
     $('btn-tl-add').addEventListener('click', () => openEditorModal(null));
     $('btn-tl-scroll-now').addEventListener('click', scrollFullTimelineToNow);
     $('btn-toggle-edit').addEventListener('click', () => {

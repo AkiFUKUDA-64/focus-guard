@@ -1307,3 +1307,120 @@ button:disabled {
   margin-bottom: 14px;
   font-size: 14px;
 }
+
+/* ---------- Unplaced Candidates Picker (v11) ---------- */
+
+.candidates-section {
+  margin-bottom: 14px;
+  padding: 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.candidates-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.candidates-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.candidates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.candidate-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  min-height: 40px;
+}
+
+.candidate-card:hover {
+  border-color: var(--dim);
+}
+
+.candidate-card.is-selected {
+  border: 2px solid var(--accent);
+  background: rgba(229, 72, 77, 0.1);
+}
+
+.cat-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.cat-badge.cat-assign { background: #e5484d; }
+.cat-badge.cat-grad { background: #5b8def; }
+.cat-badge.cat-exam { background: #f5a524; }
+.cat-badge.cat-preview { background: #3fb68b; }
+.cat-badge.cat-other { background: #8a8f98; }
+
+.cand-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cand-dur {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dim);
+  flex-shrink: 0;
+}
+
+.selected-cand-banner {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(229, 72, 77, 0.12);
+  border: 1px solid var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cand-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
