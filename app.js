@@ -1,4 +1,4 @@
-// app.js — 集中ガード 静的PWA v12（2タブ・カレンダータイムライン・長押しドラッグ・未配置候補追加・実績高さ反映・強制更新UI）
+// app.js — 集中ガード 静的PWA v13（固定ブロック早期終了・位置情報現在地バッジ＆ホールド表示・2タブ・長押しドラッグ・未配置候補追加・強制更新UI）
 'use strict';
 
 (function () {
@@ -61,6 +61,7 @@
     departures: [],
     dayState: null,
     detectionStatus: null,
+    locationState: null,
 
     notice: null,
     noticeIsError: false,
@@ -96,7 +97,7 @@
   function getDefaultConfig() {
     const cfg = window.FG_CONFIG || {};
     return {
-      appVersion: String(cfg.APP_VERSION || 'v12').trim(),
+      appVersion: String(cfg.APP_VERSION || 'v13').trim(),
       gasUrl: String(cfg.GAS_WEB_APP_URL || '').trim(),
       clientId: String(cfg.GOOGLE_CLIENT_ID || '').trim()
     };
@@ -394,6 +395,8 @@
     $('tab-bar-wrap').classList.add('hidden');
     $('btn-refresh').classList.add('hidden');
     $('top-status-chip').classList.add('hidden');
+    const pb = $('btn-place-badge');
+    if (pb) pb.classList.add('hidden');
     updateMenuModalFields();
 
     const statusEl = $('auth-status');
@@ -476,6 +479,8 @@
     $('tab-bar-wrap').classList.remove('hidden');
     $('btn-refresh').classList.remove('hidden');
     $('top-status-chip').classList.remove('hidden');
+    const pb = $('btn-place-badge');
+    if (pb) pb.classList.remove('hidden');
     updateMenuModalFields();
     loadDay(true);
   }
@@ -500,8 +505,52 @@
     if (Array.isArray(dayObj.departures)) state.departures = dayObj.departures;
     if (dayObj.dayState) state.dayState = dayObj.dayState;
     if (dayObj.detectionStatus) state.detectionStatus = dayObj.detectionStatus;
+    if (dayObj.locationState) state.locationState = dayObj.locationState;
+    renderPlaceBadge();
     updateAddButtonBadges();
     updateMenuModalFields();
+  }
+
+  function placeDisplayLabel(placeKey) {
+    const key = String(placeKey || 'unknown').trim();
+    const loc = state.locationState;
+    if (loc && Array.isArray(loc.places)) {
+      const hit = loc.places.find((p) => p && (p.place_key === key || ('building:' + p.place_key) === key));
+      if (hit && hit.label) return hit.label;
+    }
+    if (key === 'home') return '自宅';
+    if (key === 'campus') return '大学';
+    if (key === 'library') return '図書館';
+    if (key === 'transit') return '移動中';
+    if (key === 'out') return '外出中';
+    if (key === 'unknown') return '不明';
+    if (key.indexOf('building:') === 0) return key.slice('building:'.length) || '校舎';
+    return key;
+  }
+
+  function holdReasonText(block) {
+    const pKey = (block && block.held_place) || (state.locationState && state.locationState.current_place) || 'campus';
+    const label = placeDisplayLabel(pKey);
+    if (pKey === 'transit') return 'ホールド中（移動中の判定）';
+    return 'ホールド中（' + label + 'にいる判定）';
+  }
+
+  function renderPlaceBadge() {
+    const btn = $('btn-place-badge');
+    if (!btn) return;
+    if (!state.sessionToken) {
+      btn.classList.add('hidden');
+      return;
+    }
+    const loc = state.locationState;
+    const pKey = (loc && loc.current_place) ? loc.current_place : 'unknown';
+    const label = (loc && loc.current_place_label) ? loc.current_place_label : placeDisplayLabel(pKey);
+    btn.classList.remove('hidden', 'is-home', 'is-away', 'is-transit', 'is-unknown');
+    if (pKey === 'home') btn.classList.add('is-home');
+    else if (pKey === 'transit') btn.classList.add('is-transit');
+    else if (pKey === 'campus' || pKey === 'library' || pKey.indexOf('building:') === 0) btn.classList.add('is-away');
+    else btn.classList.add('is-unknown');
+    btn.textContent = '📍' + label;
   }
 
   function updateAddButtonBadges() {
@@ -625,10 +674,12 @@
       : [];
 
     // 現在時刻を含む未同期ブロック（pinned/fixed の重ね配置、または active 0件時の時刻到達ブロック）も確実に進行中カードへ表示
+    // ※位置情報でホールド中（held_by_location=true）の自宅タスクは進行中に含めない
     const dueScheduled = (isToday && dayStarted && !dayEnded)
       ? state.blocks.filter(
         (b) =>
           b.status === 'scheduled' &&
+          !b.held_by_location &&
           b.startMinutes <= nowMin &&
           nowMin < b.startMinutes + b.durationMinutes &&
           (b.pinned === true || b.fixed === true || activeBlocks.length === 0)
@@ -820,7 +871,7 @@
             ? '予定より' + (-r.deltaMinutes) + '分早く終了（後続' + r.movedBlocks + '件前倒し）。'
             : '';
       const avgNote = r.excludedFromAverage
-        ? ''
+        ? (block.fixed ? '（固定枠・平均母数外）' : '')
         : '平均約' + Math.round(r.averageMinutes) + '分（' + r.count + '回）。';
       const linkNote =
         r.taskLink === 'failed'
@@ -841,16 +892,36 @@
     await runBusyAction(async () => {
       const r = await apiCall('uncompleteBlock', { id: block.id });
       closeDetailModal();
-      const msg =
-        r.taskLink === 'failed'
-          ? '未完了に戻しました（Google Tasks取り消し連携は失敗）。'
-          : r.taskLink === 'ok'
-            ? '未完了に戻しました（Google Tasksも未完了に戻しました）。'
-            : '「' + block.title + '」を未完了に戻しました。';
+      let msg;
+      if (r.taskLink === 'failed') {
+        msg = '未完了に戻しました（Google Tasks取り消し連携は失敗）。';
+      } else if (r.taskLink === 'ok') {
+        msg = '未完了に戻しました（Google Tasksも未完了に戻しました）。';
+      } else if (block.fixed && r.restoredState === 'done') {
+        msg = '「' + block.title + '」を元の定刻終了（予定時間）へ戻しました。';
+      } else if (block.fixed && r.restoredState === 'active') {
+        msg = '「' + block.title + '」を実行中へ戻しました。';
+      } else {
+        msg = '「' + block.title + '」を未完了に戻しました。';
+      }
       showToast(msg);
       if (r.day) applyDayPayload(r.day);
       renderAll();
     }, '取り消しに失敗しました。');
+  }
+
+  async function doSetCurrentPlace(placeKey) {
+    await runBusyAction(async () => {
+      const r = await apiCall('set_current_place', { place: placeKey, date: state.date });
+      closePlaceModal();
+      if (r.day) applyDayPayload(r.day);
+      const label = r.current_place_label || placeDisplayLabel(placeKey);
+      const releasedNote = (r.action_taken && r.action_taken.indexOf('release_held_home_tasks') >= 0)
+        ? '（ホールド中の自宅タスクを解除しました）'
+        : '';
+      showToast('現在地を「' + label + '」に切り替えました' + releasedNote);
+      renderAll();
+    }, '現在地の切り替えに失敗しました。');
   }
 
   async function doShiftDay() {
@@ -1146,6 +1217,8 @@
       model.dayStarted,
       model.dayEnded,
       model.runningBlocks.map((b) => b.id + ':' + b.status + ':' + b.overlapped_during_run).join(','),
+      state.blocks.filter((b) => b.held_by_location).map((b) => b.id).join(','),
+      (state.locationState && state.locationState.current_place) || 'unknown',
       model.nextBlock ? model.nextBlock.id : 'none',
       model.nowMin >= 22 * 60 ? 'late' : 'early'
     ].join('|');
@@ -1202,6 +1275,7 @@
     state.lastRenderSignature = buildRenderSignature(model);
 
     renderTopStatus(model);
+    renderPlaceBadge();
 
     if (state.activeTab === 'now') {
       renderLifecycle(model);
@@ -1291,20 +1365,44 @@
     if (bUnpause) bUnpause.addEventListener('click', doUnpauseDetection);
   }
 
+  function renderHeldBannerHtml(model) {
+    if (!model.isToday) return '';
+    const heldBlocks = state.blocks.filter((b) => b.status === 'scheduled' && b.held_by_location);
+    if (heldBlocks.length === 0) return '';
+    const first = heldBlocks[0];
+    return (
+      '<div class="held-banner-card">' +
+        '<div>' +
+          '<span class="badge-tag hold">' + escHtml(holdReasonText(first)) + '</span>' +
+          '<p class="dim-text-xs" style="margin-top:4px;">' +
+            escHtml(heldBlocks.map((x) => x.title).join('・')) + ' は帰宅まで開始を待機中' +
+          '</p>' +
+        '</div>' +
+        '<button type="button" id="btn-held-arrived-home" data-busy-lock class="btn btn-xs btn-primary">自宅に戻った</button>' +
+      '</div>'
+    );
+  }
+
+  function bindHeldBanner() {
+    const btnHome = $('btn-held-arrived-home');
+    if (btnHome) btnHome.addEventListener('click', () => doSetCurrentPlace('home'));
+  }
+
   /**
    * 「いま」タブ上部：進行中カード（1件＝大カード、2件以上＝コンパクト連結カード、0件＝エアポケット/次ブロック）
    */
   function renderNowActiveSection(model) {
     const sec = $('now-active-section');
     const running = model.runningBlocks;
+    const heldBannerHtml = renderHeldBannerHtml(model);
 
     if (running.length >= 2) {
-      // 同時進行（2件以上）を縦にコンパクト連結表示・非固定ブロック（pinned含む）は各カードで独立して「終わり」可能
+      // 同時進行（2件以上）を縦にコンパクト連結表示・進行中なら固定枠も含めて各カードで独立して「終わり」可能（v13）
       const cardsHtml = running.map((b) => {
         const meta = MODE_META[b.mode] || MODE_META.focus;
         const rem = remainingSecForBlock(b, model.nowMs);
         const isOver = rem < 0;
-        const canFinish = model.isToday && !b.fixed && b.status !== 'done';
+        const canFinish = model.isToday && b.status !== 'done';
         return (
           '<div class="concurrent-card">' +
             '<div class="concurrent-top">' +
@@ -1324,7 +1422,7 @@
               '</span>' +
               (canFinish
                 ? '<button type="button" class="btn btn-sm btn-primary" data-busy-lock data-complete-id="' + b.id + '">この作業終わり</button>'
-                : '<span class="dim-text-xs">' + (isClassBlock(b) ? '授業（自動完了）' : '固定枠（自動完了）') + '</span>') +
+                : '<span class="dim-text-xs">完了済み</span>') +
             '</div>' +
           '</div>'
         );
@@ -1340,7 +1438,8 @@
           '</div>' +
           cardsHtml +
           (model.isToday ? '<div class="concurrent-footer">' + renderPauseControlsHtml() + '</div>' : '') +
-        '</div>';
+        '</div>' +
+        heldBannerHtml;
 
       sec.querySelectorAll('button[data-complete-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1350,6 +1449,7 @@
         });
       });
       bindPauseAndShift();
+      bindHeldBanner();
       return;
     }
 
@@ -1358,8 +1458,8 @@
       const meta = MODE_META[b.mode] || MODE_META.focus;
       const rem = remainingSecForBlock(b, model.nowMs);
       const isOver = rem < 0;
-      // 非固定ブロック（pinned: true 含む）は必ず「この作業終わり」ボタンを表示（pinned を fixed と混同しない）
-      const canFinish = model.isToday && !b.fixed && b.status !== 'done';
+      // v13: 進行中（active / 時刻到達）かつ未完了なら固定ブロックも含め「この作業終わり」ボタンを表示（早期終了対応）
+      const canFinish = model.isToday && b.status !== 'done';
       const nextText = model.nextBlock
         ? '　次：' + model.nextBlock.title + '（' + fmtMin(model.nextBlock.startMinutes) + '〜）'
         : '';
@@ -1384,15 +1484,18 @@
             ? '<div class="hero-actions">' +
                 (canFinish
                   ? '<button type="button" id="btn-hero-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>'
-                  : (b.fixed ? '<p class="dim-text-xs" style="text-align:center;">固定ブロック：予定時刻に自動で開始／完了します</p>' : '')) +
+                  : '') +
+                (b.fixed ? '<p class="dim-text-xs" style="text-align:center;">固定ブロック：定刻で自動完了（早期終了も可）</p>' : '') +
                 renderPauseControlsHtml() +
               '</div>'
             : '') +
-        '</div>';
+        '</div>' +
+        heldBannerHtml;
 
       const btnComp = $('btn-hero-complete');
       if (btnComp) btnComp.addEventListener('click', () => doCompleteBlock(b));
       bindPauseAndShift();
+      bindHeldBanner();
       return;
     }
 
@@ -1428,8 +1531,10 @@
       '<div class="card">' +
         bodyHtml +
         (model.isToday ? '<div class="hero-actions">' + renderPauseControlsHtml() + '</div>' : '') +
-      '</div>';
+      '</div>' +
+      heldBannerHtml;
     bindPauseAndShift();
+    bindHeldBanner();
   }
 
   /**
@@ -1483,9 +1588,12 @@
       const heightPx = Math.max(26, Math.round((clampedEnd - clampedStart) * pxPerMin) - 2);
       const canDrag = isFull && isEdit && b.status === 'scheduled' && !b.fixed;
 
+      const isHeld = Boolean(b.status === 'scheduled' && b.held_by_location);
       const statusBadge = b.status === 'done'
         ? (actualMin === 0 ? '未実施' : '完了' + (actualMin != null ? ' ' + actualMin + '分' : ''))
-        : (b.status === 'active' ? '実行中' : b.durationMinutes + '分');
+        : (b.status === 'active'
+          ? '実行中'
+          : (isHeld ? 'ホールド中' : b.durationMinutes + '分'));
 
       let miniBtnsHtml = '';
       if (isFull && isEdit && heightPx >= 46) {
@@ -1508,7 +1616,12 @@
         'cal-event' +
         (b.status === 'active' ? ' is-active' : '') +
         (b.status === 'done' ? ' is-done' : '') +
-        (b.pinned ? ' is-pinned' : '');
+        (b.pinned ? ' is-pinned' : '') +
+        (isHeld ? ' is-held' : '');
+
+      const headRightHtml = isHeld
+        ? '<span class="badge-tag hold" style="margin-left:auto;">' + escHtml(holdReasonText(b)) + '</span>'
+        : '<span class="cal-event-time" style="margin-left:auto;">' + escHtml(statusBadge) + '</span>';
 
       eventsHtml +=
         '<div class="' + cls + '" data-block-id="' + b.id + '" ' +
@@ -1518,7 +1631,7 @@
           '<div class="cal-event-body">' +
             '<div class="cal-event-head">' +
               '<span class="cal-event-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(rawEnd) + '</span>' +
-              '<span class="cal-event-time" style="margin-left:auto;">' + escHtml(statusBadge) + '</span>' +
+              headRightHtml +
             '</div>' +
             '<div class="cal-event-title">' + escHtml(b.title) + '</div>' +
             (heightPx >= 42 && tags ? '<div class="cal-event-sub">' + tags + '</div>' : '') +
@@ -1823,26 +1936,33 @@
     const actualVal = blockActualMinutes(b);
     const dispDur = blockDisplayDurationMin(b);
     const dispEnd = blockEndMin(b);
+    const isHeld = Boolean(b.status === 'scheduled' && b.held_by_location);
     const statusLabel = b.status === 'done'
       ? (actualVal === 0 ? '未実施（実績0分）' : '完了（実績 ' + (actualVal != null ? actualVal : '?') + '分）')
-      : (b.status === 'active' ? '実行中' : '予定');
+      : (b.status === 'active' ? '実行中' : (isHeld ? 'ホールド中' : '予定'));
 
     const tags =
       '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
       '<span class="badge-tag">' + escHtml(statusLabel) + '</span>' +
+      (isHeld ? '<span class="badge-tag hold">' + escHtml(holdReasonText(b)) + '</span>' : '') +
       (b.fixed ? '<span class="badge-tag">固定枠</span>' : '') +
       (b.pinned ? '<span class="badge-tag pin">手動配置（ピン留め）</span>' : '') +
       (b.taskId ? '<span class="badge-tag link">院試 Google Tasks 連動</span>' : '') +
       (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり</span>' : '');
 
     let actionBtns = '<div class="form-stack">';
+    const nowM = minutesOfDayNow();
     const canFinishInSheet =
       state.date === todayStr() &&
-      !b.fixed &&
       b.status !== 'done' &&
-      (b.status === 'active' || b.startMinutes <= minutesOfDayNow());
+      (b.fixed
+        ? (b.status === 'active' || (b.startMinutes <= nowM && nowM < b.startMinutes + b.durationMinutes))
+        : (b.status === 'active' || (!isHeld && b.startMinutes <= nowM)));
     if (canFinishInSheet) {
       actionBtns += '<button type="button" id="btn-detail-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>';
+    }
+    if (isHeld) {
+      actionBtns += '<button type="button" id="btn-detail-arrived-home" data-busy-lock class="btn btn-md btn-primary btn-full">自宅に戻った（ホールド解除）</button>';
     }
     if (b.status === 'done') {
       actionBtns += '<button type="button" id="btn-detail-uncomplete" data-busy-lock class="btn btn-md btn-outline-accent btn-full">取り消し（未完了に戻す）</button>';
@@ -1886,6 +2006,8 @@
 
     const bComp = $('btn-detail-complete');
     if (bComp) bComp.addEventListener('click', () => doCompleteBlock(b));
+    const bArrHome = $('btn-detail-arrived-home');
+    if (bArrHome) bArrHome.addEventListener('click', () => { closeDetailModal(); doSetCurrentPlace('home'); });
     const bUndo = $('btn-detail-uncomplete');
     if (bUndo) bUndo.addEventListener('click', () => doUncompleteBlock(b));
     $('btn-detail-edit').addEventListener('click', () => {
@@ -1911,6 +2033,80 @@
   function closeDetailModal() {
     state.detailBlockId = null;
     $('detail-modal').classList.add('hidden');
+  }
+
+  // ---------- Place / Location Manual Switch Modal (v13) ----------
+
+  function openPlaceModal() {
+    const loc = state.locationState || { current_place: 'unknown', current_place_label: '不明', places: [], location_log: [] };
+    const curKey = loc.current_place || 'unknown';
+    const curLabel = loc.current_place_label || placeDisplayLabel(curKey);
+    const updatedStr = loc.current_place_updated_at ? fmtDateTime(loc.current_place_updated_at) : '未記録';
+
+    const baseChoices = [
+      { key: 'campus', label: '大学' },
+      { key: 'library', label: '図書館' },
+      { key: 'transit', label: '移動中' },
+      { key: 'out', label: '外出中' },
+      { key: 'unknown', label: '不明（ホールド無効）' }
+    ];
+    if (Array.isArray(loc.places)) {
+      loc.places.forEach((p) => {
+        if (p && p.kind === 'building' && p.place_key) {
+          if (!baseChoices.some((x) => x.key === p.place_key)) {
+            baseChoices.push({ key: p.place_key, label: p.label || p.place_key.replace(/^building:/, '') });
+          }
+        }
+      });
+    }
+
+    const choicesHtml = baseChoices.map((c) =>
+      '<button type="button" class="place-choice-btn' + (curKey === c.key ? ' is-current' : '') + '" data-place-key="' + escHtml(c.key) + '">' +
+        escHtml(c.label) +
+      '</button>'
+    ).join('');
+
+    const logs = Array.isArray(loc.location_log) ? loc.location_log.slice(-5).reverse() : [];
+    const logsHtml = logs.length > 0
+      ? '<div class="divider-block">' +
+          '<p class="dim-text-xs">最近の位置イベント（直近' + logs.length + '件）</p>' +
+          '<ul class="location-log-list">' +
+            logs.map((l) =>
+              '<li class="location-log-item mono">' +
+                escHtml(fmtDateTime(l.at)) + ' [' + escHtml(l.place) + ':' + escHtml(l.event) + '] ' + escHtml(l.action_taken || '') +
+              '</li>'
+            ).join('') +
+          '</ul>' +
+        '</div>'
+      : '';
+
+    $('place-modal-body').innerHTML =
+      '<div class="form-stack">' +
+        '<div class="detail-time-box">' +
+          '現在の判定：<strong>📍' + escHtml(curLabel) + '</strong>' +
+          '<br /><span class="dim-text-xs">更新：' + escHtml(updatedStr) + '</span>' +
+        '</div>' +
+        '<button type="button" id="btn-place-home-quick" data-busy-lock class="btn btn-lg btn-primary btn-full">' +
+          '自宅に戻った（自宅切替・ホールド解除）' +
+        '</button>' +
+        '<div>' +
+          '<span class="field-label">その他の場所へ手動切替</span>' +
+          '<div class="place-options-grid">' + choicesHtml + '</div>' +
+        '</div>' +
+      '</div>' +
+      logsHtml;
+
+    const btnHomeQuick = $('btn-place-home-quick');
+    if (btnHomeQuick) btnHomeQuick.addEventListener('click', () => doSetCurrentPlace('home'));
+    $('place-modal-body').querySelectorAll('button[data-place-key]').forEach((btn) => {
+      btn.addEventListener('click', () => doSetCurrentPlace(btn.getAttribute('data-place-key')));
+    });
+
+    $('place-modal').classList.remove('hidden');
+  }
+
+  function closePlaceModal() {
+    $('place-modal').classList.add('hidden');
   }
 
   // ---------- Add / Edit Modal (with Unplaced Candidates Picker) ----------
@@ -2236,6 +2432,7 @@
     }
 
     renderTopStatus(model);
+    renderPlaceBadge();
 
     // 進行中カード（単体・複数同時進行すべて）のタイマーを1秒更新
     document.querySelectorAll('[data-timer-id]').forEach((el) => {
@@ -2386,6 +2583,9 @@
     });
 
     // Top bar & notice
+    $('btn-place-badge').addEventListener('click', openPlaceModal);
+    $('btn-close-place').addEventListener('click', closePlaceModal);
+    $('place-modal').addEventListener('click', (e) => { if (e.target === $('place-modal')) closePlaceModal(); });
     $('btn-refresh').addEventListener('click', () => loadDay(false));
     $('btn-close-notice').addEventListener('click', () => setNotice(null));
 

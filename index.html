@@ -32,6 +32,9 @@
           </span>
         </div>
         <div class="top-actions">
+          <button type="button" id="btn-place-badge" class="place-chip hidden" aria-label="現在地を切り替え" title="現在地を手動切替">
+            📍不明
+          </button>
           <button type="button" id="btn-refresh" class="icon-btn hidden" aria-label="最新の状態に更新" title="更新">
             <span id="refresh-icon">↻</span>
           </button>
@@ -208,6 +211,17 @@
       </div>
     </div>
 
+    <!-- ===== Location / Place Manual Switch Modal ===== -->
+    <div id="place-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="現在地の切り替え">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2>現在地・ホールド設定</h2>
+          <button type="button" id="btn-close-place" class="icon-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div id="place-modal-body"></div>
+      </div>
+    </div>
+
     <!-- ===== Right-Top Menu Drawer (≡) with Version & Force Update UI ===== -->
     <div id="menu-modal" class="modal-backdrop modal-backdrop-menu hidden" role="dialog" aria-modal="true" aria-label="メニュー">
       <div class="modal-panel menu-panel">
@@ -258,7 +272,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v12</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v13</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
       </div>
