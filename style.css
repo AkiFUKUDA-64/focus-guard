@@ -1535,3 +1535,60 @@ button:disabled {
   padding: 4px 8px;
   word-break: break-all;
 }
+
+/* ---------- v14: fixed_start Unsynced Tasks & Overnight Sleep UI ---------- */
+
+.badge-tag.warn-sync {
+  background: rgba(229, 72, 77, 0.16);
+  color: var(--accent);
+  border: 1px solid rgba(229, 72, 77, 0.55);
+  font-weight: 800;
+}
+
+.badge-tag.synced-ok {
+  background: rgba(63, 182, 139, 0.16);
+  color: var(--ok);
+  border: 1px solid rgba(63, 182, 139, 0.55);
+  font-weight: 700;
+}
+
+.cal-event.is-tasks-unsynced {
+  opacity: 0.92;
+  border-style: dashed;
+  border-color: rgba(229, 72, 77, 0.65);
+}
+
+.unsynced-banner-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(229, 72, 77, 0.55);
+  background: rgba(229, 72, 77, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.unsynced-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cal-mini-btn.accent {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.midnight-sleep-note {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(91, 141, 239, 0.12);
+  border: 1px solid rgba(91, 141, 239, 0.45);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}

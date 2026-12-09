@@ -1,4 +1,4 @@
-// app.js — 集中ガード 静的PWA v13（固定ブロック早期終了・位置情報現在地バッジ＆ホールド表示・2タブ・長押しドラッグ・未配置候補追加・強制更新UI）
+// app.js — 集中ガード 静的PWA v14（営業日active_date一元化・深夜おやすみ/おはよう確認・楽観ロールバック・授業開始自動終了Tasks手動同期UI）
 'use strict';
 
 (function () {
@@ -50,6 +50,9 @@
     dragMode: 'push', // 'push' | 'overlap'
 
     date: todayStr(),
+    activeDate: null,
+    dateUserSelected: false,
+    justEndedPrevMidnight: false,
     loading: false,
     error: null,
     busy: false,
@@ -97,7 +100,7 @@
   function getDefaultConfig() {
     const cfg = window.FG_CONFIG || {};
     return {
-      appVersion: String(cfg.APP_VERSION || 'v13').trim(),
+      appVersion: String(cfg.APP_VERSION || 'v14').trim(),
       gasUrl: String(cfg.GAS_WEB_APP_URL || '').trim(),
       clientId: String(cfg.GOOGLE_CLIENT_ID || '').trim()
     };
@@ -157,9 +160,67 @@
   }
 
   function shortDatePrefix(dateStr) {
-    if (dateStr === todayStr()) return '今日';
+    if (dateStr === effectiveActiveDate()) return '今日';
     const d = parseDateStr(dateStr);
     return (d.getMonth() + 1) + '/' + d.getDate();
+  }
+
+  function effectiveActiveDate() {
+    return state.activeDate || todayStr();
+  }
+
+  function isActiveBusinessDay() {
+    return state.date === effectiveActiveDate();
+  }
+
+  function isMidnightWindowNow() {
+    return minutesOfDayNow() < 4 * 60;
+  }
+
+  function businessNowMinutesForDisplay() {
+    const m = minutesOfDayNow();
+    if (isActiveBusinessDay() && state.date < todayStr() && m < 4 * 60) {
+      return m + 1440;
+    }
+    return m;
+  }
+
+  function isFixedStartUnsyncedTask(b) {
+    if (!b || b.status !== 'done' || b.end_reason !== 'fixed_start') return false;
+    const hasTask = Boolean(
+      b.taskId || b.task_id ||
+      (b.meta && (b.meta.taskId || b.meta.task_id)) ||
+      (b.source_candidate && b.source_candidate.meta && (b.source_candidate.meta.taskId || b.source_candidate.meta.task_id))
+    );
+    return hasTask && b.tasks_synced !== true;
+  }
+
+  function captureStateSnapshot() {
+    return {
+      date: state.date,
+      activeDate: state.activeDate,
+      dateUserSelected: state.dateUserSelected,
+      justEndedPrevMidnight: state.justEndedPrevMidnight,
+      rev: state.rev,
+      blocks: cloneBlocks(state.blocks),
+      unplacedCandidates: (state.unplacedCandidates || []).map((c) => Object.assign({}, c)),
+      dayState: state.dayState ? Object.assign({}, state.dayState) : null,
+      locationState: state.locationState ? Object.assign({}, state.locationState) : null
+    };
+  }
+
+  function restoreStateSnapshot(snap) {
+    if (!snap) return;
+    state.date = snap.date;
+    state.activeDate = snap.activeDate;
+    state.dateUserSelected = snap.dateUserSelected;
+    state.justEndedPrevMidnight = snap.justEndedPrevMidnight;
+    state.rev = snap.rev;
+    state.blocks = snap.blocks;
+    state.unplacedCandidates = snap.unplacedCandidates;
+    state.dayState = snap.dayState;
+    state.locationState = snap.locationState;
+    renderAll();
   }
 
   function fmtMin(min) {
@@ -481,14 +542,22 @@
     $('top-status-chip').classList.remove('hidden');
     const pb = $('btn-place-badge');
     if (pb) pb.classList.remove('hidden');
+    state.dateUserSelected = false;
     updateMenuModalFields();
-    loadDay(true);
+    loadDay(true, { useActiveDate: true });
   }
 
   // ---------- Data Loading & Background Sync ----------
 
-  function applyDayPayload(dayObj) {
+  function applyDayPayload(dayObj, rootRes) {
     if (!dayObj) return;
+    const incomingActiveDate = (rootRes && rootRes.active_date) || dayObj.active_date;
+    if (incomingActiveDate) {
+      state.activeDate = incomingActiveDate;
+    }
+    if (dayObj.date && (!state.dateUserSelected || dayObj.date === state.date)) {
+      state.date = dayObj.date;
+    }
     if (dayObj.schema_version != null) state.schemaVersion = dayObj.schema_version;
     if (dayObj.rev != null) state.rev = dayObj.rev;
     if (Array.isArray(dayObj.blocks)) {
@@ -506,6 +575,9 @@
     if (dayObj.dayState) state.dayState = dayObj.dayState;
     if (dayObj.detectionStatus) state.detectionStatus = dayObj.detectionStatus;
     if (dayObj.locationState) state.locationState = dayObj.locationState;
+    if (state.dayState && state.dayState.dayStarted) {
+      state.justEndedPrevMidnight = false;
+    }
     renderPlaceBadge();
     updateAddButtonBadges();
     updateMenuModalFields();
@@ -562,8 +634,9 @@
     if (nowAdd) nowAdd.innerHTML = '＋ 追加' + badgeHtml;
   }
 
-  async function loadDay(showSpinner) {
+  async function loadDay(showSpinner, opts) {
     if (!state.sessionToken) return;
+    const useActiveDate = Boolean(opts && opts.useActiveDate);
     if (showSpinner) {
       state.loading = true;
       state.error = null;
@@ -571,10 +644,15 @@
     }
     setRefreshSpin(true);
     try {
-      const data = await apiCall('getDay', { date: state.date });
+      const reqArgs = useActiveDate ? {} : { date: state.date };
+      const data = await apiCall('getDay', reqArgs);
       state.loading = false;
       state.error = null;
-      applyDayPayload(data);
+      if (useActiveDate && data.active_date) {
+        state.activeDate = data.active_date;
+        state.date = data.date || data.active_date;
+      }
+      applyDayPayload(data, data);
       renderAll();
       checkAndRunScheduleSync();
     } catch (err) {
@@ -604,13 +682,13 @@
 
   function isScheduleSyncNeeded() {
     if (!state.sessionToken || state.loading || state.syncInFlight || state.drag) return false;
-    const today = todayStr();
-    if (state.date > today) return false;
+    const activeDate = effectiveActiveDate();
+    if (state.date > activeDate) return false;
     if (state.dayState && !state.dayState.dayStarted) return false;
-    if (state.dayState && state.dayState.dayEnded && state.date === today) return false;
+    if (state.dayState && state.dayState.dayEnded && state.date === activeDate) return false;
 
-    const past = state.date < today;
-    const nowMin = minutesOfDayNow();
+    const past = state.date < activeDate;
+    const nowMin = businessNowMinutesForDisplay();
     const list = state.blocks;
     if (past) return list.some((b) => b.status !== 'done');
 
@@ -627,10 +705,8 @@
         if (b.fixed && nowMin >= b.startMinutes + b.durationMinutes) return true;
         if (!b.fixed) {
           const nextFixed = list.slice(i + 1).find((r) => {
-            if (!r.fixed || r.status === 'done') return false;
-            const overlaps = b.startMinutes < (r.startMinutes + r.durationMinutes) &&
-              (b.startMinutes + b.durationMinutes) > r.startMinutes;
-            return !overlaps;
+            if (!r.fixed || r.status !== 'scheduled') return false;
+            return (b.startMinutes + b.durationMinutes) <= r.startMinutes;
           });
           if (nextFixed && nowMin >= nextFixed.startMinutes) return true;
         }
@@ -643,15 +719,15 @@
     if (!isScheduleSyncNeeded()) return;
     state.syncInFlight = true;
     try {
-      const today = todayStr();
+      const activeDate = effectiveActiveDate();
       const res = await apiCall('syncDayBlocks', {
         date: state.date,
-        nowMinutes: state.date < today ? 2880 : minutesOfDayNow(),
+        nowMinutes: state.date < activeDate ? 2880 : businessNowMinutesForDisplay(),
         nowMs: Date.now(),
         dayStartMs: blockStartMs(state.date, 0)
       });
       if (res.day && (res.started + res.completed > 0)) {
-        applyDayPayload(res.day);
+        applyDayPayload(res.day, res);
         renderAll();
       }
     } catch (err) {
@@ -663,10 +739,10 @@
   // ---------- Computed View Models ----------
 
   function computeActiveModels() {
-    const isToday = state.date === todayStr();
+    const isToday = isActiveBusinessDay();
     const dayStarted = state.dayState ? state.dayState.dayStarted : true;
     const dayEnded = state.dayState ? state.dayState.dayEnded : false;
-    const nowMin = minutesOfDayNow();
+    const nowMin = businessNowMinutesForDisplay();
     const nowMs = Date.now();
 
     const activeBlocks = (isToday && dayStarted && !dayEnded)
@@ -827,109 +903,219 @@
   }
 
   async function doStartDay() {
+    if (isMidnightWindowNow()) {
+      if (!window.confirm('まだ4:00前ですが、今日の1日を開始しますか？')) return;
+    }
+    const snap = captureStateSnapshot();
     await runBusyAction(async () => {
-      const r = await apiCall('startDay', {
-        date: state.date,
-        nowMs: Date.now(),
-        dayStartMs: blockStartMs(state.date, 0)
-      });
-      if (r.alreadyStarted) {
-        setNotice('今日はすでに開始しています。');
-      } else if (r.deltaMinutes > 0) {
-        setNotice('おはようございます。予定より' + r.deltaMinutes + '分遅い開始です（後続 ' + r.movedBlocks + '件調整）。');
-      } else if (r.deltaMinutes < 0) {
-        setNotice('おはようございます。予定より' + (-r.deltaMinutes) + '分早い開始です（後続 ' + r.movedBlocks + '件前倒し）。');
-      } else {
-        setNotice('おはようございます。今日を開始しました。');
+      try {
+        const r = await apiCall('startDay', {
+          date: state.date,
+          nowMs: Date.now(),
+          dayStartMs: blockStartMs(state.date, 0)
+        });
+        state.justEndedPrevMidnight = false;
+        if (r.active_date) state.activeDate = r.active_date;
+        if (r.alreadyStarted) {
+          setNotice('今日はすでに開始しています。');
+        } else if (r.deltaMinutes > 0) {
+          setNotice('おはようございます。予定より' + r.deltaMinutes + '分遅い開始です（後続 ' + r.movedBlocks + '件調整）。');
+        } else if (r.deltaMinutes < 0) {
+          setNotice('おはようございます。予定より' + (-r.deltaMinutes) + '分早い開始です（後続 ' + r.movedBlocks + '件前倒し）。');
+        } else {
+          setNotice('おはようございます。今日を開始しました。');
+        }
+        if (r.day) applyDayPayload(r.day, r);
+        renderAll();
+      } catch (err) {
+        restoreStateSnapshot(snap);
+        throw err;
       }
-      if (r.day) applyDayPayload(r.day);
-      renderAll();
     }, '開始の記録に失敗しました。');
   }
 
   async function doEndDay() {
-    await runBusyAction(async () => {
-      const r = await apiCall('endDay', { date: state.date, nowMs: Date.now() });
-      setNotice('おやすみなさい。引き戻しを終了しました。');
-      if (r.day) applyDayPayload(r.day);
+    if (!isActiveBusinessDay() || !state.dayState || !state.dayState.dayStarted || state.dayState.dayEnded) {
+      return;
+    }
+    const sendDate = effectiveActiveDate();
+    const snap = captureStateSnapshot();
+    // 楽観的更新（失敗時・stale_active_date 時は必ず直前スナップショットへロールバック）
+    if (state.dayState) {
+      state.dayState = Object.assign({}, state.dayState, { dayEnded: true });
       renderAll();
+    }
+    await runBusyAction(async () => {
+      try {
+        const r = await apiCall('endDay', { date: sendDate, nowMs: Date.now() });
+        const nextActive = r.active_date || effectiveActiveDate();
+        state.activeDate = nextActive;
+
+        // 00:00〜03:59 に前日のおやすみを押した直後は当日表示へ切り替え、「おやすみ済み。今日は4:00から」を表示
+        if (isMidnightWindowNow() && nextActive && nextActive !== sendDate) {
+          state.date = nextActive;
+          state.dateUserSelected = false;
+          state.justEndedPrevMidnight = true;
+          setNotice('おやすみ済み。今日は4:00から');
+          await loadDay(false);
+          return;
+        }
+
+        setNotice(r.already_ended ? 'すでに就寝済みです。' : 'おやすみなさい。引き戻しを終了しました。');
+        if (r.day) applyDayPayload(r.day, r);
+        renderAll();
+      } catch (err) {
+        restoreStateSnapshot(snap);
+        if (err && err.data && (err.data.error === 'stale_active_date' || err.data.code === 'STALE_ACTIVE_DATE')) {
+          if (err.data.active_date) {
+            state.activeDate = err.data.active_date;
+            state.date = err.data.active_date;
+            state.dateUserSelected = false;
+          }
+          showToast('営業日が更新されていたため最新の状態を再読込しました。', { isError: true });
+          await loadDay(false, { useActiveDate: true });
+          return;
+        }
+        throw err;
+      }
     }, '終了の記録に失敗しました。');
   }
 
   async function doCompleteBlock(block) {
-    await runBusyAction(async () => {
-      const r = await apiCall('completeBlock', {
-        id: block.id,
-        nowMs: Date.now(),
-        fallbackStartMs: blockStartMs(block.date, block.startMinutes)
-      });
-      closeDetailModal();
-      const shift =
-        r.deltaMinutes > 0
-          ? '予定より' + r.deltaMinutes + '分遅く終了。'
-          : r.deltaMinutes < 0
-            ? '予定より' + (-r.deltaMinutes) + '分早く終了（後続' + r.movedBlocks + '件前倒し）。'
-            : '';
-      const avgNote = r.excludedFromAverage
-        ? (block.fixed ? '（固定枠・平均母数外）' : '')
-        : '平均約' + Math.round(r.averageMinutes) + '分（' + r.count + '回）。';
-      const linkNote =
-        r.taskLink === 'failed'
-          ? '（Google Tasks連携失敗）'
-          : r.taskLink === 'ok'
-            ? (r.parentTaskCompleted ? '（Google Tasks＆親タスク完了）' : '（Google Tasks完了済み）')
-            : '';
-      if (r.taskLink === 'failed' && r.taskLinkError) {
-        console.error('Google Tasks linkage failed:', r.taskLinkError);
-      }
-      showToast('「' + block.title + '」実績 ' + r.actualMinutes + '分を記録。' + shift + avgNote + linkNote);
-      if (r.day) applyDayPayload(r.day);
+    const snap = captureStateSnapshot();
+    const optTarget = state.blocks.find((x) => x.id === block.id);
+    if (optTarget) {
+      optTarget.status = 'done';
       renderAll();
+    }
+    await runBusyAction(async () => {
+      try {
+        const r = await apiCall('completeBlock', {
+          id: block.id,
+          nowMs: Date.now(),
+          fallbackStartMs: blockStartMs(block.date, block.startMinutes)
+        });
+        closeDetailModal();
+        const shift =
+          r.deltaMinutes > 0
+            ? '予定より' + r.deltaMinutes + '分遅く終了。'
+            : r.deltaMinutes < 0
+              ? '予定より' + (-r.deltaMinutes) + '分早く終了（後続' + r.movedBlocks + '件前倒し）。'
+              : '';
+        const avgNote = r.excludedFromAverage
+          ? (block.fixed ? '（固定枠・平均母数外）' : '')
+          : '平均約' + Math.round(r.averageMinutes) + '分（' + r.count + '回）。';
+        const linkNote =
+          r.taskLink === 'failed'
+            ? '（Google Tasks連携失敗）'
+            : r.taskLink === 'ok'
+              ? (r.parentTaskCompleted ? '（Google Tasks＆親タスク完了）' : '（Google Tasks完了済み）')
+              : '';
+        if (r.taskLink === 'failed' && r.taskLinkError) {
+          console.error('Google Tasks linkage failed:', r.taskLinkError);
+        }
+        showToast('「' + block.title + '」実績 ' + r.actualMinutes + '分を記録。' + shift + avgNote + linkNote);
+        if (r.day) applyDayPayload(r.day, r);
+        renderAll();
+      } catch (err) {
+        restoreStateSnapshot(snap);
+        throw err;
+      }
     }, '完了の記録に失敗しました。');
   }
 
-  async function doUncompleteBlock(block) {
-    await runBusyAction(async () => {
-      const r = await apiCall('uncompleteBlock', { id: block.id });
-      closeDetailModal();
-      let msg;
-      if (r.taskLink === 'failed') {
-        msg = '未完了に戻しました（Google Tasks取り消し連携は失敗）。';
-      } else if (r.taskLink === 'ok') {
-        msg = '未完了に戻しました（Google Tasksも未完了に戻しました）。';
-      } else if (block.fixed && r.restoredState === 'done') {
-        msg = '「' + block.title + '」を元の定刻終了（予定時間）へ戻しました。';
-      } else if (block.fixed && r.restoredState === 'active') {
-        msg = '「' + block.title + '」を実行中へ戻しました。';
-      } else {
-        msg = '「' + block.title + '」を未完了に戻しました。';
-      }
-      showToast(msg);
-      if (r.day) applyDayPayload(r.day);
+  async function doCompleteLinkedTask(block) {
+    const snap = captureStateSnapshot();
+    const optTarget = state.blocks.find((x) => x.id === block.id);
+    if (optTarget) {
+      optTarget.tasks_synced = true;
       renderAll();
+    }
+    await runBusyAction(async () => {
+      try {
+        const r = await apiCall('complete_linked_task', { id: block.id });
+        if (state.detailBlockId === block.id) closeDetailModal();
+        if (r.day) applyDayPayload(r.day, r);
+        showToast(
+          r.parentTaskCompleted
+            ? 'Google Tasks を完了にしました（親タスクも自動完了）。'
+            : 'Google Tasks を完了にしました。'
+        );
+        renderAll();
+      } catch (err) {
+        restoreStateSnapshot(snap);
+        throw err;
+      }
+    }, 'Google Tasks の完了同期に失敗しました。');
+  }
+
+  async function doUncompleteBlock(block) {
+    const snap = captureStateSnapshot();
+    await runBusyAction(async () => {
+      try {
+        const r = await apiCall('uncompleteBlock', { id: block.id });
+        closeDetailModal();
+        let msg;
+        if (r.taskLink === 'failed') {
+          msg = '未完了に戻しました（Google Tasks取り消し連携は失敗）。';
+        } else if (r.taskLink === 'ok') {
+          msg = '未完了に戻しました（Google Tasksも未完了に戻しました）。';
+        } else if (block.fixed && r.restoredState === 'done') {
+          msg = '「' + block.title + '」を元の定刻終了（予定時間）へ戻しました。';
+        } else if (block.fixed && r.restoredState === 'active') {
+          msg = '「' + block.title + '」を実行中へ戻しました。';
+        } else {
+          msg = '「' + block.title + '」を未完了に戻しました。';
+        }
+        showToast(msg);
+        if (r.day) applyDayPayload(r.day, r);
+        renderAll();
+      } catch (err) {
+        restoreStateSnapshot(snap);
+        throw err;
+      }
     }, '取り消しに失敗しました。');
   }
 
   async function doSetCurrentPlace(placeKey) {
+    const snap = captureStateSnapshot();
+    if (state.locationState) {
+      state.locationState = Object.assign({}, state.locationState, {
+        current_place: placeKey,
+        current_place_label: placeDisplayLabel(placeKey)
+      });
+      renderPlaceBadge();
+    }
     await runBusyAction(async () => {
-      const r = await apiCall('set_current_place', { place: placeKey, date: state.date });
-      closePlaceModal();
-      if (r.day) applyDayPayload(r.day);
-      const label = r.current_place_label || placeDisplayLabel(placeKey);
-      const releasedNote = (r.action_taken && r.action_taken.indexOf('release_held_home_tasks') >= 0)
-        ? '（ホールド中の自宅タスクを解除しました）'
-        : '';
-      showToast('現在地を「' + label + '」に切り替えました' + releasedNote);
-      renderAll();
+      try {
+        const r = await apiCall('set_current_place', { place: placeKey, date: state.date });
+        closePlaceModal();
+        if (r.day) applyDayPayload(r.day, r);
+        const label = r.current_place_label || placeDisplayLabel(placeKey);
+        const releasedNote = (r.action_taken && r.action_taken.indexOf('release_held_home_tasks') >= 0)
+          ? '（ホールド中の自宅タスクを解除しました）'
+          : '';
+        showToast('現在地を「' + label + '」に切り替えました' + releasedNote);
+        renderAll();
+      } catch (err) {
+        restoreStateSnapshot(snap);
+        throw err;
+      }
     }, '現在地の切り替えに失敗しました。');
   }
 
   async function doShiftDay() {
+    const snap = captureStateSnapshot();
     await runBusyAction(async () => {
-      const r = await apiCall('shiftDay', { date: state.date, nowMinutes: minutesOfDayNow() });
-      showToast(r.moved > 0 ? '残りのブロックを再配置しました（' + r.moved + '件移動）。' : '再配置の必要なブロックはありませんでした。');
-      if (r.day) applyDayPayload(r.day);
-      renderAll();
+      try {
+        const r = await apiCall('shiftDay', { date: state.date, nowMinutes: businessNowMinutesForDisplay() });
+        showToast(r.moved > 0 ? '残りのブロックを再配置しました（' + r.moved + '件移動）。' : '再配置の必要なブロックはありませんでした。');
+        if (r.day) applyDayPayload(r.day, r);
+        renderAll();
+      } catch (err) {
+        restoreStateSnapshot(snap);
+        throw err;
+      }
     }, '再配置に失敗しました。');
   }
 
@@ -980,17 +1166,25 @@
 
   async function doDeleteBlock(block) {
     if (!window.confirm('「' + block.title + '」を削除しますか？')) return;
+    const snap = captureStateSnapshot();
+    state.blocks = state.blocks.filter((x) => x.id !== block.id);
+    renderAll();
     await runBusyAction(async () => {
-      const r = await apiCall('deleteBlock', { id: block.id }, { request_id: newUuid() });
-      closeDetailModal();
-      closeEditorModal();
-      if (r.day) applyDayPayload(r.day);
-      showToast(
-        r.restored_candidate
-          ? '「' + block.title + '」を削除し、未配置候補へ戻しました。'
-          : '「' + block.title + '」を削除しました。'
-      );
-      renderAll();
+      try {
+        const r = await apiCall('deleteBlock', { id: block.id }, { request_id: newUuid() });
+        closeDetailModal();
+        closeEditorModal();
+        if (r.day) applyDayPayload(r.day, r);
+        showToast(
+          r.restored_candidate
+            ? '「' + block.title + '」を削除し、未配置候補へ戻しました。'
+            : '「' + block.title + '」を削除しました。'
+        );
+        renderAll();
+      } catch (err) {
+        restoreStateSnapshot(snap);
+        throw err;
+      }
     }, 'ブロックの削除に失敗しました。');
   }
 
@@ -1213,11 +1407,14 @@
       state.editMode,
       state.dragMode,
       state.date,
+      state.activeDate || '',
+      state.justEndedPrevMidnight,
       state.rev,
       model.dayStarted,
       model.dayEnded,
       model.runningBlocks.map((b) => b.id + ':' + b.status + ':' + b.overlapped_during_run).join(','),
       state.blocks.filter((b) => b.held_by_location).map((b) => b.id).join(','),
+      state.blocks.filter((b) => isFixedStartUnsyncedTask(b)).map((b) => b.id).join(','),
       (state.locationState && state.locationState.current_place) || 'unknown',
       model.nextBlock ? model.nextBlock.id : 'none',
       model.nowMin >= 22 * 60 ? 'late' : 'early'
@@ -1248,9 +1445,9 @@
   }
 
   function renderAll() {
-    const isToday = state.date === todayStr();
+    const isActiveDay = isActiveBusinessDay();
     $('date-label').textContent = dateLabel(state.date);
-    $('btn-jump-today').classList.toggle('hidden', isToday);
+    $('btn-jump-today').classList.toggle('hidden', isActiveDay);
 
     renderNotice();
     renderTabsUI();
@@ -1290,12 +1487,16 @@
   function renderLifecycle(model) {
     const slot = $('lifecycle-slot');
     const ds = state.dayState;
+    const midnightWaitNote = state.justEndedPrevMidnight && isMidnightWindowNow() && ds && !ds.dayStarted;
     let html = '';
 
-    if (model.isToday && ds && !ds.dayStarted && state.blocks.length > 0) {
+    if (model.isToday && ds && !ds.dayStarted && (state.blocks.length > 0 || midnightWaitNote || isMidnightWindowNow())) {
       html +=
         '<section aria-label="おはよう" class="card card-accent">' +
-          '<p class="card-title">今日はまだ始まっていません</p>' +
+          (midnightWaitNote
+            ? '<p class="midnight-sleep-note">おやすみ済み。今日は4:00から</p>'
+            : '') +
+          '<p class="card-title">' + (midnightWaitNote ? 'おやすみ済み。今日は4:00から' : '今日はまだ始まっていません') + '</p>' +
           '<p class="dim-text" style="margin:6px 0 0;">「おはよう」を押すまで自動開始・完了は止まっています。押した時刻から最初のブロックを開始し、後続を前倒し／押し出しします。</p>' +
           '<button type="button" id="btn-start-day" data-busy-lock class="btn btn-lg btn-primary btn-full" style="margin-top:12px;">おはよう</button>' +
         '</section>';
@@ -1323,6 +1524,14 @@
 
     if (ds && ds.wokeAt && !ds.dayEnded) {
       html += '<p class="wake-sub">起床：' + escHtml(fmtDateTime(ds.wokeAt)) + '</p>';
+    }
+
+    // v14: 表示中の日が active_date かつ day_started && !day_ended なら、awaitingSleep 前でも「おやすみ」を押下可能にする
+    if (model.isToday && ds && ds.dayStarted && !ds.dayEnded && !ds.awaitingSleep) {
+      html +=
+        '<div style="display:flex;justify-content:flex-end;margin:0 0 10px;">' +
+          '<button type="button" id="btn-end-day" data-busy-lock class="btn btn-xs btn-outline">おやすみ（1日を終了）</button>' +
+        '</div>';
     }
 
     slot.innerHTML = html;
@@ -1388,6 +1597,32 @@
     if (btnHome) btnHome.addEventListener('click', () => doSetCurrentPlace('home'));
   }
 
+  function renderUnsyncedTasksBannerHtml() {
+    const unsynced = state.blocks.filter((b) => isFixedStartUnsyncedTask(b));
+    if (unsynced.length === 0) return '';
+    const rowsHtml = unsynced.map((b) =>
+      '<div class="unsynced-banner-row">' +
+        '<div>' +
+          '<span class="badge-tag warn-sync">授業開始で自動終了（Tasks未完了）</span>' +
+          '<p class="dim-text-xs" style="margin:4px 0 0;font-weight:700;color:var(--text);">' + escHtml(b.title) + '</p>' +
+        '</div>' +
+        '<button type="button" data-busy-lock data-sync-task-id="' + b.id + '" class="btn btn-xs btn-primary">Tasksを完了にする</button>' +
+      '</div>'
+    ).join('');
+    return '<div class="unsynced-banner-card" aria-label="Tasks未完了の自動終了ブロック">' + rowsHtml + '</div>';
+  }
+
+  function bindUnsyncedTasksBanner(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('button[data-sync-task-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.getAttribute('data-sync-task-id'));
+        const blk = state.blocks.find((x) => x.id === id);
+        if (blk) doCompleteLinkedTask(blk);
+      });
+    });
+  }
+
   /**
    * 「いま」タブ上部：進行中カード（1件＝大カード、2件以上＝コンパクト連結カード、0件＝エアポケット/次ブロック）
    */
@@ -1395,6 +1630,7 @@
     const sec = $('now-active-section');
     const running = model.runningBlocks;
     const heldBannerHtml = renderHeldBannerHtml(model);
+    const unsyncedTasksHtml = renderUnsyncedTasksBannerHtml();
 
     if (running.length >= 2) {
       // 同時進行（2件以上）を縦にコンパクト連結表示・進行中なら固定枠も含めて各カードで独立して「終わり」可能（v13）
@@ -1439,7 +1675,8 @@
           cardsHtml +
           (model.isToday ? '<div class="concurrent-footer">' + renderPauseControlsHtml() + '</div>' : '') +
         '</div>' +
-        heldBannerHtml;
+        heldBannerHtml +
+        unsyncedTasksHtml;
 
       sec.querySelectorAll('button[data-complete-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1450,6 +1687,7 @@
       });
       bindPauseAndShift();
       bindHeldBanner();
+      bindUnsyncedTasksBanner(sec);
       return;
     }
 
@@ -1490,12 +1728,14 @@
               '</div>'
             : '') +
         '</div>' +
-        heldBannerHtml;
+        heldBannerHtml +
+        unsyncedTasksHtml;
 
       const btnComp = $('btn-hero-complete');
       if (btnComp) btnComp.addEventListener('click', () => doCompleteBlock(b));
       bindPauseAndShift();
       bindHeldBanner();
+      bindUnsyncedTasksBanner(sec);
       return;
     }
 
@@ -1532,9 +1772,11 @@
         bodyHtml +
         (model.isToday ? '<div class="hero-actions">' + renderPauseControlsHtml() + '</div>' : '') +
       '</div>' +
-      heldBannerHtml;
+      heldBannerHtml +
+      unsyncedTasksHtml;
     bindPauseAndShift();
     bindHeldBanner();
+    bindUnsyncedTasksBanner(sec);
   }
 
   /**
@@ -1589,6 +1831,7 @@
       const canDrag = isFull && isEdit && b.status === 'scheduled' && !b.fixed;
 
       const isHeld = Boolean(b.status === 'scheduled' && b.held_by_location);
+      const isUnsyncedFixedStart = isFixedStartUnsyncedTask(b);
       const statusBadge = b.status === 'done'
         ? (actualMin === 0 ? '未実施' : '完了' + (actualMin != null ? ' ' + actualMin + '分' : ''))
         : (b.status === 'active'
@@ -1598,18 +1841,27 @@
       let miniBtnsHtml = '';
       if (isFull && isEdit && heightPx >= 46) {
         miniBtnsHtml = '<div class="cal-event-mini-actions">';
+        if (isUnsyncedFixedStart) {
+          miniBtnsHtml += '<button type="button" class="cal-mini-btn accent" data-inline-act="sync_task" data-id="' + b.id + '">Tasksを完了にする</button>';
+        }
         if (b.status === 'done') {
           miniBtnsHtml += '<button type="button" class="cal-mini-btn" data-inline-act="uncomplete" data-id="' + b.id + '">取り消し</button>';
         }
         miniBtnsHtml += '<button type="button" class="cal-mini-btn" data-inline-act="edit" data-id="' + b.id + '">編集</button>';
         miniBtnsHtml += '<button type="button" class="cal-mini-btn danger" data-inline-act="delete" data-id="' + b.id + '">削除</button>';
         miniBtnsHtml += '</div>';
+      } else if (isUnsyncedFixedStart && heightPx >= 46) {
+        miniBtnsHtml =
+          '<div class="cal-event-mini-actions">' +
+            '<button type="button" class="cal-mini-btn accent" data-inline-act="sync_task" data-id="' + b.id + '">Tasksを完了にする</button>' +
+          '</div>';
       }
 
       const tags =
         (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
         (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
         (b.taskId ? '<span class="badge-tag link">院試</span>' : '') +
+        (b.end_reason === 'fixed_start' && b.tasks_synced ? '<span class="badge-tag synced-ok">Tasks完了済み</span>' : '') +
         (b.overlapped_during_run ? '<span class="badge-tag overlap">同時</span>' : '');
 
       const cls =
@@ -1617,11 +1869,14 @@
         (b.status === 'active' ? ' is-active' : '') +
         (b.status === 'done' ? ' is-done' : '') +
         (b.pinned ? ' is-pinned' : '') +
-        (isHeld ? ' is-held' : '');
+        (isHeld ? ' is-held' : '') +
+        (isUnsyncedFixedStart ? ' is-tasks-unsynced' : '');
 
-      const headRightHtml = isHeld
-        ? '<span class="badge-tag hold" style="margin-left:auto;">' + escHtml(holdReasonText(b)) + '</span>'
-        : '<span class="cal-event-time" style="margin-left:auto;">' + escHtml(statusBadge) + '</span>';
+      const headRightHtml = isUnsyncedFixedStart
+        ? '<span class="badge-tag warn-sync" style="margin-left:auto;">授業開始で自動終了（Tasks未完了）</span>'
+        : (isHeld
+          ? '<span class="badge-tag hold" style="margin-left:auto;">' + escHtml(holdReasonText(b)) + '</span>'
+          : '<span class="cal-event-time" style="margin-left:auto;">' + escHtml(statusBadge) + '</span>');
 
       eventsHtml +=
         '<div class="' + cls + '" data-block-id="' + b.id + '" ' +
@@ -1673,7 +1928,7 @@
       });
     });
 
-    // 編集モードのインラインボタン
+    // インラインボタン（Tasks完了同期・編集・削除・取り消し）
     container.querySelectorAll('button[data-inline-act]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1681,7 +1936,8 @@
         const act = btn.getAttribute('data-inline-act');
         const blk = state.blocks.find((x) => x.id === id);
         if (!blk) return;
-        if (act === 'edit') openEditorModal(blk);
+        if (act === 'sync_task') doCompleteLinkedTask(blk);
+        else if (act === 'edit') openEditorModal(blk);
         else if (act === 'delete') doDeleteBlock(blk);
         else if (act === 'uncomplete') doUncompleteBlock(blk);
       });
@@ -1698,7 +1954,9 @@
   function renderMiniTimeline(model) {
     const grid = $('mini-timeline-grid');
     const rangeEl = $('mini-tl-range');
-    const centerMin = model.isToday ? minutesOfDayNow() : (state.blocks[0] ? state.blocks[0].startMinutes + 120 : 12 * 60);
+    const centerMin = model.isToday
+      ? Math.min(1440, businessNowMinutesForDisplay())
+      : (state.blocks[0] ? state.blocks[0].startMinutes + 120 : 12 * 60);
     // 現在時刻の前後2時間（計4時間幅）
     let startMin = Math.floor((centerMin - 120) / 30) * 30;
     let endMin = startMin + 240;
@@ -1727,8 +1985,8 @@
   }
 
   function scrollFullTimelineToNow() {
-    const targetMin = state.date === todayStr()
-      ? Math.max(0, minutesOfDayNow() - 90)
+    const targetMin = isActiveBusinessDay()
+      ? Math.max(0, Math.min(1350, businessNowMinutesForDisplay() - 90))
       : (state.blocks[0] ? Math.max(0, state.blocks[0].startMinutes - 30) : 6 * 60);
     const grid = $('full-timeline-grid');
     if (!grid) return;
@@ -1937,6 +2195,7 @@
     const dispDur = blockDisplayDurationMin(b);
     const dispEnd = blockEndMin(b);
     const isHeld = Boolean(b.status === 'scheduled' && b.held_by_location);
+    const isUnsyncedFixedStart = isFixedStartUnsyncedTask(b);
     const statusLabel = b.status === 'done'
       ? (actualVal === 0 ? '未実施（実績0分）' : '完了（実績 ' + (actualVal != null ? actualVal : '?') + '分）')
       : (b.status === 'active' ? '実行中' : (isHeld ? 'ホールド中' : '予定'));
@@ -1944,6 +2203,8 @@
     const tags =
       '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
       '<span class="badge-tag">' + escHtml(statusLabel) + '</span>' +
+      (isUnsyncedFixedStart ? '<span class="badge-tag warn-sync">授業開始で自動終了（Tasks未完了）</span>' : '') +
+      (b.end_reason === 'fixed_start' && b.tasks_synced ? '<span class="badge-tag synced-ok">Tasks完了済み</span>' : '') +
       (isHeld ? '<span class="badge-tag hold">' + escHtml(holdReasonText(b)) + '</span>' : '') +
       (b.fixed ? '<span class="badge-tag">固定枠</span>' : '') +
       (b.pinned ? '<span class="badge-tag pin">手動配置（ピン留め）</span>' : '') +
@@ -1951,15 +2212,18 @@
       (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり</span>' : '');
 
     let actionBtns = '<div class="form-stack">';
-    const nowM = minutesOfDayNow();
+    const nowM = businessNowMinutesForDisplay();
     const canFinishInSheet =
-      state.date === todayStr() &&
+      isActiveBusinessDay() &&
       b.status !== 'done' &&
       (b.fixed
         ? (b.status === 'active' || (b.startMinutes <= nowM && nowM < b.startMinutes + b.durationMinutes))
         : (b.status === 'active' || (!isHeld && b.startMinutes <= nowM)));
     if (canFinishInSheet) {
       actionBtns += '<button type="button" id="btn-detail-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>';
+    }
+    if (isUnsyncedFixedStart) {
+      actionBtns += '<button type="button" id="btn-detail-sync-task" data-busy-lock class="btn btn-lg btn-primary btn-full">Tasksを完了にする</button>';
     }
     if (isHeld) {
       actionBtns += '<button type="button" id="btn-detail-arrived-home" data-busy-lock class="btn btn-md btn-primary btn-full">自宅に戻った（ホールド解除）</button>';
@@ -2006,6 +2270,8 @@
 
     const bComp = $('btn-detail-complete');
     if (bComp) bComp.addEventListener('click', () => doCompleteBlock(b));
+    const bSyncTask = $('btn-detail-sync-task');
+    if (bSyncTask) bSyncTask.addEventListener('click', () => doCompleteLinkedTask(b));
     const bArrHome = $('btn-detail-arrived-home');
     if (bArrHome) bArrHome.addEventListener('click', () => { closeDetailModal(); doSetCurrentPlace('home'); });
     const bUndo = $('btn-detail-uncomplete');
@@ -2568,18 +2834,23 @@
     // Date navigation
     $('btn-prev-day').addEventListener('click', () => {
       state.date = addDays(state.date, -1);
+      state.dateUserSelected = (state.date !== effectiveActiveDate());
+      state.justEndedPrevMidnight = false;
       state.scrolledFullOnce = false;
       loadDay(true);
     });
     $('btn-next-day').addEventListener('click', () => {
       state.date = addDays(state.date, 1);
+      state.dateUserSelected = (state.date !== effectiveActiveDate());
+      state.justEndedPrevMidnight = false;
       state.scrolledFullOnce = false;
       loadDay(true);
     });
     $('btn-jump-today').addEventListener('click', () => {
-      state.date = todayStr();
+      state.date = effectiveActiveDate();
+      state.dateUserSelected = false;
       state.scrolledFullOnce = false;
-      loadDay(true);
+      loadDay(true, { useActiveDate: true });
     });
 
     // Top bar & notice
@@ -2641,10 +2912,10 @@
     $('btn-reason-later').addEventListener('click', closeReasonModal);
     $('reason-modal').addEventListener('click', (e) => { if (e.target === $('reason-modal')) closeReasonModal(); });
 
-    // iPhone PWA 復帰時に最新状態を自動再読込
+    // iPhone PWA 復帰時に最新状態を自動再読込（手動日付移動していなければ active_date に追従）
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && state.sessionToken && !state.drag) {
-        loadDay(false);
+        loadDay(false, { useActiveDate: !state.dateUserSelected });
       }
     });
   }
@@ -2672,10 +2943,10 @@
     setInterval(() => {
       if (state.sessionToken) checkAndRunScheduleSync();
     }, 20000);
-    // 60秒ごとにバックグラウンド再読込
+    // 60秒ごとにバックグラウンド再読込（手動日付移動していなければ active_date に追従）
     setInterval(() => {
       if (state.sessionToken && document.visibilityState === 'visible' && !state.busy && !state.drag) {
-        loadDay(false);
+        loadDay(false, { useActiveDate: !state.dateUserSelected });
       }
     }, 60000);
   }
