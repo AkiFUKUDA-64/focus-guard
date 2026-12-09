@@ -659,12 +659,39 @@ button:disabled {
 .tl-toolbar-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.zoom-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  margin-left: auto;
+}
+
+.zoom-btn {
+  min-height: 28px;
+  min-width: 34px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--dim);
+  line-height: 1;
+}
+
+.zoom-btn.active {
+  background: var(--accent);
+  color: #ffffff;
 }
 
 .tl-edit-btn {
-  margin-left: auto;
-  min-width: 72px;
+  min-width: 58px;
 }
 
 .tl-edit-btn.is-editing {
@@ -740,6 +767,11 @@ button:disabled {
 
 .cal-hour-row.half {
   border-top: 1px dashed var(--grid-half);
+}
+
+.cal-hour-row.quarter {
+  border-top: 1px dotted var(--grid-half);
+  opacity: 0.55;
 }
 
 .cal-hour-label {

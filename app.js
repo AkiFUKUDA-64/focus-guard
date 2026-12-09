@@ -1,4 +1,4 @@
-// app.js — 集中ガード 静的PWA v14（営業日active_date一元化・深夜おやすみ/おはよう確認・楽観ロールバック・授業開始自動終了Tasks手動同期UI）
+// app.js — 集中ガード 静的PWA v15（未配置候補重複防止・タイムライン3段階拡大1x/1.5x/2x・スクロール中央維持・営業日active_date一元化）
 'use strict';
 
 (function () {
@@ -9,8 +9,11 @@
     EMAIL: 'fg_pwa_session_email',
     EXPIRES: 'fg_pwa_session_expires',
     OVERRIDE_GAS_URL: 'fg_pwa_override_gas_url',
-    OVERRIDE_CLIENT_ID: 'fg_pwa_override_client_id'
+    OVERRIDE_CLIENT_ID: 'fg_pwa_override_client_id',
+    TIMELINE_ZOOM: 'fg_timeline_zoom'
   };
+
+  const TIMELINE_ZOOM_LEVELS = [1, 1.5, 2];
 
   const MODE_META = {
     focus: { label: '集中', color: '#e5484d' },
@@ -48,6 +51,7 @@
     activeTab: 'now', // 'now' | 'timeline'
     editMode: false,
     dragMode: 'push', // 'push' | 'overlap'
+    timelineZoom: 1, // 1 | 1.5 | 2
 
     date: todayStr(),
     activeDate: null,
@@ -100,10 +104,36 @@
   function getDefaultConfig() {
     const cfg = window.FG_CONFIG || {};
     return {
-      appVersion: String(cfg.APP_VERSION || 'v14').trim(),
+      appVersion: String(cfg.APP_VERSION || 'v15').trim(),
       gasUrl: String(cfg.GAS_WEB_APP_URL || '').trim(),
       clientId: String(cfg.GOOGLE_CLIENT_ID || '').trim()
     };
+  }
+
+  function normalizeTimelineZoom(raw) {
+    const n = Number(raw);
+    return TIMELINE_ZOOM_LEVELS.indexOf(n) >= 0 ? n : 1;
+  }
+
+  function loadTimelineZoom() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.TIMELINE_ZOOM);
+      return normalizeTimelineZoom(raw);
+    } catch (e) {
+      return 1;
+    }
+  }
+
+  function saveTimelineZoom(zoom) {
+    const valid = normalizeTimelineZoom(zoom);
+    try {
+      localStorage.setItem(STORAGE_KEYS.TIMELINE_ZOOM, String(valid));
+    } catch (e) {}
+    return valid;
+  }
+
+  function getFullPxPerMin() {
+    return FULL_PX_PER_MIN * normalizeTimelineZoom(state.timelineZoom);
   }
 
   function getActiveConfig() {
@@ -625,8 +655,58 @@
     btn.textContent = '📍' + label;
   }
 
+  function extractBlockTaskId(obj) {
+    if (!obj || typeof obj !== 'object') return '';
+    const meta = (obj.meta && typeof obj.meta === 'object') ? obj.meta : {};
+    const sc = (obj.source_candidate && typeof obj.source_candidate === 'object') ? obj.source_candidate : {};
+    const scMeta = (sc.meta && typeof sc.meta === 'object') ? sc.meta : {};
+    return String(
+      obj.taskId || obj.task_id ||
+      meta.task_id || meta.taskId ||
+      scMeta.task_id || scMeta.taskId || ''
+    ).trim();
+  }
+
+  /**
+   * v15 重複復活・複製防止（PWA層防御）：
+   * 表示中の日の blocks（scheduled / active / done すべて）に既に存在する
+   * taskId または source_candidate.id / candidate_id に一致する候補を除外した一覧を返す。
+   */
+  function getAvailableUnplacedCandidates() {
+    const usedCandIds = new Set();
+    const usedTaskIds = new Set();
+    (state.blocks || []).forEach((b) => {
+      if (!b || typeof b !== 'object') return;
+      if (b.source_candidate && b.source_candidate.id != null && String(b.source_candidate.id).trim() !== '') {
+        usedCandIds.add(String(b.source_candidate.id).trim());
+      }
+      if (b.candidate_id != null && String(b.candidate_id).trim() !== '') {
+        usedCandIds.add(String(b.candidate_id).trim());
+      }
+      const tid = extractBlockTaskId(b);
+      if (tid) usedTaskIds.add(tid);
+    });
+
+    const seenIds = new Set();
+    const seenTaskIds = new Set();
+    const out = [];
+    const list = Array.isArray(state.unplacedCandidates) ? state.unplacedCandidates : [];
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c || typeof c !== 'object') continue;
+      const cid = String(c.id || '').trim();
+      const tid = extractBlockTaskId(c);
+      if (cid && (usedCandIds.has(cid) || seenIds.has(cid))) continue;
+      if (tid && (usedTaskIds.has(tid) || seenTaskIds.has(tid))) continue;
+      if (cid) seenIds.add(cid);
+      if (tid) seenTaskIds.add(tid);
+      out.push(c);
+    }
+    return out.sort((a, b) => (Number(a.priority ?? 99) - Number(b.priority ?? 99)));
+  }
+
   function updateAddButtonBadges() {
-    const count = Array.isArray(state.unplacedCandidates) ? state.unplacedCandidates.length : 0;
+    const count = getAvailableUnplacedCandidates().length;
     const badgeHtml = count > 0 ? ' <span class="cand-count-pill">' + count + '</span>' : '';
     const tlAdd = $('btn-tl-add');
     if (tlAdd) tlAdd.innerHTML = '＋ 追加' + badgeHtml;
@@ -1406,6 +1486,7 @@
       state.activeTab,
       state.editMode,
       state.dragMode,
+      state.timelineZoom,
       state.date,
       state.activeDate || '',
       state.justEndedPrevMidnight,
@@ -1442,6 +1523,20 @@
     $('btn-drag-push').setAttribute('aria-checked', String(isPush));
     $('btn-drag-overlap').classList.toggle('active', !isPush);
     $('btn-drag-overlap').setAttribute('aria-checked', String(!isPush));
+
+    // タイムライン倍率UI（1x / 1.5x / 2x）
+    const curZoom = normalizeTimelineZoom(state.timelineZoom);
+    [
+      ['btn-zoom-1', 1],
+      ['btn-zoom-15', 1.5],
+      ['btn-zoom-2', 2]
+    ].forEach(([id, z]) => {
+      const btn = $(id);
+      if (!btn) return;
+      const on = curZoom === z;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
   }
 
   function renderAll() {
@@ -1792,10 +1887,11 @@
 
     container.style.height = totalHeight + 'px';
 
-    // 1) 時間線（1時間ごと＋30分点線）
+    // 1) 時間線（1時間ごと＋30分点線、1.5x/2x拡大時は15分補助線も描画）
     let gridHtml = '';
     const firstHour = Math.ceil(startMin / 60);
     const lastHour = Math.floor(endMin / 60);
+    const showQuarters = isFull && pxPerMin >= 1.75;
     for (let h = firstHour; h <= lastHour; h++) {
       const m = h * 60;
       const top = Math.round((m - startMin) * pxPerMin);
@@ -1803,9 +1899,17 @@
         '<div class="cal-hour-row" style="top:' + top + 'px;">' +
           '<span class="cal-hour-label mono">' + pad2(h) + ':00</span>' +
         '</div>';
+      if (showQuarters && m + 15 < endMin) {
+        const q1Top = Math.round((m + 15 - startMin) * pxPerMin);
+        gridHtml += '<div class="cal-hour-row quarter" style="top:' + q1Top + 'px;"></div>';
+      }
       if (m + 30 < endMin) {
         const halfTop = Math.round((m + 30 - startMin) * pxPerMin);
         gridHtml += '<div class="cal-hour-row half" style="top:' + halfTop + 'px;"></div>';
+      }
+      if (showQuarters && m + 45 < endMin) {
+        const q3Top = Math.round((m + 45 - startMin) * pxPerMin);
+        gridHtml += '<div class="cal-hour-row quarter" style="top:' + q3Top + 'px;"></div>';
       }
     }
 
@@ -1978,10 +2082,64 @@
     renderCalendarGrid(grid, {
       startMin: FULL_START_MIN,
       endMin: FULL_END_MIN,
-      pxPerMin: FULL_PX_PER_MIN,
+      pxPerMin: getFullPxPerMin(),
       isFull: true,
       isEdit: state.editMode
     });
+  }
+
+  /**
+   * v15 タイムライン倍率切替（1x / 1.5x / 2x）：
+   * 切替前にスクロール領域中央の時刻（分）を算出し、再描画後に同じ時刻が中央に来るよう scrollTop / scrollY を補正する。
+   */
+  function setTimelineZoom(nextZoom) {
+    const targetZoom = normalizeTimelineZoom(nextZoom);
+    const oldZoom = normalizeTimelineZoom(state.timelineZoom);
+    if (targetZoom === oldZoom) return;
+
+    const oldPxPerMin = FULL_PX_PER_MIN * oldZoom;
+    const grid = $('full-timeline-grid');
+    const wrap = $('full-timeline-wrap');
+    const wrapScrollable = Boolean(
+      wrap &&
+      typeof wrap.scrollHeight === 'number' &&
+      typeof wrap.clientHeight === 'number' &&
+      wrap.scrollHeight > wrap.clientHeight + 2 &&
+      typeof wrap.scrollTop === 'number'
+    );
+
+    let centerMin = null;
+    if (state.activeTab === 'timeline' && grid) {
+      if (wrapScrollable) {
+        centerMin = FULL_START_MIN + (wrap.scrollTop + wrap.clientHeight / 2) / oldPxPerMin;
+      } else {
+        const rect = grid.getBoundingClientRect();
+        const gridDocTop = (window.scrollY || 0) + rect.top;
+        const viewportCenterDocY = (window.scrollY || 0) + (window.innerHeight || 800) / 2;
+        centerMin = FULL_START_MIN + (viewportCenterDocY - gridDocTop) / oldPxPerMin;
+      }
+      centerMin = Math.max(FULL_START_MIN, Math.min(FULL_END_MIN, centerMin));
+    }
+
+    state.timelineZoom = saveTimelineZoom(targetZoom);
+    renderTabsUI();
+    if (state.activeTab === 'timeline') {
+      renderFullTimeline();
+      if (centerMin != null && grid) {
+        const newPxPerMin = getFullPxPerMin();
+        if (wrapScrollable) {
+          wrap.scrollTop = Math.max(0, Math.round((centerMin - FULL_START_MIN) * newPxPerMin - wrap.clientHeight / 2));
+        } else {
+          const newRect = grid.getBoundingClientRect();
+          const newGridDocTop = (window.scrollY || 0) + newRect.top;
+          const nextScrollY = Math.max(
+            0,
+            Math.round(newGridDocTop + (centerMin - FULL_START_MIN) * newPxPerMin - (window.innerHeight || 800) / 2)
+          );
+          window.scrollTo({ top: nextScrollY, behavior: 'auto' });
+        }
+      }
+    }
   }
 
   function scrollFullTimelineToNow() {
@@ -1991,7 +2149,7 @@
     const grid = $('full-timeline-grid');
     if (!grid) return;
     const rect = grid.getBoundingClientRect();
-    const absTop = window.scrollY + rect.top + Math.round(targetMin * FULL_PX_PER_MIN) - 160;
+    const absTop = window.scrollY + rect.top + Math.round(targetMin * getFullPxPerMin()) - 160;
     window.scrollTo({ top: Math.max(0, absTop), behavior: 'smooth' });
   }
 
@@ -2009,7 +2167,9 @@
 
     const startClientX = downEv.clientX;
     const startClientY = downEv.clientY;
-    const startScrollY = window.scrollY;
+    const startScrollY = window.scrollY || 0;
+    const wrapEl = $('full-timeline-wrap');
+    const startWrapScrollTop = (wrapEl && typeof wrapEl.scrollTop === 'number') ? wrapEl.scrollTop : 0;
     const pointerId = downEv.pointerId;
     const origStartMin = blk.startMinutes;
     const origTopPx = Math.round((origStartMin - gridStartMin) * pxPerMin);
@@ -2072,7 +2232,8 @@
       if (ev.clientY < 130) window.scrollBy(0, -10);
       else if (ev.clientY > vh - 90) window.scrollBy(0, 10);
 
-      const rawTopPx = origTopPx + (ev.clientY - startClientY) + (window.scrollY - startScrollY);
+      const curWrapScrollTop = (wrapEl && typeof wrapEl.scrollTop === 'number') ? wrapEl.scrollTop : 0;
+      const rawTopPx = origTopPx + (ev.clientY - startClientY) + ((window.scrollY || 0) - startScrollY) + (curWrapScrollTop - startWrapScrollTop);
       const rawMin = gridStartMin + (rawTopPx / pxPerMin);
       const maxStart = Math.max(0, 1440 - blk.durationMinutes);
       let snapped = Math.round(rawMin / 5) * 5;
@@ -2416,10 +2577,8 @@
     state.formDurationTouched = false;
     state.lastEstimateQuery = '';
 
-    // 未配置候補セクション（ブロック追加時かつ1件以上あるときのみ表示）
-    const candidates = !isEdit && Array.isArray(state.unplacedCandidates)
-      ? state.unplacedCandidates.slice().sort((a, b) => Number(a.priority ?? 99) - Number(b.priority ?? 99))
-      : [];
+    // 未配置候補セクション（ブロック追加時かつ表示日の blocks[] に未配置の候補が1件以上あるときのみ表示・v15複製防止）
+    const candidates = !isEdit ? getAvailableUnplacedCandidates() : [];
 
     let candidatesHtml = '';
     if (candidates.length > 0) {
@@ -2730,12 +2889,12 @@
       }
     }
 
-    // 現在時刻ラインの位置を滑らかに更新
+    // 現在時刻ラインの位置を滑らかに更新（現在の拡大倍率 pxPerMin に連動）
     if (model.isToday) {
       const nowExact = exactMinutesOfDayNow();
       const fullLine = $('full-timeline-grid') && $('full-timeline-grid').querySelector('[data-now-line]');
       if (fullLine) {
-        fullLine.style.top = Math.round((nowExact - FULL_START_MIN) * FULL_PX_PER_MIN) + 'px';
+        fullLine.style.top = Math.round((nowExact - FULL_START_MIN) * getFullPxPerMin()) + 'px';
         const tag = fullLine.querySelector('.cal-now-tag');
         if (tag) tag.textContent = fmtMin(Math.floor(nowExact));
       }
@@ -2818,6 +2977,9 @@
     $('btn-now-add').addEventListener('click', () => openEditorModal(null));
     $('btn-tl-add').addEventListener('click', () => openEditorModal(null));
     $('btn-tl-scroll-now').addEventListener('click', scrollFullTimelineToNow);
+    $('btn-zoom-1').addEventListener('click', () => setTimelineZoom(1));
+    $('btn-zoom-15').addEventListener('click', () => setTimelineZoom(1.5));
+    $('btn-zoom-2').addEventListener('click', () => setTimelineZoom(2));
     $('btn-toggle-edit').addEventListener('click', () => {
       state.editMode = !state.editMode;
       renderAll();
@@ -2927,6 +3089,7 @@
   }
 
   function boot() {
+    state.timelineZoom = loadTimelineZoom();
     registerServiceWorker();
     bindGlobalEvents();
     updateMenuModalFields();

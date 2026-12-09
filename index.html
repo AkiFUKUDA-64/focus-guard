@@ -135,6 +135,11 @@
             <div class="tl-toolbar-row">
               <button type="button" id="btn-tl-add" class="btn btn-sm btn-outline">＋ 追加</button>
               <button type="button" id="btn-tl-scroll-now" class="btn btn-sm btn-outline">現在時刻</button>
+              <div class="zoom-switch" role="group" aria-label="タイムライン倍率">
+                <button type="button" id="btn-zoom-1" class="zoom-btn active" data-zoom="1" aria-pressed="true">1x</button>
+                <button type="button" id="btn-zoom-15" class="zoom-btn" data-zoom="1.5" aria-pressed="false">1.5x</button>
+                <button type="button" id="btn-zoom-2" class="zoom-btn" data-zoom="2" aria-pressed="false">2x</button>
+              </div>
               <button type="button" id="btn-toggle-edit" class="btn btn-sm btn-outline tl-edit-btn">編集</button>
             </div>
 
@@ -272,7 +277,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v14</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v15</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
       </div>
