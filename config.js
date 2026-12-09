@@ -3,7 +3,7 @@
 // ※ここには FG_TOKEN や VM_SHARED_KEY などの秘密鍵を絶対に書かないでください。
 window.FG_CONFIG = {
   // 画面バージョン（右上メニュー ≡ 最下部に「画面 vXX」として表示）
-  APP_VERSION: 'v15',
+  APP_VERSION: 'v16',
 
   // 既存「集中ガード検知.gs」の Web アプリ公開 URL（/exec）
   GAS_WEB_APP_URL:

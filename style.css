@@ -659,45 +659,109 @@ button:disabled {
 .tl-toolbar-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-.zoom-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  margin-left: auto;
-}
-
-.zoom-btn {
-  min-height: 28px;
-  min-width: 34px;
-  padding: 0 6px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--dim);
-  line-height: 1;
-}
-
-.zoom-btn.active {
-  background: var(--accent);
-  color: #ffffff;
-}
-
 .tl-edit-btn {
-  min-width: 58px;
+  margin-left: auto;
+  min-width: 60px;
 }
 
 .tl-edit-btn.is-editing {
   background: var(--accent);
   border-color: var(--accent);
   color: #ffffff;
+}
+
+/* Timeline Zoom Slider Row (1.0x - 4.5x, mobile thumb-friendly) */
+.tl-zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.zoom-slider-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.zoom-slider {
+  flex: 1;
+  min-width: 120px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-x;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.zoom-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.zoom-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.zoom-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.zoom-value-btn {
+  min-width: 56px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.zoom-value-btn.is-zoomed {
+  border-color: var(--accent);
+  background: rgba(229, 72, 77, 0.14);
+  color: var(--accent);
 }
 
 .edit-mode-bar {
@@ -771,7 +835,6 @@ button:disabled {
 
 .cal-hour-row.quarter {
   border-top: 1px dotted var(--grid-half);
-  opacity: 0.55;
 }
 
 .cal-hour-label {
@@ -784,6 +847,12 @@ button:disabled {
   background: var(--surface);
   padding-right: 4px;
   line-height: 1;
+}
+
+.cal-hour-label.cal-sub-label {
+  font-size: 10px;
+  top: -6px;
+  opacity: 0.78;
 }
 
 .cal-events-layer {
