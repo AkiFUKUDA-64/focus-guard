@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./style.css?v=17" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js"></script>
-    <script src="./app.js" defer></script>
+    <script src="./config.js?v=17"></script>
+    <script src="./app.js?v=17" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar ===== -->
@@ -30,6 +30,7 @@
             <span id="top-status-dot" class="status-dot"></span>
             <span id="top-status-text">待機</span>
           </span>
+          <span id="stale-chip" class="stale-chip hidden" role="status">前回の表示・更新中…</span>
         </div>
         <div class="top-actions">
           <button type="button" id="btn-place-badge" class="place-chip hidden" aria-label="現在地を切り替え" title="現在地を手動切替">
@@ -294,7 +295,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v16</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v17</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
       </div>

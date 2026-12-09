@@ -1,4 +1,4 @@
-// app.js — 集中ガード 静的PWA v16（タイムライン拡大スライダー1.0x〜4.5x・自動目盛り切替・rAFリアルタイム追従・ワンタップリセット・未配置候補重複防止）
+// app.js — 集中ガード 静的PWA v17（前回の表示を先に出して裏で更新・行ごとの保存ロック・追加/編集の先出し・軽い「更新」）
 'use strict';
 
 (function () {
@@ -64,6 +64,9 @@
     loading: false,
     error: null,
     busy: false,
+    // 前回の表示（端末に保存した getDay の結果）を出している間は true。書き込み系の操作は止める
+    stale: false,
+    loadSeq: 0,
 
     schemaVersion: 2,
     rev: 0,
@@ -108,7 +111,7 @@
   function getDefaultConfig() {
     const cfg = window.FG_CONFIG || {};
     return {
-      appVersion: String(cfg.APP_VERSION || 'v16').trim(),
+      appVersion: String(cfg.APP_VERSION || 'v17').trim(),
       gasUrl: String(cfg.GAS_WEB_APP_URL || '').trim(),
       clientId: String(cfg.GOOGLE_CLIENT_ID || '').trim()
     };
@@ -391,6 +394,50 @@
     localStorage.removeItem(STORAGE_KEYS.TOKEN);
     localStorage.removeItem(STORAGE_KEYS.EMAIL);
     localStorage.removeItem(STORAGE_KEYS.EXPIRES);
+    clearDayCaches();
+  }
+
+  // ---------- 前回の表示（getDay の結果を端末に保存） ----------
+  // 起動時・日付移動時にまずこれを出し、裏で getDay を取り直して差し替える。
+  // 出している間（state.stale）は書き込み系のボタンを止める。ログアウト・セッション切れで消す。
+  const DAY_CACHE_PREFIX = 'fg_day_cache_';
+  const DAY_CACHE_MAX = 8;
+
+  function readDayCache(key) {
+    try {
+      const o = JSON.parse(localStorage.getItem(DAY_CACHE_PREFIX + key) || 'null');
+      return (o && o.data && typeof o.data === 'object') ? o : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveDayCache(key, data) {
+    if (!key || !data) return;
+    try {
+      localStorage.setItem(DAY_CACHE_PREFIX + key, JSON.stringify({ t: Date.now(), data: data }));
+      const keys = Object.keys(localStorage).filter((k) => k.indexOf(DAY_CACHE_PREFIX) === 0 && k !== DAY_CACHE_PREFIX + 'active');
+      if (keys.length > DAY_CACHE_MAX) {
+        keys
+          .map((k) => ({ k: k, t: (readDayCache(k.slice(DAY_CACHE_PREFIX.length)) || {}).t || 0 }))
+          .sort((a, b) => a.t - b.t)
+          .slice(0, keys.length - DAY_CACHE_MAX)
+          .forEach((x) => localStorage.removeItem(x.k));
+      }
+    } catch (e) {}
+  }
+
+  function clearDayCaches() {
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.indexOf(DAY_CACHE_PREFIX) === 0)
+        .forEach((k) => localStorage.removeItem(k));
+    } catch (e) {}
+  }
+
+  function writeBlockedReason() {
+    if (state.stale) return '最新の状態を読み込み中です。表示が更新されてから操作してください。';
+    return '';
   }
 
   async function postGas(payload) {
@@ -736,27 +783,60 @@
   async function loadDay(showSpinner, opts) {
     if (!state.sessionToken) return;
     const useActiveDate = Boolean(opts && opts.useActiveDate);
+    // 保存中の行があるときの裏の読み直しは、終わってからまとめて行う（先出しの表示を上書きしないため）
+    if (!showSpinner && rowOps.pending.size > 0) {
+      rowOps.dirty = true;
+      return;
+    }
+    const reqDate = state.date;
+    const cacheKey = useActiveDate ? 'active' : reqDate;
+    const seq = ++state.loadSeq;
     if (showSpinner) {
-      state.loading = true;
-      state.error = null;
+      const cached = readDayCache(cacheKey);
+      if (cached) {
+        // 前回の表示を先に出す（書き込み系は stale の間止める）
+        applyDayPayload(cached.data, cached.data);
+        if (useActiveDate && cached.data.active_date) state.activeDate = cached.data.active_date;
+        state.loading = false;
+        state.error = null;
+        state.stale = true;
+      } else {
+        state.loading = true;
+        state.error = null;
+      }
       renderAll();
     }
     setRefreshSpin(true);
     try {
-      const reqArgs = useActiveDate ? {} : { date: state.date };
+      const reqArgs = useActiveDate ? {} : { date: reqDate };
       const data = await apiCall('getDay', reqArgs);
+      if (seq !== state.loadSeq) return;   // あとから別の読み込みが始まっていたら、その結果を使う
+      if (rowOps.pending.size > 0) {        // 読み込み中に保存が始まった：保存が終わってから読み直す
+        rowOps.dirty = true;
+        return;
+      }
       state.loading = false;
       state.error = null;
+      state.stale = false;
       if (useActiveDate && data.active_date) {
         state.activeDate = data.active_date;
         state.date = data.date || data.active_date;
       }
       applyDayPayload(data, data);
+      saveDayCache(cacheKey, data);
+      if (data.date && data.date !== cacheKey) saveDayCache(data.date, data);
       renderAll();
       checkAndRunScheduleSync();
     } catch (err) {
       if (err.isAuthError) return;
+      if (seq !== state.loadSeq) return;
       state.loading = false;
+      if (state.stale) {
+        // 前回の表示はそのまま（書き込みは止めたまま）。↻ で取り直せる
+        showToast((err.message || '更新に失敗しました。') + '（前回の表示のままです。↻ で取り直せます）', { isError: true });
+        renderAll();
+        return;
+      }
       if (showSpinner) {
         state.error = err.message || '読み込みに失敗しました。再読み込みしてください。';
       } else {
@@ -780,7 +860,7 @@
   }
 
   function isScheduleSyncNeeded() {
-    if (!state.sessionToken || state.loading || state.syncInFlight || state.drag) return false;
+    if (!state.sessionToken || state.loading || state.stale || state.busy || rowOps.pending.size > 0 || state.syncInFlight || state.drag) return false;
     const activeDate = effectiveActiveDate();
     if (state.date > activeDate) return false;
     if (state.dayState && !state.dayState.dayStarted) return false;
@@ -979,8 +1059,18 @@
 
   // ---------- Mutations ----------
 
+  // 全体ロック：一日の開始・終了・再配置・一時停止・同期など。前回の表示中と、行の保存中は始めない
   async function runBusyAction(fn, fallbackErr) {
     if (state.busy) return;
+    const blocked = writeBlockedReason();
+    if (blocked) {
+      showToast(blocked, { isError: true });
+      return;
+    }
+    if (rowOps.pending.size > 0) {
+      showToast('保存中の操作が終わってから、もう一度押してください。', { isError: true });
+      return;
+    }
     state.busy = true;
     renderBusyButtons();
     try {
@@ -997,8 +1087,70 @@
 
   function renderBusyButtons() {
     document.querySelectorAll('[data-busy-lock]').forEach((btn) => {
-      btn.disabled = state.busy;
+      const rowKey = btn.getAttribute('data-complete-id') || btn.getAttribute('data-sync-task-id');
+      btn.disabled = state.busy || state.stale || (rowKey != null && rowOps.pending.has(String(rowKey)));
     });
+  }
+
+  // ---------- 行ごとの保存（先に画面へ反映し、失敗したらその行だけ元に戻す） ----------
+  // 同じ行（同じ key）は保存が終わるまで受け付けない。ほかの行は触れる。
+  // 複数の保存が重なったときは、最後の1件が終わってから getDay で読み直して揃える。
+  const rowOps = { pending: new Set(), dirty: false };
+
+  function snapshotBlock(id) {
+    const b = state.blocks.find((x) => x.id === id);
+    return b ? Object.assign({}, b) : null;
+  }
+
+  function sortBlocks() {
+    state.blocks.sort((a, b) => (a.startMinutes - b.startMinutes) || (a.id - b.id));
+  }
+
+  function putBackBlock(prev) {
+    if (!prev) return;
+    const others = state.blocks.filter((b) => b.id !== prev.id);
+    state.blocks = others.concat([Object.assign({}, prev)]);
+    sortBlocks();
+  }
+
+  async function runRowAction(key, opts) {
+    key = String(key);
+    const blocked = writeBlockedReason();
+    if (blocked) {
+      showToast(blocked, { isError: true });
+      return;
+    }
+    if (state.busy) return;
+    if (rowOps.pending.has(key)) {
+      showToast('この項目は保存中です。少し待ってください。');
+      return;
+    }
+    const opDate = state.date;
+    rowOps.pending.add(key);
+    if (opts.optimistic) opts.optimistic();
+    renderAll();
+    try {
+      const r = await opts.call();
+      rowOps.pending.delete(key);
+      if (r && r.day) {
+        if (rowOps.pending.size === 0 && state.date === opDate) applyDayPayload(r.day, r);
+        else rowOps.dirty = true;
+      }
+      if (opts.done) opts.done(r);
+      renderAll();
+    } catch (err) {
+      rowOps.pending.delete(key);
+      if (state.date === opDate && opts.revert) opts.revert();
+      renderAll();
+      const undone = opts.revert && state.date === opDate ? '（画面は元に戻しました）' : '';
+      if (!err.isAuthError) showToast((err.message || opts.fallbackErr || '保存に失敗しました。') + undone, { isError: true });
+    } finally {
+      rowOps.pending.delete(key);
+      if (rowOps.pending.size === 0 && rowOps.dirty) {
+        rowOps.dirty = false;
+        loadDay(false, { useActiveDate: !state.dateUserSelected });
+      }
+    }
   }
 
   async function doStartDay() {
@@ -1081,20 +1233,19 @@
   }
 
   async function doCompleteBlock(block) {
-    const snap = captureStateSnapshot();
-    const optTarget = state.blocks.find((x) => x.id === block.id);
-    if (optTarget) {
-      optTarget.status = 'done';
-      renderAll();
-    }
-    await runBusyAction(async () => {
-      try {
-        const r = await apiCall('completeBlock', {
-          id: block.id,
-          nowMs: Date.now(),
-          fallbackStartMs: blockStartMs(block.date, block.startMinutes)
-        });
+    const prev = snapshotBlock(block.id);
+    await runRowAction(block.id, {
+      optimistic: () => {
+        const t = state.blocks.find((x) => x.id === block.id);
+        if (t) t.status = 'done';
         closeDetailModal();
+      },
+      call: () => apiCall('completeBlock', {
+        id: block.id,
+        nowMs: Date.now(),
+        fallbackStartMs: blockStartMs(block.date, block.startMinutes)
+      }),
+      done: (r) => {
         const shift =
           r.deltaMinutes > 0
             ? '予定より' + r.deltaMinutes + '分遅く終了。'
@@ -1114,45 +1265,38 @@
           console.error('Google Tasks linkage failed:', r.taskLinkError);
         }
         showToast('「' + block.title + '」実績 ' + r.actualMinutes + '分を記録。' + shift + avgNote + linkNote);
-        if (r.day) applyDayPayload(r.day, r);
-        renderAll();
-      } catch (err) {
-        restoreStateSnapshot(snap);
-        throw err;
-      }
-    }, '完了の記録に失敗しました。');
+      },
+      revert: () => putBackBlock(prev),
+      fallbackErr: '完了の記録に失敗しました。'
+    });
   }
 
   async function doCompleteLinkedTask(block) {
-    const snap = captureStateSnapshot();
-    const optTarget = state.blocks.find((x) => x.id === block.id);
-    if (optTarget) {
-      optTarget.tasks_synced = true;
-      renderAll();
-    }
-    await runBusyAction(async () => {
-      try {
-        const r = await apiCall('complete_linked_task', { id: block.id });
+    const prev = snapshotBlock(block.id);
+    await runRowAction(block.id, {
+      optimistic: () => {
+        const t = state.blocks.find((x) => x.id === block.id);
+        if (t) t.tasks_synced = true;
         if (state.detailBlockId === block.id) closeDetailModal();
-        if (r.day) applyDayPayload(r.day, r);
+      },
+      call: () => apiCall('complete_linked_task', { id: block.id }),
+      done: (r) => {
         showToast(
           r.parentTaskCompleted
             ? 'Google Tasks を完了にしました（親タスクも自動完了）。'
             : 'Google Tasks を完了にしました。'
         );
-        renderAll();
-      } catch (err) {
-        restoreStateSnapshot(snap);
-        throw err;
-      }
-    }, 'Google Tasks の完了同期に失敗しました。');
+      },
+      revert: () => putBackBlock(prev),
+      fallbackErr: 'Google Tasks の完了同期に失敗しました。'
+    });
   }
 
   async function doUncompleteBlock(block) {
-    const snap = captureStateSnapshot();
-    await runBusyAction(async () => {
-      try {
-        const r = await apiCall('uncompleteBlock', { id: block.id });
+    // 戻り方（実行中に戻る／定刻終了に戻る）はサーバーが決めるので先出しはしない。ロックはこの行だけ
+    await runRowAction(block.id, {
+      call: () => apiCall('uncompleteBlock', { id: block.id }),
+      done: (r) => {
         closeDetailModal();
         let msg;
         if (r.taskLink === 'failed') {
@@ -1167,40 +1311,38 @@
           msg = '「' + block.title + '」を未完了に戻しました。';
         }
         showToast(msg);
-        if (r.day) applyDayPayload(r.day, r);
-        renderAll();
-      } catch (err) {
-        restoreStateSnapshot(snap);
-        throw err;
-      }
-    }, '取り消しに失敗しました。');
+      },
+      fallbackErr: '取り消しに失敗しました。'
+    });
   }
 
   async function doSetCurrentPlace(placeKey) {
-    const snap = captureStateSnapshot();
-    if (state.locationState) {
-      state.locationState = Object.assign({}, state.locationState, {
-        current_place: placeKey,
-        current_place_label: placeDisplayLabel(placeKey)
-      });
-      renderPlaceBadge();
-    }
-    await runBusyAction(async () => {
-      try {
-        const r = await apiCall('set_current_place', { place: placeKey, date: state.date });
+    const prevLoc = state.locationState ? Object.assign({}, state.locationState) : null;
+    await runRowAction('place', {
+      optimistic: () => {
+        if (state.locationState) {
+          state.locationState = Object.assign({}, state.locationState, {
+            current_place: placeKey,
+            current_place_label: placeDisplayLabel(placeKey)
+          });
+        }
         closePlaceModal();
-        if (r.day) applyDayPayload(r.day, r);
+        renderPlaceBadge();
+      },
+      call: () => apiCall('set_current_place', { place: placeKey, date: state.date }),
+      done: (r) => {
         const label = r.current_place_label || placeDisplayLabel(placeKey);
         const releasedNote = (r.action_taken && r.action_taken.indexOf('release_held_home_tasks') >= 0)
           ? '（ホールド中の自宅タスクを解除しました）'
           : '';
         showToast('現在地を「' + label + '」に切り替えました' + releasedNote);
-        renderAll();
-      } catch (err) {
-        restoreStateSnapshot(snap);
-        throw err;
-      }
-    }, '現在地の切り替えに失敗しました。');
+      },
+      revert: () => {
+        state.locationState = prevLoc;
+        renderPlaceBadge();
+      },
+      fallbackErr: '現在地の切り替えに失敗しました。'
+    });
   }
 
   async function doShiftDay() {
@@ -1241,124 +1383,151 @@
   }
 
   async function doAddBlock(values) {
-    await runBusyAction(async () => {
-      const requestId = newUuid();
-      const payloadArgs = Object.assign({ date: state.date }, values);
-      const r = await apiCall('addBlock', payloadArgs, { request_id: requestId });
-      closeEditorModal();
-      if (r.day) applyDayPayload(r.day);
-      const candNote = r.removed_candidate_id ? '（未配置候補から配置）' : '';
-      showToast('「' + values.title + '」を追加しました' + candNote);
-      renderAll();
-    }, 'ブロックの追加に失敗しました。');
+    // 先に仮の行（id は負の数）を出してモーダルを閉じる。失敗したら仮の行を消す。request_id で二重追加は起きない
+    const tempId = -Date.now();
+    const requestId = newUuid();
+    const prevCands = (state.unplacedCandidates || []).slice();
+    closeEditorModal();
+    await runRowAction(tempId, {
+      optimistic: () => {
+        state.blocks = state.blocks.concat([Object.assign(
+          { pinned: false, overlapped_during_run: false },
+          values,
+          { id: tempId, date: state.date, status: 'scheduled', saving: true }
+        )]);
+        sortBlocks();
+        if (values.candidate_id != null) {
+          state.unplacedCandidates = prevCands.filter((c) => String(c.id) !== String(values.candidate_id));
+        }
+        updateAddButtonBadges();
+      },
+      call: () => apiCall('addBlock', Object.assign({ date: state.date }, values), { request_id: requestId }),
+      done: (r) => {
+        if (!r.day) rowOps.dirty = true;   // 仮の行を本物に置き換えるため読み直す
+        const candNote = r.removed_candidate_id ? '（未配置候補から配置）' : '';
+        showToast('「' + values.title + '」を追加しました' + candNote);
+      },
+      revert: () => {
+        state.blocks = state.blocks.filter((b) => b.id !== tempId);
+        state.unplacedCandidates = prevCands;
+        updateAddButtonBadges();
+      },
+      fallbackErr: '「' + values.title + '」の追加に失敗しました。'
+    });
   }
 
   async function doUpdateBlock(id, values) {
-    await runBusyAction(async () => {
-      const r = await apiCall('updateBlock', Object.assign({ id: id }, values));
-      closeEditorModal();
-      if (r.day) applyDayPayload(r.day);
-      showToast('ブロックを更新しました。');
-      renderAll();
-    }, 'ブロックの更新に失敗しました。');
+    const prev = snapshotBlock(id);
+    closeEditorModal();
+    await runRowAction(id, {
+      optimistic: () => {
+        const t = state.blocks.find((x) => x.id === id);
+        if (!t) return;
+        ['title', 'startMinutes', 'durationMinutes', 'mode', 'fixed', 'pinned', 'actualMinutes'].forEach((k) => {
+          if (values[k] !== undefined) t[k] = values[k];
+        });
+        sortBlocks();
+      },
+      call: () => apiCall('updateBlock', Object.assign({ id: id }, values)),
+      done: (r) => {
+        if (!r.day) rowOps.dirty = true;
+        showToast('ブロックを更新しました。');
+      },
+      revert: () => putBackBlock(prev),
+      fallbackErr: 'ブロックの更新に失敗しました。'
+    });
   }
 
   async function doDeleteBlock(block) {
     if (!window.confirm('「' + block.title + '」を削除しますか？')) return;
-    const snap = captureStateSnapshot();
-    state.blocks = state.blocks.filter((x) => x.id !== block.id);
-    renderAll();
-    await runBusyAction(async () => {
-      try {
-        const r = await apiCall('deleteBlock', { id: block.id }, { request_id: newUuid() });
+    const prev = snapshotBlock(block.id);
+    await runRowAction(block.id, {
+      optimistic: () => {
+        state.blocks = state.blocks.filter((x) => x.id !== block.id);
         closeDetailModal();
         closeEditorModal();
-        if (r.day) applyDayPayload(r.day, r);
+      },
+      call: () => apiCall('deleteBlock', { id: block.id }, { request_id: newUuid() }),
+      done: (r) => {
         showToast(
           r.restored_candidate
             ? '「' + block.title + '」を削除し、未配置候補へ戻しました。'
             : '「' + block.title + '」を削除しました。'
         );
-        renderAll();
-      } catch (err) {
-        restoreStateSnapshot(snap);
-        throw err;
-      }
-    }, 'ブロックの削除に失敗しました。');
+      },
+      revert: () => putBackBlock(prev),
+      fallbackErr: 'ブロックの削除に失敗しました。'
+    });
   }
 
   async function doCorrectActual(id, minutes) {
-    await runBusyAction(async () => {
-      const r = await apiCall('correctActualMinutes', { id: id, actualMinutes: minutes });
-      closeDetailModal();
-      closeEditorModal();
-      if (r.day) applyDayPayload(r.day);
-      const msg = r.excludedFromAverage
-        ? '実績を' + minutes + '分に訂正しました。'
-        : '実績を' + minutes + '分に訂正しました（平均約' + Math.round(r.averageMinutes) + '分・' + r.count + '回）。';
-      showToast(msg);
-      renderAll();
-    }, '実績の訂正に失敗しました。');
+    await runRowAction(id, {
+      call: () => apiCall('correctActualMinutes', { id: id, actualMinutes: minutes }),
+      done: (r) => {
+        closeDetailModal();
+        closeEditorModal();
+        const msg = r.excludedFromAverage
+          ? '実績を' + minutes + '分に訂正しました。'
+          : '実績を' + minutes + '分に訂正しました（平均約' + Math.round(r.averageMinutes) + '分・' + r.count + '回）。';
+        showToast(msg);
+      },
+      fallbackErr: '実績の訂正に失敗しました。'
+    });
   }
 
   async function doSetDepartureReason(id, reason) {
-    await runBusyAction(async () => {
-      const r = await apiCall('setDepartureReason', { id: id, reason: reason });
-      closeReasonModal();
-      if (r.day) applyDayPayload(r.day);
-      renderAll();
-    }, '理由の保存に失敗しました。');
+    await runRowAction('dep:' + id, {
+      call: () => apiCall('setDepartureReason', { id: id, reason: reason }),
+      done: () => closeReasonModal(),
+      fallbackErr: '理由の保存に失敗しました。'
+    });
   }
 
   /**
    * ドラッグドロップ後の即時 move_block 送信（デバウンスなし・楽観的更新＋失敗時ロールバック）
    */
   async function commitDragMove(blockId, newStartMin, mode) {
-    const prevSnapshot = cloneBlocks(state.blocks);
-    const target = state.blocks.find((b) => b.id === blockId);
-    if (!target) return;
-
-    // 1) 即座に楽観的更新
-    target.startMinutes = newStartMin;
-    target.pinned = true;
-    state.blocks.sort((a, b) => (a.startMinutes - b.startMinutes) || (a.id - b.id));
-    renderAll();
-
-    // 2) デバウンスなしで即座に GAS doPost(move_block) 送信
+    const prev = snapshotBlock(blockId);
+    if (!prev) return;
     const requestId = newUuid();
-    try {
-      const res = await postGas({
-        action: 'move_block',
-        session_token: state.sessionToken,
-        request_id: requestId,
-        block_id: blockId,
-        start_min: newStartMin,
-        mode: mode
-      });
-
-      if (!res || res.ok === false) {
-        // 拒否（24:00超過・ロック失敗等）→ 元の位置へ戻して理由をトースト表示
-        state.blocks = prevSnapshot;
-        renderAll();
-        showToast((res && res.error) || '移動できませんでした。元の位置に戻しました。', { isError: true });
-        return;
-      }
-
-      if (res.day) applyDayPayload(res.day);
-      renderAll();
-
-      const movedTarget = state.blocks.find((b) => b.id === blockId);
-      const finalStart = movedTarget ? movedTarget.startMinutes : newStartMin;
-      const prefix = shortDatePrefix(state.date);
-      showToast(prefix + ' ' + fmtMin(finalStart) + ' に移動しました', {
-        undoDiffs: Array.isArray(res.moved_diffs) ? res.moved_diffs : []
-      });
-    } catch (err) {
-      if (err.isAuthError) return;
-      state.blocks = prevSnapshot;
-      renderAll();
-      showToast(err.message || '通信エラーのため元の位置に戻しました。', { isError: true });
-    }
+    let rejected = null;
+    let undoDiffs = [];
+    await runRowAction(blockId, {
+      // 1) 即座に楽観的更新
+      optimistic: () => {
+        const target = state.blocks.find((b) => b.id === blockId);
+        if (!target) return;
+        target.startMinutes = newStartMin;
+        target.pinned = true;
+        sortBlocks();
+      },
+      // 2) デバウンスなしで即座に GAS doPost(move_block) 送信
+      call: async () => {
+        const res = await postGas({
+          action: 'move_block',
+          session_token: state.sessionToken,
+          request_id: requestId,
+          block_id: blockId,
+          start_min: newStartMin,
+          mode: mode
+        });
+        if (!res || res.ok === false) {
+          // 拒否（24:00超過・ロック失敗等）→ 元の位置へ戻して理由をトースト表示
+          rejected = (res && res.error) || '移動できませんでした。元の位置に戻しました。';
+          throw new Error(rejected);
+        }
+        undoDiffs = Array.isArray(res.moved_diffs) ? res.moved_diffs : [];
+        return res;
+      },
+      done: () => {
+        const movedTarget = state.blocks.find((b) => b.id === blockId);
+        const finalStart = movedTarget ? movedTarget.startMinutes : newStartMin;
+        const prefix = shortDatePrefix(state.date);
+        showToast(prefix + ' ' + fmtMin(finalStart) + ' に移動しました', { undoDiffs: undoDiffs });
+      },
+      revert: () => putBackBlock(prev),
+      fallbackErr: '通信エラーのため元の位置に戻しました。'
+    });
   }
 
   /**
@@ -1367,6 +1536,10 @@
   async function doUndoMove() {
     const diffs = state.lastUndoDiffs;
     if (!Array.isArray(diffs) || diffs.length === 0) return;
+    if (state.stale || state.busy || rowOps.pending.size > 0) {
+      showToast('保存中の操作が終わってから、もう一度押してください。', { isError: true });
+      return;
+    }
 
     const undoBtn = $('btn-toast-undo');
     undoBtn.disabled = true;
@@ -1416,36 +1589,95 @@
     showAuthScreen('ログアウトしました。', false);
   }
 
-  /**
-   * ダッシュボード流用：SW 更新 ＋ 全キャッシュ削除 ＋ 強制再読み込み
-   */
+  // 「更新」：公開中の版（version.json）と比べ、同じなら読み込み直さずに「最新です」とだけ出す。
+  // 新しい版があるときだけ、SW を更新 → 待機中の版へ切り替え → 画面のキャッシュを消して読み込み直す。
+  // （SW の登録解除・全キャッシュ削除はしない。localStorage のログインは消さない）
+  const UPDATE_FROM_KEY = 'fg_update_from';
+
+  function withinMs(ms, p) {
+    return Promise.race([p, new Promise((res) => setTimeout(res, ms))]);
+  }
+
+  async function fetchLatestVersion() {
+    try {
+      const r = await withinMs(6000, fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }));
+      if (!r || !r.ok) return null;
+      const j = await r.json();
+      return (j && typeof j.v === 'string') ? j.v : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   async function doForceUpdateApp() {
     const btn = $('btn-force-update');
+    const restoreBtn = () => {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '更新';
+      }
+    };
     if (btn) {
       btn.disabled = true;
-      btn.textContent = '更新中…';
+      btn.textContent = '確認中…';
     }
+    const cur = getDefaultConfig().appVersion;
+    const latest = await fetchLatestVersion();
+    let reg = null;
     try {
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map(async (reg) => {
-          try { await reg.update(); } catch (e) {}
-          if (reg.waiting) {
-            try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
-          }
-          try { await reg.unregister(); } catch (e) {}
-        }));
+      if ('serviceWorker' in navigator) reg = await navigator.serviceWorker.getRegistration();
+    } catch (e) {}
+    if (!latest) {
+      restoreBtn();
+      showToast('更新を確認できませんでした（通信状況を確かめてください）。', { isError: true });
+      return;
+    }
+    if (latest === cur && !(reg && reg.waiting)) {
+      restoreBtn();
+      showToast('最新です（' + cur + '）');
+      return;
+    }
+    if (btn) btn.textContent = '更新中…';
+    try {
+      if (reg) {
+        await withinMs(5000, reg.update().catch(() => {}));
+        const w = reg.waiting || reg.installing;
+        if (w) {
+          await new Promise((res) => {
+            let done = false;
+            const fin = () => { if (!done) { done = true; res(); } };
+            navigator.serviceWorker.addEventListener('controllerchange', fin, { once: true });
+            if (reg.waiting) {
+              try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+            }
+            setTimeout(fin, 4000);
+          });
+        }
       }
       if ('caches' in window) {
         const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+        await Promise.all(keys.filter((k) => k.indexOf('focus-guard-shell-') === 0).map((k) => caches.delete(k)));
       }
     } catch (e) {}
+    try { sessionStorage.setItem(UPDATE_FROM_KEY, cur); } catch (e) {}
+    window.location.reload();
+  }
 
-    // キャッシュバスター付きで強制リロード
-    const url = new URL(window.location.href);
-    url.searchParams.set('_v', String(Date.now()));
-    window.location.replace(url.toString());
+  // 読み込み直したあとに結果を出す／起動時に新しい版があれば知らせる
+  function afterUpdateCheck() {
+    let from = null;
+    try {
+      from = sessionStorage.getItem(UPDATE_FROM_KEY);
+      sessionStorage.removeItem(UPDATE_FROM_KEY);
+    } catch (e) {}
+    const cur = getDefaultConfig().appVersion;
+    if (from) {
+      showToast(from === cur ? '最新です（' + cur + '）' : from + ' → ' + cur + ' に更新しました');
+      return;
+    }
+    fetchLatestVersion().then((v) => {
+      if (v && v !== cur) showToast('新しい版があります（' + cur + ' → ' + v + '）。≡ メニューの「更新」で切り替わります。');
+    });
   }
 
   // ---------- Rendering ----------
@@ -1562,13 +1794,21 @@
     renderZoomControlsUI();
   }
 
+  // 描き直すたびに、保存中・前回の表示中のボタンを止め直す
   function renderAll() {
+    renderAllInner();
+    renderBusyButtons();
+  }
+
+  function renderAllInner() {
     const isActiveDay = isActiveBusinessDay();
     $('date-label').textContent = dateLabel(state.date);
     $('btn-jump-today').classList.toggle('hidden', isActiveDay);
 
     renderNotice();
     renderTabsUI();
+    const staleChip = $('stale-chip');
+    if (staleChip) staleChip.classList.toggle('hidden', !state.stale);
 
     $('state-loading').classList.toggle('hidden', !state.loading);
     const errEl = $('state-error');
@@ -2237,8 +2477,9 @@
   // ---------- Long-Press Vertical Drag on Handle (≡) ----------
 
   function startDragWatch(downEv, handle, gridEl, gridStartMin, pxPerMin) {
-    if (state.drag) return;
+    if (state.drag || state.stale || state.busy) return;
     const blockId = Number(handle.getAttribute('data-drag-id'));
+    if (rowOps.pending.has(String(blockId))) return;
     const blk = state.blocks.find((b) => b.id === blockId);
     if (!blk || blk.fixed || blk.status !== 'scheduled') return;
 
@@ -3192,6 +3433,8 @@
     } else {
       showAuthScreen('', false);
     }
+
+    afterUpdateCheck();
 
     // 1秒タイマー更新
     setInterval(tickTimer, 1000);
