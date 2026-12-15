@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v20（ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v21（ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v20';
+  const APP_BUILD = 'v21';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -811,6 +811,7 @@
         state.error = err.message || '読み込みに失敗しました。再読み込みしてください。';
       } else {
         showToast(err.message || '更新に失敗しました。', { isError: true });
+        speak('error', {});
       }
       renderAll();
     } finally {
@@ -1783,6 +1784,7 @@
 
     const model = computeActiveModels();
     state.lastRenderSignature = buildRenderSignature(model);
+    speakOnChange(model);
 
     renderTopStatus(model);
     renderPlaceBadge();
@@ -1844,6 +1846,92 @@
     if (model.isToday && ds && ds.dayEnded) return 'fading';
     if (model.runningBlocks.some((b) => b.mode === 'focus' || b.mode === 'search' || b.mode === 'paper')) return 'calm';
     return 'normal';
+  }
+
+  // ---------- v21：吹き出しのひと言（状態が変わったときだけ。セリフは lines.js） ----------
+
+  const speech = { prev: null, lastText: '', times: [] };
+
+  function speechSnapshot(model) {
+    const ds = state.dayState || {};
+    const status = new Map();
+    state.blocks.forEach((b) => status.set(b.id, b.status));
+    return {
+      date: state.date,
+      dayStarted: Boolean(ds.dayStarted),
+      dayEnded: Boolean(ds.dayEnded),
+      running: model.runningBlocks.slice(),
+      runIds: new Set(model.runningBlocks.map((b) => b.id)),
+      status: status
+    };
+  }
+
+  // 状態の移り変わり → セリフの種類
+  function speechEventFor(prev, cur, model) {
+    if (!prev.dayEnded && cur.dayEnded) return { kind: 'sleep' };
+    if (!prev.dayStarted && cur.dayStarted) return { kind: 'morning' };
+    if (!cur.dayStarted || cur.dayEnded) return null;
+    const doneNow = state.blocks.filter((b) => b.status === 'done' && prev.status.has(b.id) && prev.status.get(b.id) !== 'done');
+    if (doneNow.length) return { kind: 'done', block: doneNow[0].title };
+    const started = cur.running.filter((b) => !prev.runIds.has(b.id));
+    if (started.length) return { kind: started[0].mode === 'break' ? 'break' : 'start', block: started[0].title };
+    if (prev.running.length > 0 && cur.running.length === 0) return { kind: 'gap', next: model.nextBlock ? model.nextBlock.title : '' };
+    return null;
+  }
+
+  function pickLine(kind, vars) {
+    const all = (window.FG_LINES && window.FG_LINES[kind]) || [];
+    const usable = all.filter((t) => (t.indexOf('{next}') < 0 || vars.next) && (t.indexOf('{block}') < 0 || vars.block));
+    const fill = (t) => t.split('{block}').join(vars.block || '').split('{next}').join(vars.next || '');
+    const pool = usable.map(fill).filter((t) => t !== speech.lastText);
+    if (!pool.length) return '';
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function speak(kind, vars) {
+    if (!window.FGStage || state.activeTab !== 'now') return;
+    const now = Date.now();
+    const limit = (window.FG_LINES && window.FG_LINES.LIMIT_PER_HOUR) || 8;
+    speech.times = speech.times.filter((t) => now - t < 3600e3);
+    if (speech.times.length >= limit) return;
+    const text = pickLine(kind, vars || {});
+    if (!text) return;
+    speech.lastText = text;
+    speech.times.push(now);
+    window.FGStage.say(text, 5000);
+  }
+
+  // renderAll のたびに呼ぶ。最初の表示・日付の切り替えでは黙る
+  function speakOnChange(model) {
+    if (!model.isToday) {
+      speech.prev = null;
+      return;
+    }
+    const cur = speechSnapshot(model);
+    const prev = speech.prev;
+    speech.prev = cur;
+    if (!prev || prev.date !== cur.date) return;
+    const ev = speechEventFor(prev, cur, model);
+    if (ev) speak(ev.kind, ev);
+  }
+
+  // v21：研究所のどんぐりの赤い点（承認待ちの件数）。いまは件数の情報が集中ガードにないので出さない
+  function labPendingCount() {
+    return 0; // 件数の出どころ（GAS の応答など）ができたら、ここで返す
+  }
+
+  function setNutBadge(btnId, on) {
+    const btn = $(btnId);
+    if (!btn) return;
+    let dot = btn.querySelector('.nut-dot');
+    if (on && !dot) {
+      dot = document.createElement('span');
+      dot.className = 'nut-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      btn.appendChild(dot);
+    } else if (!on && dot) {
+      dot.remove();
+    }
   }
 
   function renderHome(model) {
@@ -1937,7 +2025,13 @@
     }
     applyHomeButtonsDisabled();
 
-    if (window.FGStage && window.FGStage.setFire) window.FGStage.setFire(homeFireMode(model));
+    const fireMode = homeFireMode(model);
+    if (window.FGStage && window.FGStage.setFire) window.FGStage.setFire(fireMode);
+    // 集中中は動きを小さく・ゆっくり
+    if (window.FGStage && window.FGStage.setCalm) window.FGStage.setCalm(fireMode === 'calm');
+    const pending = labPendingCount();
+    setNutBadge('tab-lab', pending > 0);
+    $('tab-lab').setAttribute('aria-label', pending > 0 ? '研究所（お知らせあり）' : '研究所');
   }
 
   // 同時進行のとき「この作業終わり」：どれを終えるか選ぶ（各ブロックを別々に終えられるのは今まで通り）
@@ -3452,6 +3546,11 @@
       applyBand();
       if (typeof ResizeObserver === 'function') new ResizeObserver(applyBand).observe(band);
       else window.addEventListener('resize', applyBand);
+    }
+    // v21：帯の下のお知らせの高さ（弧のどんぐりをその下に置く）
+    const notes = document.getElementById('home-notes');
+    if (notes && typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => document.documentElement.style.setProperty('--notes-h', (notes.offsetHeight ? notes.offsetHeight + 6 : 0) + 'px')).observe(notes);
     }
   }
 
