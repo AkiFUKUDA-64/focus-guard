@@ -1,0 +1,542 @@
+/* camp.css — 集中ガード v18：下タブ・キャンプの縦横分割・ステージの層・素材の取り込み画面 */
+
+:root {
+  --tabbar-h: 60px;
+  --topbar-h: 58px;           /* 実際の高さは app.js が入れる */
+  --stage-radius: 20px;
+  --sil-color: rgba(60, 44, 70, 0.34);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sil-color: rgba(10, 8, 20, 0.55);
+  }
+}
+
+body {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 16px);
+}
+
+/* 下タブの分だけトーストを上げる */
+.toast {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 10px);
+}
+
+/* さんぽ道のツールバーは上のバーのすぐ下に貼りつく（上のバーが低くなったため） */
+.tl-toolbar {
+  top: var(--topbar-h);
+}
+
+/* ---------- 下タブ ---------- */
+
+.bottom-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+}
+
+.bottom-tabs-inner {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 560px;
+  height: var(--tabbar-h);
+  margin: 0 auto;
+  padding: 5px 10px;
+  gap: 6px;
+}
+
+.bottom-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 0;
+  border-radius: 16px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--dim);
+}
+
+.bottom-tab-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.bottom-tab.active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+/* ---------- 研究所（いまは空） ---------- */
+
+.lab-empty {
+  margin-top: 40px;
+  padding: 40px 16px;
+  text-align: center;
+}
+
+/* ---------- キャンプ（縦：上 タスク／中 ステージ／下 ボタン） ---------- */
+
+.camp-date-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dim);
+}
+
+.camp-date-note .today-jump {
+  margin-top: 0;
+}
+
+.camp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* 画面の高さいっぱいに：上のバー・下タブ・余白を引いた残り */
+  min-height: calc(100dvh - var(--topbar-h) - var(--tabbar-h)
+    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 26px);
+  padding-top: 4px;
+}
+
+.camp-info > #lifecycle-slot > .card:first-child,
+.camp-info > #now-active-section > :first-child {
+  margin-top: 6px;
+}
+
+.camp-info .hero-title {
+  margin-top: 6px;
+  font-size: clamp(19px, 5vw, 24px);
+}
+
+.camp-info .hero-timer {
+  font-size: clamp(34px, 10vw, 48px);
+}
+
+.camp-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.camp-actions:empty,
+.camp-actions > div:empty {
+  display: none;
+}
+
+.camp-actions .hero-actions {
+  margin-top: 0;
+}
+
+.camp-end-day-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.camp-more {
+  padding-top: 2px;
+}
+
+/* ---------- ステージ（背景・キャラ・吹き出しの層） ---------- */
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 210px;
+  border-radius: var(--stage-radius);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06), 0 4px 14px rgba(0, 0, 0, 0.1);
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.stage-layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* 背景：素材がなければ時間帯ごとのグラデーション。縦画面では中央を切り出す（cover + center） */
+.stage-bg {
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition: background-color 0.6s ease;
+}
+
+.stage-bg[data-bg="bg_noon"] {
+  background-color: #f6e7c8;
+  background-image: linear-gradient(180deg, #fff6e2 0%, #f8e6c4 62%, #e9cda0 62.5%, #e2c08f 100%);
+}
+
+.stage-bg[data-bg="bg_evening"] {
+  background-color: #f0b98c;
+  background-image: linear-gradient(180deg, #ffd9b0 0%, #f2b089 40%, #d98e7d 62%, #b9786a 62.5%, #a86a60 100%);
+}
+
+.stage-bg[data-bg="bg_night"] {
+  background-color: #2b2f55;
+  background-image: linear-gradient(180deg, #2a2f5c 0%, #3a3a6e 60%, #2a2a4c 60.5%, #222240 100%);
+}
+
+/* 素材の画像を入れたらグラデーションの上に重ねる（style の background-image で上書き） */
+
+.stage-chars {
+  z-index: 1;
+}
+
+.stage-char {
+  position: absolute;
+  bottom: 9%;
+  translate: -50% 0;
+  transform-origin: 50% 100%;
+  color: var(--sil-color);
+}
+
+.stage-char::after {
+  /* 足元の影 */
+  content: "";
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  bottom: -4%;
+  height: 7%;
+  border-radius: 50%;
+  background: rgba(40, 24, 30, 0.16);
+  z-index: -1;
+}
+
+.stage-mini {
+  left: 36%;
+  height: 52%;
+  animation: fg-sway 5.5s ease-in-out infinite;
+}
+
+.stage-hino {
+  left: 66%;
+  height: 26%;
+  animation: fg-breathe 4.2s ease-in-out infinite;
+}
+
+.stage-char .stage-img,
+.stage-char .stage-sil {
+  display: block;
+  height: 100%;
+  width: auto;
+  pointer-events: none;
+}
+
+.stage-char.is-sil .stage-img { display: none; }
+.stage-char:not(.is-sil) .stage-sil { display: none; }
+
+/* 2コマ以上の絵は JS がコマを切り替える。そのときは揺らさない */
+.stage-char:not(.is-sil)[data-frames]:not([data-frames="1"]) {
+  animation: none;
+}
+
+@keyframes fg-sway {
+  0%, 100% { transform: rotate(-1.1deg); }
+  50% { transform: rotate(1.1deg); }
+}
+
+@keyframes fg-breathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.025); }
+}
+
+.stage.is-paused .stage-char {
+  animation-play-state: paused;
+}
+
+/* 「視差効果を減らす」がオンなら止める */
+@media (prefers-reduced-motion: reduce) {
+  .stage .stage-char,
+  .stage .stage-bubble {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* 吹き出し */
+.stage-bubble-layer {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.stage-bubble {
+  position: absolute;
+  left: 50%;
+  top: 7%;
+  translate: -50% 0;
+  max-width: min(86%, 420px);
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #3a2c2a;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+  animation: fg-pop 0.22s ease-out;
+}
+
+.stage-bubble::after {
+  content: "";
+  position: absolute;
+  left: 34%;
+  bottom: -9px;
+  border: 9px solid transparent;
+  border-top-color: rgba(255, 255, 255, 0.95);
+  border-bottom: 0;
+}
+
+@keyframes fg-pop {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 隅のスイッチ類（消音など。段階3で入れる） */
+.stage-corner {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+/* ---------- 横：左 ステージ／右 タスク・残り時間・ボタン ---------- */
+
+@media (orientation: landscape) and (min-aspect-ratio: 4/3) {
+  body.tab-now #app-main,
+  body.tab-now .top-bar-inner {
+    max-width: 1180px;
+  }
+
+  .camp {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
+    grid-template-areas:
+      "note  note"
+      "stage info"
+      "stage actions"
+      "stage more";
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 14px;
+    align-items: start;
+  }
+
+  .camp-main {
+    display: contents;
+  }
+
+  .camp-date-note { grid-area: note; }
+  .camp-info { grid-area: info; }
+  .camp-actions { grid-area: actions; margin-top: 10px; }
+  .camp-more { grid-area: more; }
+
+  .camp .stage {
+    grid-area: stage;
+    position: sticky;
+    top: calc(var(--topbar-h) + 8px);
+    margin-top: 8px;
+    height: calc(100dvh - var(--topbar-h) - var(--tabbar-h)
+      - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 22px);
+    min-height: 180px;
+  }
+
+  /* 横のスマホは高さが足りないので下タブを細く */
+  @media (max-height: 520px) {
+    :root { --tabbar-h: 46px; }
+    .bottom-tab { flex-direction: row; gap: 6px; font-size: 12px; }
+    .bottom-tab-icon { width: 20px; height: 20px; }
+    .camp-info .hero-timer { font-size: 34px; }
+  }
+}
+
+/* ---------- iPad：同じ配置のまま拡大表示 ---------- */
+
+@media (min-width: 744px) and (min-height: 744px) {
+  :root { --tabbar-h: 68px; }
+
+  body.tab-now #app-main,
+  body.tab-now .top-bar-inner {
+    max-width: 860px;
+  }
+
+  .camp-info,
+  .camp-actions,
+  .camp-date-note,
+  .bottom-tabs-inner,
+  .stage-bubble {
+    zoom: 1.25;
+  }
+
+  .bottom-tabs-inner {
+    height: calc(var(--tabbar-h) / 1.25);
+  }
+}
+
+@media (min-width: 744px) and (min-height: 744px) and (orientation: landscape) {
+  body.tab-now #app-main,
+  body.tab-now .top-bar-inner {
+    max-width: 1280px;
+  }
+}
+
+/* ---------- 素材の取り込み ---------- */
+
+.assets-backdrop {
+  z-index: 95;
+}
+
+.assets-panel {
+  max-width: 560px;
+  max-height: 92dvh;
+}
+
+.assets-head {
+  margin-bottom: 10px;
+}
+
+.assets-version {
+  margin: 0;
+  font-weight: 800;
+}
+
+.assets-bulk {
+  margin-bottom: 12px;
+}
+
+.assets-pick {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.assets-pick.is-disabled {
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+/* iPhone でもラベルを押せば選べるよう、見えなくするだけ（display:none にしない） */
+.assets-file-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+
+.assets-status:empty { display: none; }
+.assets-status { font-weight: 700; color: var(--text); }
+
+.assets-report {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.assets-report li.ok { color: var(--ok); }
+.assets-report li.ng { color: var(--danger); }
+
+.assets-group {
+  margin-top: 14px;
+}
+
+.assets-group-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.assets-row {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.assets-thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: var(--surface-alt) repeating-conic-gradient(rgba(0, 0, 0, 0.05) 0 25%, transparent 0 50%) 0 0 / 12px 12px;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dim);
+}
+
+.assets-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.assets-thumb-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.assets-label {
+  margin: 0;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.assets-file {
+  margin: 0;
+  font-size: 11px;
+  color: var(--dim);
+  word-break: break-all;
+}
+
+.assets-state {
+  margin: 0;
+}
+
+.assets-row.is-have .assets-state {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.assets-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.assets-foot {
+  margin-top: 18px;
+  display: flex;
+  justify-content: center;
+}

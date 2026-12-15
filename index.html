@@ -15,8 +15,10 @@
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./camp.css" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="./config.js"></script>
+    <script src="./stage.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
   <body>
@@ -43,19 +45,25 @@
           </button>
         </div>
       </div>
-
-      <!-- ===== 2-Tab Navigation ([ いま | タイムライン ]) ===== -->
-      <div id="tab-bar-wrap" class="container tab-bar-wrap hidden">
-        <div class="segmented-tabs" role="tablist" aria-label="表示切替">
-          <button type="button" id="tab-now" role="tab" aria-selected="true" class="seg-tab active">
-            いま
-          </button>
-          <button type="button" id="tab-timeline" role="tab" aria-selected="false" class="seg-tab">
-            タイムライン
-          </button>
-        </div>
-      </div>
     </header>
+
+    <!-- ===== 下タブ（キャンプ | さんぽ道 | 研究所） ===== -->
+    <nav id="tab-bar-wrap" class="bottom-tabs hidden" aria-label="画面の切り替え">
+      <div class="bottom-tabs-inner" role="tablist">
+        <button type="button" id="tab-now" role="tab" aria-selected="true" class="bottom-tab active">
+          <svg class="bottom-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 20h18L12 3Zm0 6.5L16.2 18h-2.7L12 14.6 10.5 18H7.8L12 9.5Z" fill="currentColor"/></svg>
+          <span>キャンプ</span>
+        </button>
+        <button type="button" id="tab-timeline" role="tab" aria-selected="false" class="bottom-tab">
+          <svg class="bottom-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="8" cy="17" rx="2.6" ry="3.4" fill="currentColor"/><ellipse cx="16" cy="7" rx="2.6" ry="3.4" fill="currentColor"/><circle cx="5.6" cy="12.4" r="1.1" fill="currentColor"/><circle cx="18.4" cy="2.6" r="1.1" fill="currentColor"/></svg>
+          <span>さんぽ道</span>
+        </button>
+        <button type="button" id="tab-lab" role="tab" aria-selected="false" class="bottom-tab">
+          <svg class="bottom-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6v2h-1v5.2l5.6 9.4A2.2 2.2 0 0 1 17.7 22H6.3a2.2 2.2 0 0 1-1.9-3.4L10 9.2V4H9V2Zm-1.6 15h9.2l-2.7-4.5h-3.8L7.4 17Z" fill="currentColor"/></svg>
+          <span>研究所</span>
+        </button>
+      </div>
+    </nav>
 
     <!-- ===== Login Screen ===== -->
     <section id="auth-screen" class="auth-screen hidden" aria-label="ログイン">
@@ -78,16 +86,6 @@
 
     <!-- ===== Main App ===== -->
     <main id="app-main" class="container hidden">
-      <!-- Date navigation -->
-      <nav class="date-nav" aria-label="日付の切り替え">
-        <button type="button" id="btn-prev-day" class="nav-btn" aria-label="前の日">← 前日</button>
-        <div class="date-center">
-          <p id="date-label" class="date-label">読み込み中…</p>
-          <button type="button" id="btn-jump-today" class="today-jump hidden">今日に戻る</button>
-        </div>
-        <button type="button" id="btn-next-day" class="nav-btn" aria-label="次の日">翌日 →</button>
-      </nav>
-
       <!-- Notice banner -->
       <div id="notice-banner" class="notice hidden" role="status">
         <span id="notice-text"></span>
@@ -100,14 +98,33 @@
 
       <!-- Content -->
       <div id="day-content" class="hidden">
-        <!-- ===== TAB 1: いま ===== -->
-        <div id="panel-now" role="tabpanel" aria-labelledby="tab-now">
-          <!-- Lifecycle cards (おはよう / おやすみ待ち / 就寝済み) -->
-          <div id="lifecycle-slot"></div>
+        <!-- ===== TAB 1: キャンプ（縦＝上:タスク 中:ステージ 下:ボタン／横＝左:ステージ 右:タスクとボタン） ===== -->
+        <div id="panel-now" class="camp" role="tabpanel" aria-labelledby="tab-now">
+          <div id="camp-date-note" class="camp-date-note hidden">
+            <span id="camp-date-text"></span>
+            <button type="button" id="btn-camp-today" class="today-jump">今日に戻る</button>
+          </div>
 
-          <!-- Active / Concurrent cards (sticky / top) -->
-          <section id="now-active-section" aria-label="進行中の作業"></section>
+          <div class="camp-main">
+            <div class="camp-info">
+              <!-- Lifecycle cards (おはよう / おやすみ待ち / 就寝済み) の文 -->
+              <div id="lifecycle-slot"></div>
+              <!-- Active / Concurrent cards（タスクと残り時間） -->
+              <section id="now-active-section" aria-label="進行中の作業"></section>
+            </div>
 
+            <!-- ステージ（背景・キャラ・吹き出しの層。中身は stage.js が作る） -->
+            <div id="camp-stage" class="stage" aria-label="キャンプ"></div>
+
+            <!-- ボタン -->
+            <div id="camp-actions" class="camp-actions">
+              <div id="lifecycle-actions"></div>
+              <div id="now-actions"></div>
+              <div id="lifecycle-actions-end"></div>
+            </div>
+          </div>
+
+          <div class="camp-more">
           <!-- Mini-timeline (前後2時間 = 計4時間幅) -->
           <section id="mini-timeline-section" class="card" aria-label="前後2時間のタイムライン">
             <div class="mini-tl-header">
@@ -127,10 +144,21 @@
 
           <!-- Departure & Shortcut Detection summary -->
           <section id="stats-section" class="card" aria-label="離脱・検知ステータス"></section>
+          </div>
         </div>
 
-        <!-- ===== TAB 2: タイムライン ===== -->
+        <!-- ===== TAB 2: さんぽ道（タイムライン） ===== -->
         <div id="panel-timeline" class="hidden" role="tabpanel" aria-labelledby="tab-timeline">
+          <!-- Date navigation -->
+          <nav class="date-nav" aria-label="日付の切り替え">
+            <button type="button" id="btn-prev-day" class="nav-btn" aria-label="前の日">← 前日</button>
+            <div class="date-center">
+              <p id="date-label" class="date-label">読み込み中…</p>
+              <button type="button" id="btn-jump-today" class="today-jump hidden">今日に戻る</button>
+            </div>
+            <button type="button" id="btn-next-day" class="nav-btn" aria-label="次の日">翌日 →</button>
+          </nav>
+
           <div class="tl-toolbar">
             <div class="tl-toolbar-row">
               <button type="button" id="btn-tl-add" class="btn btn-sm btn-outline">＋ 追加</button>
@@ -181,8 +209,25 @@
             <div id="full-timeline-grid" class="cal-grid cal-grid-full"></div>
           </div>
         </div>
+
+        <!-- ===== TAB 3: 研究所（のちに一括管理ダッシュボードを移す。いまは空） ===== -->
+        <div id="panel-lab" class="hidden lab-empty" role="tabpanel" aria-labelledby="tab-lab">
+          <p class="card-title">研究所</p>
+          <p class="dim-text">準備中です。</p>
+        </div>
       </div>
     </main>
+
+    <!-- ===== 素材の取り込み（中身は開いたときに asset-import.js が作る） ===== -->
+    <div id="assets-modal" class="modal-backdrop assets-backdrop hidden" role="dialog" aria-modal="true" aria-label="素材の取り込み">
+      <div class="modal-panel assets-panel">
+        <div class="modal-header">
+          <h2>素材の取り込み</h2>
+          <button type="button" id="btn-close-assets" class="icon-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div id="assets-body"><p class="dim-text">読み込み中…</p></div>
+      </div>
+    </div>
 
     <!-- ===== Floating Drag Time Pill ===== -->
     <div id="drag-floating-pill" class="drag-pill hidden mono" aria-hidden="true"></div>
@@ -266,6 +311,9 @@
         </dl>
 
         <div class="form-stack" style="margin-bottom: 14px;">
+          <button type="button" id="btn-open-assets" class="btn btn-md btn-outline btn-full">
+            素材の取り込み（絵と音）
+          </button>
           <button type="button" id="btn-sync-now" class="btn btn-md btn-outline btn-full hidden">
             今すぐサーバー同期（時刻進行・再読込）
           </button>
@@ -294,7 +342,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v17</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v18</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
       </div>
