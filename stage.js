@@ -1,4 +1,5 @@
-// stage.js — 集中ガード v22：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// stage.js — 集中ガード v23：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// ・v23：背景の絵を時間帯（草津の日の出・日の入り）で切り替え（ふわっと重ねる）。炎の根元は動かさず先だけ小さく揺らす。ミニキャラの目は白目・まぶたまで目全体
 // ・v22：炎の見つけ方を直す（濃い暖色で、絵の外に面した一番大きなかたまりだけ。クリーム色・口・体の模様は入れない。輪郭線も一緒に切り出す）
 // ・v22：ミニキャラの目を色で自動で見つけてまばたき（印を保存していないとき）。ヒノアラシはいつも目を閉じているのでまばたきしない
 // ・v21：まばたき・呼吸・ヒノアラシの散歩・炎は色で見つけて炎だけ揺らす・窓の光・カーテン・ほこり・時間帯の光の色・集中中は控えめ
@@ -13,7 +14,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v22';
+  const BUILD = 'v23';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -216,6 +217,7 @@
         '<div class="bg-frame">' +
           '<div class="bg-img"></div>' +
           '<div class="bg-curtains"></div>' +
+          '<div class="bg-fade"></div>' +
           '<div class="fx-light">' + dustHtml() + '</div>' +
         '</div>' +
       '</div>' +
@@ -310,18 +312,49 @@
     const el = stage.el;
     const sc = stage.scene;
 
-    // 背景：まずグラデーション（data-bg）を出し、素材があれば上に重ねる
+    applyBg();
+    applyRoom();
+
+    applyChar('mini', sc.mini, 'pose1');
+    applyChar('hino', sc.hino, 'hino_idle');
+    updateFrameTimer();
+  }
+
+  // 背景：まずグラデーション（data-bg）を出し、素材があれば上に重ねる。
+  // v23：絵が変わるとき（時間帯の切り替え）は、前の絵を上に残してふわっと消す
+  function applyBg() {
+    const el = stage.el;
+    const sc = stage.scene;
     const bgEl = el.querySelector('.stage-bg');
     const bgImg = el.querySelector('.bg-img');
+    const fadeEl = el.querySelector('.bg-fade');
     bgEl.setAttribute('data-bg', sc.bg);
+    const want = sc.bg;
     const bgKey = resolveSlot(sc.bg, null) || resolveSlot('bg_noon', null);
+    // 時間帯に合った夕方・夜の絵が出ているか（出ていれば、上に重ねる時間帯の色を薄くする）
+    el.toggleAttribute('data-bg-matched', !!bgKey && bgKey === sc.bg && sc.bg !== 'bg_noon');
     if (bgKey) {
       const id = bgKey + ':1';
       urlFor(id).then((url) => {
-        if (!url || stage.scene.bg !== sc.bg) return;
+        if (!url || stage.scene.bg !== want) return;
+        const css = 'url("' + url + '")';
+        const before = bgImg.style.backgroundImage;
+        if (before === css) return;
+        if (before && fadeEl && motionOk()) {
+          fadeEl.classList.remove('is-going');
+          fadeEl.style.backgroundImage = before;
+          void fadeEl.offsetWidth;
+          fadeEl.classList.add('is-on');
+          requestAnimationFrame(() => requestAnimationFrame(() => fadeEl.classList.add('is-going')));
+          clearTimeout(stage.fadeTimer);
+          stage.fadeTimer = setTimeout(() => {
+            fadeEl.classList.remove('is-on', 'is-going');
+            fadeEl.style.backgroundImage = '';
+          }, 3200);
+        }
         stage.bgDims = stage.dims.get(id) || null;
-        bgImg.style.backgroundImage = 'url("' + url + '")';
-        el.querySelectorAll('.bg-curtain').forEach((c) => { c.style.backgroundImage = 'url("' + url + '")'; });
+        bgImg.style.backgroundImage = css;
+        el.querySelectorAll('.bg-curtain').forEach((c) => { c.style.backgroundImage = css; });
         bgEl.classList.add('has-img');
         layoutFrame();
       });
@@ -331,11 +364,6 @@
       stage.bgDims = null;
       layoutFrame();
     }
-    applyRoom();
-
-    applyChar('mini', sc.mini, 'pose1');
-    applyChar('hino', sc.hino, 'hino_idle');
-    updateFrameTimer();
   }
 
   // ---------- 背景：画面いっぱいに切り出す位置（cover・中央）と、窓・カーテン ----------
@@ -419,8 +447,18 @@
     return 'night';
   }
 
+  // v23：時間帯で背景の絵も切り替える（朝と昼＝昼の絵・夕方＝夕方の絵・夜＝夜の絵。絵がなければ昼の絵）
+  const TOD_BG = { morning: 'bg_noon', day: 'bg_noon', evening: 'bg_evening', night: 'bg_night' };
+
   function applyTimeOfDay() {
-    if (stage.el) stage.el.setAttribute('data-tod', timeOfDay());
+    if (!stage.el) return;
+    const tod = timeOfDay();
+    stage.el.setAttribute('data-tod', tod);
+    const bg = TOD_BG[tod];
+    if (stage.scene.bg !== bg) {
+      stage.scene.bg = bg;
+      if (stage.built) applyBg();
+    }
   }
 
   // ---------- キャラ ----------
@@ -478,7 +516,7 @@
     return lid;
   }
 
-  // v22：ミニキャラの目を色で自動で見つける（印を保存していないとき）
+  // v22：ミニキャラの目を色で自動で見つける（印を保存していないとき）。v23：瞳だけでなく白目・上の黒いふちとまつげまで目全体
   // ・青い目（青〜水色の濃い色）のかたまりのうち、まわりが肌色に囲まれているものだけを目の候補にする
   //   （服の青はまわりが肌色ではないので入らない。眉・口は青くないので入らない）
   // ・候補から「大きさが近く、高さがそろい、左右に離れた2つ」を選ぶ（絵の上半分にあるもの）
@@ -620,26 +658,53 @@
     }
     if (!best) return null;
 
-    // 黒いふちの分だけ広げる（上下左右のまん中の線で、青のすぐ外に続く黒を数える。斜めに伸びるまつげの先までは広げない＝眉にかからない）
+    // v23：目全体（青い瞳・白目・上の黒いふちとまつげ・下のふち）を見つける。
+    // 青い瞳から、つながっている黒と白をたどる（目のまわりの範囲だけ。眉は肌で離れているので入らない）
+    const isWhite = (q) => {
+      const p = q * 4;
+      if (data[p + 3] < 160) return false;
+      const mx = Math.max(data[p], data[p + 1], data[p + 2]), mn = Math.min(data[p], data[p + 1], data[p + 2]);
+      return mx >= 200 && (mx - mn) / mx < 0.09;
+    };
     const out = best.pair.sort((p, q) => p.cx - q.cx).map((E) => {
       const B = E.B;
-      const cap = Math.max(1, Math.round(Math.max(E.bw, E.bh) * 0.25));
-      const mx = Math.round(E.cx), my = Math.round(E.cy);
-      const walk = (x, y, dx, dy) => {
-        let n = 0;
-        // 青のふちの1マス外から（にじみの1マスは飛ばしてよい）
-        for (let t = 1; t <= cap + 1; t++) {
-          const px = x + dx * t, py = y + dy * t;
-          if (px < 0 || py < 0 || px >= w || py >= h) break;
-          if (dark[py * w + px]) n = t;
-          else if (t > 1 || n) break;
+      const gx0 = Math.max(0, Math.round(B.x0 - E.bw)), gx1 = Math.min(w - 1, Math.round(B.x1 + E.bw));
+      const gy0 = Math.max(0, Math.round(B.y0 - E.bh * 0.6)), gy1 = Math.min(h - 1, Math.round(B.y1 + E.bh * 0.35));
+      const eye = new Uint8Array(N);
+      const q2 = [];
+      for (let y = B.y0; y <= B.y1; y++) {
+        for (let x = B.x0; x <= B.x1; x++) { const i = y * w + x; if (blue[i]) { eye[i] = 1; q2.push(i); } }
+      }
+      let x0 = B.x0, x1 = B.x1, y0 = B.y0, y1 = B.y1;
+      for (let qh = 0; qh < q2.length; qh++) {
+        const p = q2[qh];
+        const px = p % w, py = (p / w) | 0;
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = px + dx, ny = py + dy;
+            if (nx < gx0 || nx > gx1 || ny < gy0 || ny > gy1) continue;
+            const q = ny * w + nx;
+            if (eye[q] || !(blue[q] || dark[q] || isWhite(q))) continue;
+            eye[q] = 1;
+            q2.push(q);
+          }
         }
-        return Math.min(n, cap);
-      };
-      const x0 = B.x0 - walk(B.x0, my, -1, 0);
-      const x1 = B.x1 + walk(B.x1, my, 1, 0);
-      const y0 = B.y0 - walk(mx, B.y0, 0, -1);
-      const y1 = B.y1 + walk(mx, B.y1, 0, 1);
+      }
+      // 眉（目の上で、肌の次に出てくる目でないもの）の一番下
+      let browY = -1;
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0 - 1; y >= Math.max(0, y0 - E.bh); y--) {
+          const q = y * w + x;
+          if (eye[q]) break;
+          if (skin[q]) continue;
+          if (y > browY) browY = y;
+          break;
+        }
+      }
       // まぶたの色：目のすぐ下の肌の色のまん中の値
       const rs = [], gs = [], bs = [];
       const sy0 = y1 + 1, sy1 = Math.min(h - 1, y1 + Math.max(2, Math.round((y1 - y0) * 0.4)));
@@ -653,11 +718,18 @@
       const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
       const color = rs.length ? 'rgb(' + med(rs) + ', ' + med(gs) + ', ' + med(bs) + ')' : '#f3d6c4';
       const r3 = (v) => Math.round(v * 1000) / 1000;
+      let ecy = (y0 + y1 + 1) / 2, ery = (y1 - y0 + 1) / 2;
+      const bottom = ecy + ery * 1.12;
+      if (browY >= 0 && ecy - ery * 1.12 < browY + 1) {
+        // 下のはしはそのまま、上のはしを眉のすぐ下までにする
+        ery = (bottom - (browY + 1)) / 2 / 1.12;
+        ecy = bottom - ery * 1.12;
+      }
       return {
         cx: r3((x0 + x1 + 1) / 2 / w),
-        cy: r3((y0 + y1 + 1) / 2 / h),
+        cy: r3(ecy / h),
         rx: r3((x1 - x0 + 1) / 2 / w),
-        ry: r3((y1 - y0 + 1) / 2 / h),
+        ry: r3(ery / h),
         color: color,
         auto: true
       };
@@ -708,6 +780,17 @@
   // 3) 一番大きなかたまり（背中から外へ広がる炎）と、それと同じくらい大きく外に面した近くのかたまりだけを残す
   // 4) 炎の中の穴（淡い芯など）を埋め、炎のふちの輪郭線とにじみ（背景側だけ）も炎に含める（残ると二重に見えるため）
   // img: 読み込み済みの絵。limit: 探す範囲（楕円。任意）
+  // いちばん大きく揺れたとき（camp.css の [data-fire="big"] と @keyframes fg-flame に合わせる）：[横の倍率, 縦の倍率, 傾き tan]
+  const FLAME_WORST = (function () {
+    const sz = 1.05, sy = 1.04, amp = 1.6 * Math.PI / 180;
+    const out = [];
+    [Math.tan(amp), -Math.tan(amp)].forEach((t) => {
+      out.push([sz * 1.005, sz * sy, t]);
+      out.push([sz, sz, t]);
+    });
+    return out;
+  })();
+
   function analyzeFlame(img, limit) {
     const iw = img.naturalWidth;
     const ih = img.naturalHeight;
@@ -904,6 +987,63 @@
       }
       return 0;
     };
+
+    // v23：根元は動かさない。体（炎でない不透明なところ＝背中・頭）から m マス以内の炎は元の絵に残し、その先だけを揺らす。
+    // m は「いちばん大きく揺れたときに、揺れる炎が体（頭）にかからない」いちばん小さい値（最低でも少し余裕をとる）
+    const maxD = Math.max(w, h);
+    const distB = distFrom((i) => alpha[i] >= 128 && !R[i], Math.round(maxD * 0.45));
+    const fade = Math.max(2, Math.round(maxD * 0.03));
+    const isBody = (q) => alpha[q] >= 128 && !R[q];
+    const mvAt = (i, m) => (R[i] ? Math.max(0, Math.min(1, (distB[i] - m) / fade)) : 0);
+    const tryMargin = (m) => {
+      const out = [];
+      let hits = 0, moving = 0;
+      for (let k = 0; k < K; k++) {
+        const pts = [];
+        let bx0 = w, bx1 = -1, by1 = -1;
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            const i = y * w + x;
+            if (!R[i] || mvAt(i, m) * weightAt(k, x) < 0.5) continue;
+            pts.push(i);
+            if (x < bx0) bx0 = x;
+            if (x > bx1) bx1 = x;
+            if (y > by1) by1 = y;
+          }
+        }
+        if (!pts.length) { out.push({ ox: centers[k], oy: y1 + 1 }); continue; }
+        moving += pts.length;
+        const oy = by1 + 1;
+        // 揺れの中心（横）は、炎のはし・まん中のうち体にかからないほうを選ぶ
+        let best = null;
+        [bx0, centers[k], bx1 + 1].forEach((ox) => {
+          let n = 0;
+          for (let p = 0; p < pts.length; p++) {
+            const i = pts[p];
+            const dx = (i % w) + 0.5 - ox, dy = ((i / w) | 0) + 0.5 - oy;
+            for (let t = 0; t < FLAME_WORST.length; t++) {
+              const T = FLAME_WORST[t];
+              const nx = Math.floor(ox + T[0] * (dx + T[2] * dy));
+              const ny = Math.floor(oy + T[1] * dy);
+              if (nx >= 0 && ny >= 0 && nx < w && ny < h && isBody(ny * w + nx)) { n++; break; }
+            }
+          }
+          if (!best || n < best.n) best = { n: n, ox: ox };
+        });
+        hits += best.n;
+        out.push({ ox: best.ox, oy: oy });
+      }
+      return { m: m, pivots: out, hits: hits, moving: moving };
+    };
+    let pick = null;
+    const step = Math.max(1, Math.round(maxD * 0.012));
+    for (let m = Math.max(2, Math.round(maxD * 0.03)); m <= maxD * 0.25; m += step) {
+      const r = tryMargin(m);
+      if (!pick || r.hits < pick.hits) pick = r;
+      if (r.hits <= Math.max(2, r.moving * 0.002)) { pick = r; break; }
+    }
+    const M = pick.m;
+
     const toUrl = (fn) => {
       const out = cx.createImageData(w, h);
       for (let i = 0; i < N; i++) out.data[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, fn(i))) * 255);
@@ -915,20 +1055,15 @@
     };
     const bands = [];
     for (let k = 0; k < K; k++) {
-      // 根元：その帯の炎のいちばん下（体とつながっているところ）
-      let base = y0;
-      const bx0 = Math.max(0, Math.floor(centers[k] - (x1 - x0 + 1) / (2 * K)));
-      const bx1 = Math.min(w - 1, Math.ceil(centers[k] + (x1 - x0 + 1) / (2 * K)));
-      for (let y = y0; y <= y1; y++) {
-        for (let x = bx0; x <= bx1; x++) if (F[y * w + x]) { base = y; break; }
-      }
-      bands.push({ mask: toUrl((i) => R[i] * weightAt(k, i % w)), ox: centers[k] / w, oy: (base + 1) / h });
+      bands.push({ mask: toUrl((i) => R[i] * mvAt(i, M) * weightAt(k, i % w)), ox: pick.pivots[k].ox / w, oy: pick.pivots[k].oy / h });
     }
-    // 元の絵からは R をちょうどくり抜く（重ねるとぴったり元の絵になる。二重に見えない）
+    // 元の絵からは揺れる部分 R×(揺れの割合) をちょうどくり抜く（根元は元の絵のまま。重ねるとぴったり元の絵になる）
     return {
-      base: toUrl((i) => 1 - R[i]),
-      show: toUrl((i) => R[i] * 0.85),
+      base: toUrl((i) => 1 - R[i] * mvAt(i, M)),
+      // 取り込み画面の水色：揺れるところは濃く、動かさない根元は薄く
+      show: toUrl((i) => R[i] * (0.3 + 0.55 * mvAt(i, M))),
       bands: bands,
+      still: M / maxD,
       box: { x0: x0 / w, x1: (x1 + 1) / w, y0: y0 / h, y1: (y1 + 1) / h }
     };
   }
