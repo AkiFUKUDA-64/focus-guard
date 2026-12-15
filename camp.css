@@ -1,4 +1,4 @@
-/* camp.css — 集中ガード v21：ホーム（背景は画面いっぱい・すりガラスの帯・弧に並ぶ木の実の丸ボタン）・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
+/* camp.css — 集中ガード v22：ホーム（背景は画面いっぱい・すりガラスの帯・弧に並ぶ木の実の丸ボタン）・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
 
 :root {
   --topbar-h: 58px;           /* 実際の高さは app.js が入れる */
@@ -747,11 +747,6 @@ body.tab-now.home-live #notice-banner {
   animation: fg-blink 4.8s linear infinite;
 }
 
-.stage-hino .stage-lid {
-  animation-duration: 5.9s;
-  animation-delay: -2.2s;
-}
-
 @keyframes fg-blink {
   0%, 93%, 100% { scale: 1 0; }
   95.2% { scale: 1 1; }
@@ -765,9 +760,9 @@ body.tab-now.home-live #notice-banner {
   animation: fg-blink-sil 4.8s linear infinite;
 }
 
+/* v22：ヒノアラシはいつも目を閉じているので、まばたきしない */
 .stage-hino .sil-eye {
-  animation-duration: 5.9s;
-  animation-delay: -2.2s;
+  animation: none;
 }
 
 @keyframes fg-blink-sil {
