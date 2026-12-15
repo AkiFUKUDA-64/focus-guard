@@ -1,4 +1,5 @@
-// asset-import.js — 集中ガード v23：素材の取り込み画面（メニューから開いたときだけ読み込む）
+// asset-import.js — 集中ガード v26：素材の取り込み画面（メニューから開いたときだけ読み込む）
+// ・v26：時計盤（針のない版）の枠を足す
 // ・v23：炎の根元は動かさない（説明を変える）。ミニキャラの目は白目・まぶたまで目全体
 // ・v22：ミニキャラの目は自動で見つける（見つからないときだけ囲む）。囲む画面が全体水色になる不具合を直す。ヒノアラシの「目」はなくす（いつも目を閉じている）
 // ・v21：ヒノアラシの炎は色で自動で見つける（囲むのはうまくいかないときだけ）。目（まばたき）・背景の窓とカーテンも指で囲んで決められる
@@ -27,7 +28,8 @@
     bg: '背景（16:9・3枚。縦画面では中央を切り出します）',
     mini: 'ミニキャラ（正方形・白背景・8枚。白は透明にします）',
     hino: 'ヒノアラシ（絵。あとからで大丈夫です）',
-    voice: 'ヒノアラシの鳴き声（mp3 か m4a。1種類以上）'
+    voice: 'ヒノアラシの鳴き声（mp3 か m4a。1種類以上）',
+    clock: '時計盤（正方形・針のない版。黒い背景は透明にします）'
   };
 
   let root = null;
@@ -188,7 +190,7 @@
     const isImage = /^image\//.test(file.type) || /^(png|jpe?g|webp|gif|heic)$/.test(extOf(file.name));
     if (!isImage) throw new Error('画像のファイルではありません');
     const proc = await getProcessor();
-    const r = await proc.process(slot.kind === 'bg' ? 'bg' : 'char', file);
+    const r = await proc.process(slot.kind === 'bg' ? 'bg' : slot.kind === 'clock' ? 'clock' : 'char', file);
     r.note = (r.note || '') + '・' + fmtSize(file.size) + ' → ' + fmtSize(r.blob.size);
     return r;
   }
@@ -235,7 +237,7 @@
   }
 
   function slotLabel(slot) {
-    const kindName = { bg: '背景', mini: 'ミニキャラ', hino: 'ヒノアラシ', voice: 'ヒノアラシ' }[slot.kind] || '';
+    const kindName = { bg: '背景', mini: 'ミニキャラ', hino: 'ヒノアラシ', voice: 'ヒノアラシ', clock: '時計' }[slot.kind] || '';
     return kindName + '・' + slot.label;
   }
 
@@ -479,7 +481,7 @@
       root.appendChild(rep);
     }
 
-    ['bg', 'mini', 'hino', 'voice'].forEach((kind) => {
+    ['bg', 'mini', 'hino', 'voice', 'clock'].forEach((kind) => {
       const sec = el('section', 'assets-group');
       sec.appendChild(el('h3', 'assets-group-title', KIND_TITLES[kind]));
       A.SLOTS.filter((s) => s.kind === kind).forEach((slot) => {
@@ -497,14 +499,14 @@
             thumb.appendChild(img);
           }).catch(() => {});
         } else {
-          thumb.textContent = kind === 'voice' ? (have.length ? '♪' : '—') : '影';
+          thumb.textContent = kind === 'voice' ? (have.length ? '♪' : '—') : kind === 'clock' ? '—' : '影';
         }
         row.appendChild(thumb);
 
         const info = el('div', 'assets-info');
         info.appendChild(el('p', 'assets-label', slot.label));
         info.appendChild(el('p', 'assets-file mono', slot.file + (kind === 'voice' ? '1.mp3, ' + slot.file + '2.mp3 …' : '')));
-        const st = have.length === 0 ? 'なし（' + (kind === 'voice' ? '鳴かずに動きます' : kind === 'bg' ? 'グラデーションを出します' : '影の形を出します') + '）'
+        const st = have.length === 0 ? 'なし（' + (kind === 'voice' ? '鳴かずに動きます' : kind === 'bg' ? 'グラデーションを出します' : kind === 'clock' ? 'シンプルな丸い文字盤を出します' : '影の形を出します') + '）'
           : kind === 'voice' ? have.length + '種類'
             : have.length > 1 ? have.length + 'コマ' : 'あり';
         info.appendChild(el('p', 'assets-state dim-text-xs', st));
