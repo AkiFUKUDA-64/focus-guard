@@ -1,5 +1,5 @@
-// asset-import.js — 集中ガード v20：素材の取り込み画面（メニューから開いたときだけ読み込む）
-// ・v20：ヒノアラシの絵ごとに「火の範囲」を指で囲んで保存できる（ホームではその範囲だけを揺らす）
+// asset-import.js — 集中ガード v21：素材の取り込み画面（メニューから開いたときだけ読み込む）
+// ・v21：ヒノアラシの炎は色で自動で見つける（囲むのはうまくいかないときだけ）。目（まばたき）・背景の窓とカーテンも指で囲んで決められる
 // ・選んだファイルはこの端末の IndexedDB にだけ保存する。どこにも送らない
 // ・ファイル名で行き先を決める（stage.js の SLOTS）。1つずつ選ぶこともできる
 // ・画像の処理（縮める・白を透明に）は asset-process.js を Web Worker で動かす（画面が固まらない）
@@ -535,12 +535,19 @@
         const acts = el('div', 'assets-acts');
         const accept = kind === 'voice' ? AUDIO_ACCEPT : IMAGE_ACCEPT;
         acts.appendChild(filePicker('選ぶ', accept, slot.frames > 1, (files) => onSingleFile(slot, files)));
+        // v21：絵の中の場所を決める（ヒノアラシ：炎・目／ミニキャラ：目／背景：窓とカーテン）
+        const regionBtn = (label, rkind) => {
+          const b = el('button', 'btn btn-xs btn-outline', label);
+          b.type = 'button';
+          b.addEventListener('click', () => openRegionEditor(slot, have[0], rkind));
+          acts.appendChild(b);
+        };
         if (have.length && kind === 'hino') {
-          const fireBtn = el('button', 'btn btn-xs btn-outline', '火の範囲');
-          fireBtn.type = 'button';
-          fireBtn.addEventListener('click', () => openFireEditor(slot, have[0]));
-          acts.appendChild(fireBtn);
+          regionBtn('炎', 'fire');
+          regionBtn('目', 'eyes');
         }
+        if (have.length && kind === 'mini') regionBtn('目', 'eyes');
+        if (have.length && kind === 'bg') regionBtn('窓・カーテン', 'room');
         if (have.length) {
           const del = el('button', 'btn btn-xs btn-danger-outline', '消す');
           del.type = 'button';
@@ -563,7 +570,10 @@
     renderBusy();
   }
 
-  // ---------- v20：火の範囲を囲む ----------
+  // ---------- v21：絵の中の場所を決める（炎・目・窓とカーテン） ----------
+  // fire：炎は色で自動で見つける。うまくいかないときだけ、炎のまわりを囲んで探す範囲を絞る（絵ごと）
+  // eyes：目を1つずつ囲む（2つまで）。まばたきのまぶたの色は目の下の色から取る（絵ごと）
+  // room：背景の窓（1つ）とカーテン（2つまで）。背景3枚で共通
 
   const FIRE_MODES = [
     ['big', '大きく（応援・喜ぶ）'],
@@ -572,30 +582,85 @@
     ['fading', 'ほぼ消える（おやすみ）']
   ];
 
-  function setFireVars(box, r) {
-    box.classList.toggle('has-fire', Boolean(r));
-    if (!r) return;
-    const pct = (v) => (Math.round(v * 10000) / 100) + '%';
-    box.style.setProperty('--fx', pct(r.cx));
-    box.style.setProperty('--fy', pct(r.cy));
-    box.style.setProperty('--frx', pct(r.rx));
-    box.style.setProperty('--fry', pct(r.ry));
-    box.style.setProperty('--fbase', pct(Math.min(1, r.cy + r.ry * 0.85)));
+  const EDITOR_TEXT = {
+    fire: {
+      title: '炎',
+      help: '背中の炎（赤・オレンジ・黄色のところ）を自動で見つけて、炎だけを揺らします。体や顔は動きません。水色になったところが炎とみなした部分です。うまく見つからないときだけ、炎のまわりを指でぐるっと囲んで、探す範囲を絞ってください。'
+    },
+    eyes: {
+      title: '目（まばたき）',
+      help: '目を1つずつ、指で小さく囲んでください（2つまで）。囲んだところに、ときどきまぶたを重ねてまばたきします。まぶたの色は目のすぐ下の色から取ります。'
+    },
+    room: {
+      title: '窓とカーテン（背景3枚で共通）',
+      help: '「窓」を選んで窓を囲むと、そこから光が差します。「カーテン」を選んでカーテンを囲むと、そこだけがそよぎます（2つまで）。囲まないときは、左上から光が差し、カーテンは動きません。'
+    }
+  };
+
+  function sampleBelow(img, e) {
+    // 目のすぐ下（ほお）の色のまん中の値をまぶたの色にする
+    const w = Math.min(400, img.naturalWidth);
+    const h = Math.round(img.naturalHeight * (w / img.naturalWidth));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, w, h);
+    const x0 = Math.max(0, Math.round((e.cx - e.rx * 0.6) * w));
+    const x1 = Math.min(w - 1, Math.round((e.cx + e.rx * 0.6) * w));
+    const y0 = Math.max(0, Math.round((e.cy + e.ry * 1.15) * h));
+    const y1 = Math.min(h - 1, Math.round((e.cy + e.ry * 1.7) * h));
+    const rs = [], gs = [], bs = [];
+    try {
+      const d = x.getImageData(x0, y0, Math.max(1, x1 - x0 + 1), Math.max(1, y1 - y0 + 1)).data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 200) continue;
+        rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]);
+      }
+    } catch (err) {
+      return '#f3d6c4';
+    }
+    if (!rs.length) return '#f3d6c4';
+    const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+    return 'rgb(' + med(rs) + ', ' + med(gs) + ', ' + med(bs) + ')';
   }
 
-  async function openFireEditor(slot, idx) {
+  async function openRegionEditor(slot, idx, kind) {
     if (!root || busy) return;
+    const S = window.FGStage;
     const rec = await A.get(slot.key + ':' + idx).catch(() => null);
     if (!rec || !rec.blob) return;
-    const regions = await A.getFireRegions().catch(() => ({}));
-    let region = regions[slot.key] || null;
+    const regionKey = kind === 'room' ? 'bg' : slot.key;
+    const saved = (await A.getRegions(kind).catch(() => ({})))[regionKey] || null;
     const url = URL.createObjectURL(rec.blob);
+    const text = EDITOR_TEXT[kind];
+
+    // いま囲んでいる楕円：fire は {limit}、eyes は [..]、room は {window, curtains}
+    let limit = kind === 'fire' ? saved : null;
+    let eyes = kind === 'eyes' ? (saved || []).slice() : [];
+    let win = kind === 'room' && saved ? saved.window || null : null;
+    let curtains = kind === 'room' && saved ? (saved.curtains || []).slice() : [];
+    let roomMode = 'window';
 
     root.innerHTML = '';
-    const ed = el('section', 'fire-editor');
-    ed.appendChild(el('h3', 'assets-group-title', '火の範囲：' + slot.label));
-    ed.appendChild(el('p', 'dim-text-xs', '絵の中の火のところを、指でぐるっと一回囲んでください。囲んだところだけをホームでゆらゆら揺らします。' +
-      (slot.key !== 'hino_idle' ? 'この絵の範囲を決めないときは「待機」の範囲を使います。' : '')));
+    const ed = el('section', 'fire-editor region-editor');
+    ed.appendChild(el('h3', 'assets-group-title', text.title + '：' + slotLabel(slot)));
+    ed.appendChild(el('p', 'dim-text-xs', text.help));
+
+    let modeRow = null;
+    if (kind === 'room') {
+      modeRow = el('div', 'fire-modes');
+      [['window', '窓を囲む'], ['curtain', 'カーテンを囲む']].forEach(([m, label]) => {
+        const b = el('button', 'btn btn-xs btn-outline' + (m === roomMode ? ' active' : ''), label);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+          roomMode = m;
+          modeRow.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+        });
+        modeRow.appendChild(b);
+      });
+      ed.appendChild(modeRow);
+    }
 
     const pad = el('div', 'fire-pad');
     const img = el('img');
@@ -603,6 +668,8 @@
     img.src = url;
     img.draggable = false;
     pad.appendChild(img);
+    const detect = el('div', 'flame-detect');
+    pad.appendChild(detect);
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
     svg.setAttribute('class', 'fire-draw');
@@ -610,10 +677,9 @@
     svg.setAttribute('preserveAspectRatio', 'none');
     const line = document.createElementNS(svgNS, 'polyline');
     line.setAttribute('class', 'fire-line');
-    const ell = document.createElementNS(svgNS, 'ellipse');
-    ell.setAttribute('class', 'fire-ellipse');
     svg.appendChild(line);
-    svg.appendChild(ell);
+    const ellG = document.createElementNS(svgNS, 'g');
+    svg.appendChild(ellG);
     pad.appendChild(svg);
     ed.appendChild(pad);
 
@@ -628,26 +694,35 @@
       btns.appendChild(b);
       return b;
     };
-    const saveBtn = mk('保存', 'btn-primary', async () => {
-      if (!region) return;
+    mk('保存', 'btn-primary', async () => {
       try {
-        await A.setFireRegion(slot.key, region);
-        status.textContent = '保存しました。ホームの' + slot.label + 'に使います。';
+        if (kind === 'fire') {
+          await A.setRegion('fire', regionKey, limit);
+          status.textContent = limit ? '保存しました（囲んだ中から炎を探します）。' : '保存しました（炎は自動で見つけます）。';
+        } else if (kind === 'eyes') {
+          await waitImg(img);
+          const withColor = eyes.map((e) => Object.assign({}, e, { color: sampleBelow(img, e) }));
+          eyes = withColor;
+          await A.setRegion('eyes', regionKey, withColor.length ? withColor : null);
+          status.textContent = withColor.length ? '保存しました。ホームでまばたきします。' : '目の印を消しました（まばたきしません）。';
+          refreshPreview();
+        } else {
+          const val = (win || curtains.length) ? { window: win, curtains: curtains } : null;
+          await A.setRegion('room', regionKey, val);
+          status.textContent = '保存しました。ホームの背景で使います。';
+        }
       } catch (e) {
         status.textContent = '保存できませんでした：' + ((e && e.message) || e);
       }
     });
-    mk('やり直す', 'btn-outline', () => {
-      region = null;
-      draw([]);
-      status.textContent = 'もう一度、火のところを囲んでください。';
-    });
-    mk('範囲を消す', 'btn-danger-outline', async () => {
-      if (!window.confirm(slot.label + ' の火の範囲を消しますか？')) return;
-      await A.setFireRegion(slot.key, null);
-      region = null;
-      draw([]);
-      status.textContent = '消しました。';
+    mk(kind === 'fire' ? '囲みを消す（自動にもどす）' : 'やり直す', 'btn-outline', () => {
+      if (kind === 'fire') limit = null;
+      else if (kind === 'eyes') eyes = [];
+      else if (roomMode === 'window') win = null;
+      else curtains = [];
+      drawShapes([]);
+      refreshPreview();
+      status.textContent = kind === 'fire' ? '自動で見つけた炎です。よければ「保存」を押してください。' : 'もう一度囲んでください。';
     });
     mk('戻る', 'btn-outline', () => {
       URL.revokeObjectURL(url);
@@ -655,50 +730,87 @@
     });
     ed.appendChild(btns);
 
-    // 動きを見る（ホームと同じ見た目の小さなステージ）
-    ed.appendChild(el('p', 'assets-group-title fire-preview-title', '動きを見る'));
-    const prev = el('div', 'fire-preview');
-    prev.setAttribute('data-fire', 'normal');
-    const box = el('div', 'stage-char stage-hino');
-    const pImg = el('img', 'stage-img');
-    pImg.alt = '';
-    pImg.src = url;
-    const pFire = el('img', 'stage-fire');
-    pFire.alt = '';
-    pFire.src = url;
-    box.appendChild(pImg);
-    box.appendChild(pFire);
-    prev.appendChild(box);
-    ed.appendChild(prev);
-    const modes = el('div', 'fire-modes');
-    FIRE_MODES.forEach(([m, label]) => {
-      const b = el('button', 'btn btn-xs btn-outline' + (m === 'normal' ? ' active' : ''), label);
-      b.type = 'button';
-      b.addEventListener('click', () => {
-        prev.setAttribute('data-fire', m);
-        modes.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
-      });
-      modes.appendChild(b);
-    });
-    ed.appendChild(modes);
+    // お試し（ホームと同じ見た目）
+    let prev = null;
+    let box = null;
+    if (kind !== 'room') {
+      ed.appendChild(el('p', 'assets-group-title fire-preview-title', '動きを見る'));
+      prev = el('div', 'fire-preview stage');
+      prev.setAttribute('data-fire', 'normal');
+      box = el('div', 'stage-char ' + (slot.kind === 'mini' ? 'stage-mini' : 'stage-hino'));
+      const pImg = el('img', 'stage-img');
+      pImg.alt = '';
+      pImg.src = url;
+      box.appendChild(pImg);
+      box.appendChild(el('div', 'stage-flames'));
+      const lids = el('div', 'stage-lids' + (kind === 'eyes' ? ' is-quick' : ''));
+      box.appendChild(lids);
+      prev.appendChild(box);
+      ed.appendChild(prev);
+      if (kind === 'fire') {
+        const modes = el('div', 'fire-modes');
+        FIRE_MODES.forEach(([m, label]) => {
+          const b = el('button', 'btn btn-xs btn-outline' + (m === 'normal' ? ' active' : ''), label);
+          b.type = 'button';
+          b.addEventListener('click', () => {
+            prev.setAttribute('data-fire', m);
+            modes.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+          });
+          modes.appendChild(b);
+        });
+        ed.appendChild(modes);
+      }
+    }
     root.appendChild(ed);
 
-    function draw(points) {
-      line.setAttribute('points', points.map((p) => (p[0] * 1000).toFixed(0) + ',' + (p[1] * 1000).toFixed(0)).join(' '));
-      if (region) {
-        ell.setAttribute('cx', region.cx * 1000);
-        ell.setAttribute('cy', region.cy * 1000);
-        ell.setAttribute('rx', region.rx * 1000);
-        ell.setAttribute('ry', region.ry * 1000);
-        ell.style.display = '';
-      } else {
-        ell.style.display = 'none';
-      }
-      setFireVars(box, region);
-      saveBtn.disabled = !region;
+    function ellipseEl(e, cls) {
+      const n = document.createElementNS(svgNS, 'ellipse');
+      n.setAttribute('class', 'fire-ellipse ' + (cls || ''));
+      n.setAttribute('cx', e.cx * 1000);
+      n.setAttribute('cy', e.cy * 1000);
+      n.setAttribute('rx', e.rx * 1000);
+      n.setAttribute('ry', e.ry * 1000);
+      return n;
     }
-    draw([]);
-    status.textContent = region ? '保存してある範囲です。変えるときは囲み直してください。' : 'まだ範囲がありません。';
+
+    function drawShapes(points) {
+      line.setAttribute('points', points.map((p) => (p[0] * 1000).toFixed(0) + ',' + (p[1] * 1000).toFixed(0)).join(' '));
+      ellG.innerHTML = '';
+      if (kind === 'fire' && limit) ellG.appendChild(ellipseEl(limit));
+      if (kind === 'eyes') eyes.forEach((e) => ellG.appendChild(ellipseEl(e, 'is-eye')));
+      if (kind === 'room') {
+        if (win) ellG.appendChild(ellipseEl(win, 'is-window'));
+        curtains.forEach((e) => ellG.appendChild(ellipseEl(e, 'is-curtain')));
+      }
+    }
+
+    function refreshPreview() {
+      if (kind === 'fire') {
+        waitImg(img).then(() => {
+          let res = null;
+          try { res = S && S.analyzeFlame ? S.analyzeFlame(img, limit) : null; } catch (e) { res = null; }
+          const m = res ? 'url("' + res.show + '")' : 'none';
+          detect.style.webkitMaskImage = m;
+          detect.style.maskImage = m;
+          detect.classList.toggle('hidden', !res);
+          if (S && S.applyFlame) S.applyFlame(box, res, url);
+          if (!res) status.textContent = '炎が見つかりませんでした。炎のまわりを囲んでみてください。';
+        });
+      } else if (kind === 'eyes') {
+        const lids = box.querySelector('.stage-lids');
+        lids.innerHTML = '';
+        eyes.forEach((e) => {
+          const lid = S && S.makeLid ? S.makeLid(Object.assign({ color: e.color || '#f3d6c4' }, e)) : null;
+          if (lid) lids.appendChild(lid);
+        });
+      }
+    }
+
+    drawShapes([]);
+    refreshPreview();
+    if (kind === 'fire') status.textContent = limit ? '囲んだ中から炎を探しています（水色のところ）。' : '自動で見つけた炎です（水色のところ）。よければ「保存」を押してください。';
+    else if (kind === 'eyes') status.textContent = eyes.length ? '保存してある目の印です。変えるときは「やり直す」。' : 'まだ目の印がありません。';
+    else status.textContent = (win || curtains.length) ? '保存してある窓とカーテンです。' : 'まだ窓とカーテンの印がありません。';
 
     // 指（またはマウス）でなぞる → 囲んだ範囲にぴったりの楕円にする
     let pts = null;
@@ -710,7 +822,7 @@
       ev.preventDefault();
       try { pad.setPointerCapture(ev.pointerId); } catch (e) {}
       pts = [toPt(ev)];
-      draw(pts);
+      drawShapes(pts);
     });
     pad.addEventListener('pointermove', (ev) => {
       if (!pts) return;
@@ -724,22 +836,50 @@
       const xs = p.map((q) => q[0]);
       const ys = p.map((q) => q[1]);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-      if (p.length < 4 || maxX - minX < 0.04 || maxY - minY < 0.04) {
-        draw([]);
-        status.textContent = '小さすぎました。火のところをもう少し大きく囲んでください。';
+      const minSize = kind === 'eyes' ? 0.012 : 0.04;
+      if (p.length < 4 || maxX - minX < minSize || maxY - minY < minSize) {
+        drawShapes([]);
+        status.textContent = '小さすぎました。もう少し大きく囲んでください。';
         return;
       }
-      region = {
+      const e = {
         cx: Math.round(((minX + maxX) / 2) * 1000) / 1000,
         cy: Math.round(((minY + maxY) / 2) * 1000) / 1000,
         rx: Math.round(((maxX - minX) / 2) * 1000) / 1000,
         ry: Math.round(((maxY - minY) / 2) * 1000) / 1000
       };
-      draw(p);
-      status.textContent = 'この範囲でよければ「保存」を押してください。';
+      if (kind === 'fire') {
+        limit = e;
+        status.textContent = '囲んだ中から炎を探しました（水色のところ）。よければ「保存」を押してください。';
+      } else if (kind === 'eyes') {
+        if (eyes.length >= 2) eyes = [];
+        eyes.push(e);
+        status.textContent = eyes.length < 2 ? 'もう片方の目も囲めます。終わったら「保存」。' : '「保存」を押すと、まぶたの色を取ってまばたきします。';
+      } else if (roomMode === 'window') {
+        win = e;
+        status.textContent = '窓を決めました。カーテンも囲めます。終わったら「保存」。';
+      } else {
+        if (curtains.length >= 2) curtains = [];
+        curtains.push(e);
+        status.textContent = 'カーテンを決めました（' + curtains.length + '/2）。終わったら「保存」。';
+      }
+      drawShapes([]);
+      if (kind === 'eyes') {
+        waitImg(img).then(() => {
+          eyes = eyes.map((x) => (x.color ? x : Object.assign({}, x, { color: sampleBelow(img, x) })));
+          refreshPreview();
+        });
+      } else {
+        refreshPreview();
+      }
     };
     pad.addEventListener('pointerup', finish);
     pad.addEventListener('pointercancel', finish);
+  }
+
+  function waitImg(img) {
+    if (img.complete && img.naturalWidth) return Promise.resolve();
+    return new Promise((r) => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); });
   }
 
   // 選択画面から戻ってきたのに何も選ばれなかったとき（cancel が来ない端末向け）
