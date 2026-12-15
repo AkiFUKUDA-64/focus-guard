@@ -1441,8 +1441,15 @@ button:disabled {
   overflow-y: auto;
 }
 
+.candidate-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
 .candidate-card {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1461,6 +1468,31 @@ button:disabled {
 .candidate-card.is-selected {
   border: 2px solid var(--accent);
   background: rgba(229, 72, 77, 0.1);
+}
+
+.candidate-dismiss-btn {
+  flex-shrink: 0;
+  width: 38px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--dim);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.candidate-dismiss-btn:hover,
+.candidate-dismiss-btn:active {
+  border-color: rgba(229, 72, 77, 0.65);
+  background: rgba(229, 72, 77, 0.12);
+  color: var(--accent);
 }
 
 .cat-badge {
@@ -1693,19 +1725,3 @@ button:disabled {
   font-size: 13px;
   font-weight: 700;
 }
-
-/* v17: 前回の表示を出している間の印（裏で最新を読み込み中） */
-.stale-chip {
-  display: inline-flex;
-  align-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  margin-left: 6px;
-  border-radius: 999px;
-  background: #fff4d6;
-  color: #8a5a00;
-  border: 1px solid #f0d08a;
-  white-space: nowrap;
-}
-.stale-chip.hidden { display: none; }
