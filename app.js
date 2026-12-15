@@ -1,4 +1,4 @@
-// app.js — 集中ガード 静的PWA v17（未配置候補の正規化タイトル一致・手動×削除＋dismissCandidate API連動・タイムライン拡大スライダー1.0x〜4.5x）
+// app.js — 集中ガード 静的PWA v18（下タブ キャンプ/さんぽ道/研究所・キャンプの縦横分割とステージ。v17: 未配置候補の正規化タイトル一致・手動×削除＋dismissCandidate API連動・タイムライン拡大スライダー1.0x〜4.5x）
 'use strict';
 
 (function () {
@@ -50,7 +50,7 @@
     email: null,
     expiresAt: null,
 
-    activeTab: 'now', // 'now' | 'timeline'
+    activeTab: 'now', // 'now'（キャンプ） | 'timeline'（さんぽ道） | 'lab'（研究所）
     editMode: false,
     dragMode: 'push', // 'push' | 'overlap'
     timelineZoom: 1, // 1.0 .. 4.5 (step 0.25)
@@ -1577,14 +1577,15 @@
   }
 
   function renderTabsUI() {
-    const isNow = state.activeTab === 'now';
-    $('tab-now').classList.toggle('active', isNow);
-    $('tab-now').setAttribute('aria-selected', String(isNow));
-    $('tab-timeline').classList.toggle('active', !isNow);
-    $('tab-timeline').setAttribute('aria-selected', String(!isNow));
-
-    $('panel-now').classList.toggle('hidden', !isNow);
-    $('panel-timeline').classList.toggle('hidden', isNow);
+    const tabs = [['now', 'tab-now', 'panel-now'], ['timeline', 'tab-timeline', 'panel-timeline'], ['lab', 'tab-lab', 'panel-lab']];
+    tabs.forEach(([key, tabId, panelId]) => {
+      const on = state.activeTab === key;
+      $(tabId).classList.toggle('active', on);
+      $(tabId).setAttribute('aria-selected', String(on));
+      $(panelId).classList.toggle('hidden', !on);
+      document.body.classList.toggle('tab-' + key, on);
+    });
+    if (window.FGStage) window.FGStage.setVisible(state.activeTab === 'now');
 
     // 編集モードUI
     const editBtn = $('btn-toggle-edit');
@@ -1606,6 +1607,9 @@
     const isActiveDay = isActiveBusinessDay();
     $('date-label').textContent = dateLabel(state.date);
     $('btn-jump-today').classList.toggle('hidden', isActiveDay);
+    // キャンプには日付の切り替えを置かない。ほかの日を表示中のときだけ知らせる
+    $('camp-date-note').classList.toggle('hidden', isActiveDay);
+    $('camp-date-text').textContent = dateLabel(state.date) + ' を表示中';
 
     renderNotice();
     renderTabsUI();
@@ -1637,7 +1641,7 @@
       renderNowActiveSection(model);
       renderMiniTimeline(model);
       renderStats();
-    } else {
+    } else if (state.activeTab === 'timeline') {
       renderFullTimeline(model);
     }
   }
@@ -1647,6 +1651,9 @@
     const ds = state.dayState;
     const midnightWaitNote = state.justEndedPrevMidnight && isMidnightWindowNow() && ds && !ds.dayStarted;
     let html = '';
+    // v18: 文は上（lifecycle-slot）、ボタンは下（lifecycle-actions / lifecycle-actions-end）に分ける
+    let actionsHtml = '';
+    let endActionsHtml = '';
 
     if (model.isToday && ds && !ds.dayStarted && (state.blocks.length > 0 || midnightWaitNote || isMidnightWindowNow())) {
       html +=
@@ -1656,8 +1663,8 @@
             : '') +
           '<p class="card-title">' + (midnightWaitNote ? 'おやすみ済み。今日は4:00から' : '今日はまだ始まっていません') + '</p>' +
           '<p class="dim-text" style="margin:6px 0 0;">「おはよう」を押すまで自動開始・完了は止まっています。押した時刻から最初のブロックを開始し、後続を前倒し／押し出しします。</p>' +
-          '<button type="button" id="btn-start-day" data-busy-lock class="btn btn-lg btn-primary btn-full" style="margin-top:12px;">おはよう</button>' +
         '</section>';
+      actionsHtml += '<button type="button" id="btn-start-day" data-busy-lock class="btn btn-lg btn-primary btn-full">おはよう</button>';
     } else if (model.isToday && ds && ds.dayEnded) {
       html +=
         '<section aria-label="就寝済み" class="card" style="text-align:center;">' +
@@ -1676,8 +1683,8 @@
               ? '22:00を過ぎています。「おやすみ」を押すまで引き戻しON（集中モード）です。'
               : '今日の予定は終わりました。22:00から「おやすみ」まで引き戻しONになります。') +
           '</p>' +
-          '<button type="button" id="btn-end-day" data-busy-lock class="btn btn-lg btn-primary btn-full" style="margin-top:12px;">おやすみ</button>' +
         '</section>';
+      actionsHtml += '<button type="button" id="btn-end-day" data-busy-lock class="btn btn-lg btn-primary btn-full">おやすみ</button>';
     }
 
     if (ds && ds.wokeAt && !ds.dayEnded) {
@@ -1686,13 +1693,15 @@
 
     // v14: 表示中の日が active_date かつ day_started && !day_ended なら、awaitingSleep 前でも「おやすみ」を押下可能にする
     if (model.isToday && ds && ds.dayStarted && !ds.dayEnded && !ds.awaitingSleep) {
-      html +=
-        '<div style="display:flex;justify-content:flex-end;margin:0 0 10px;">' +
+      endActionsHtml +=
+        '<div class="camp-end-day-row">' +
           '<button type="button" id="btn-end-day" data-busy-lock class="btn btn-xs btn-outline">おやすみ（1日を終了）</button>' +
         '</div>';
     }
 
     slot.innerHTML = html;
+    $('lifecycle-actions').innerHTML = actionsHtml;
+    $('lifecycle-actions-end').innerHTML = endActionsHtml;
     const btnStart = $('btn-start-day');
     if (btnStart) btnStart.addEventListener('click', doStartDay);
     const btnEnd = $('btn-end-day');
@@ -1786,6 +1795,8 @@
    */
   function renderNowActiveSection(model) {
     const sec = $('now-active-section');
+    // v18: ボタン（この作業終わり・崩れた・一時停止）は下のボタン欄へ。同時進行の各カードの「この作業終わり」はカードに残す
+    const actionsEl = $('now-actions');
     const running = model.runningBlocks;
     const heldBannerHtml = renderHeldBannerHtml(model);
     const unsyncedTasksHtml = renderUnsyncedTasksBannerHtml();
@@ -1831,10 +1842,10 @@
             '</span>' +
           '</div>' +
           cardsHtml +
-          (model.isToday ? '<div class="concurrent-footer">' + renderPauseControlsHtml() + '</div>' : '') +
         '</div>' +
         heldBannerHtml +
         unsyncedTasksHtml;
+      actionsEl.innerHTML = model.isToday ? '<div class="hero-actions">' + renderPauseControlsHtml() + '</div>' : '';
 
       sec.querySelectorAll('button[data-complete-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1876,18 +1887,18 @@
             fmtCountdown(rem) +
           '</p>' +
           '<p id="hero-sub-line" class="hero-sub">' + escHtml((isOver ? '予定を超過しています' : '残り時間') + nextText) + '</p>' +
-          (model.isToday
-            ? '<div class="hero-actions">' +
-                (canFinish
-                  ? '<button type="button" id="btn-hero-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>'
-                  : '') +
-                (b.fixed ? '<p class="dim-text-xs" style="text-align:center;">固定ブロック：定刻で自動完了（早期終了も可）</p>' : '') +
-                renderPauseControlsHtml() +
-              '</div>'
-            : '') +
         '</div>' +
         heldBannerHtml +
         unsyncedTasksHtml;
+      actionsEl.innerHTML = model.isToday
+        ? '<div class="hero-actions">' +
+            (canFinish
+              ? '<button type="button" id="btn-hero-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>'
+              : '') +
+            (b.fixed ? '<p class="dim-text-xs" style="text-align:center;">固定ブロック：定刻で自動完了（早期終了も可）</p>' : '') +
+            renderPauseControlsHtml() +
+          '</div>'
+        : '';
 
       const btnComp = $('btn-hero-complete');
       if (btnComp) btnComp.addEventListener('click', () => doCompleteBlock(b));
@@ -1917,7 +1928,7 @@
           '<p class="card-title">' + (state.blocks.length === 0 ? 'ブロックがまだありません' : '進行中のブロックはありません') + '</p>' +
           '<p class="dim-text" style="margin:6px 0 0;">' +
             (state.blocks.length === 0
-              ? '「タイムライン」タブの「＋ 追加」から予定を作成できます。'
+              ? '「さんぽ道」タブの「＋ 追加」から予定を作成できます。'
               : (state.dayState && state.dayState.awaitingSleep && !state.dayState.dayEnded)
                 ? '上の「おやすみ」を押すと1日が終了します。'
                 : 'お疲れさまでした。') +
@@ -1928,10 +1939,10 @@
     sec.innerHTML =
       '<div class="card">' +
         bodyHtml +
-        (model.isToday ? '<div class="hero-actions">' + renderPauseControlsHtml() + '</div>' : '') +
       '</div>' +
       heldBannerHtml +
       unsyncedTasksHtml;
+    actionsEl.innerHTML = model.isToday ? '<div class="hero-actions">' + renderPauseControlsHtml() + '</div>' : '';
     bindPauseAndShift();
     bindHeldBanner();
     bindUnsyncedTasksBanner(sec);
@@ -2349,7 +2360,9 @@
       ev.preventDefault();
 
       // 画面上下端付近での自動スクロール
-      const vh = window.innerHeight;
+      // v18: 下タブの高さぶん、下端の自動スクロール位置を上げる
+      const tabBar = $('tab-bar-wrap');
+      const vh = window.innerHeight - (tabBar && !tabBar.classList.contains('hidden') ? tabBar.offsetHeight : 0);
       if (ev.clientY < 130) window.scrollBy(0, -10);
       else if (ev.clientY > vh - 90) window.scrollBy(0, 10);
 
@@ -3193,6 +3206,7 @@
     $('tab-now').addEventListener('click', () => {
       state.activeTab = 'now';
       renderAll();
+      window.scrollTo(0, 0);
     });
     $('tab-timeline').addEventListener('click', () => {
       state.activeTab = 'timeline';
@@ -3206,6 +3220,11 @@
       state.activeTab = 'timeline';
       renderAll();
       setTimeout(scrollFullTimelineToNow, 40);
+    });
+    $('tab-lab').addEventListener('click', () => {
+      state.activeTab = 'lab';
+      renderAll();
+      window.scrollTo(0, 0);
     });
 
     // Timeline & Now toolbar
@@ -3255,12 +3274,14 @@
       state.scrolledFullOnce = false;
       loadDay(true);
     });
-    $('btn-jump-today').addEventListener('click', () => {
+    const jumpToday = () => {
       state.date = effectiveActiveDate();
       state.dateUserSelected = false;
       state.scrolledFullOnce = false;
       loadDay(true, { useActiveDate: true });
-    });
+    };
+    $('btn-jump-today').addEventListener('click', jumpToday);
+    $('btn-camp-today').addEventListener('click', jumpToday);
 
     // Top bar & notice
     $('btn-place-badge').addEventListener('click', openPlaceModal);
@@ -3312,6 +3333,12 @@
       showToast('config.js の既定設定に戻しました。');
     });
 
+    // 素材の取り込み（画面の中身は開いたときに読み込む）
+    $('btn-open-assets').addEventListener('click', () => {
+      closeMenuModal();
+      if (window.FGStage) window.FGStage.openImport();
+    });
+
     $('btn-sync-now').addEventListener('click', doSyncServerNow);
     $('btn-logout').addEventListener('click', doLogout);
     $('btn-force-update').addEventListener('click', doForceUpdateApp);
@@ -3335,9 +3362,20 @@
     }
   }
 
+  // 上のバーの高さを CSS に渡す（キャンプを画面の高さに合わせて上下に分けるため）
+  function watchTopBarHeight() {
+    const bar = document.querySelector('.top-bar');
+    if (!bar) return;
+    const apply = () => document.documentElement.style.setProperty('--topbar-h', bar.offsetHeight + 'px');
+    apply();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(bar);
+    else window.addEventListener('resize', apply);
+  }
+
   function boot() {
     state.timelineZoom = loadTimelineZoom();
     registerServiceWorker();
+    watchTopBarHeight();
     bindGlobalEvents();
     updateMenuModalFields();
 
