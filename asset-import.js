@@ -1,28 +1,37 @@
-// asset-import.js — 集中ガード v18：素材の取り込み画面（メニューから開いたときだけ読み込む）
+// asset-import.js — 集中ガード v19：素材の取り込み画面（メニューから開いたときだけ読み込む）
 // ・選んだファイルはこの端末の IndexedDB にだけ保存する。どこにも送らない
 // ・ファイル名で行き先を決める（stage.js の SLOTS）。1つずつ選ぶこともできる
-// ・キャラの絵：白い背景を外側からたどって透明にし、余白を切って高さをそろえる
-// ・背景：横 1920px までに縮めて JPEG で保存
+// ・画像の処理（縮める・白を透明に）は asset-process.js を Web Worker で動かす（画面が固まらない）
+// ・音は、この端末で鳴らせるか確かめてから保存する（iPhone で鳴らない形式ははっきり知らせる）
+// ・取り込み中は「取り込み中 3/11」、終わったら件数と失敗を出す
 // ・保存するたびに素材セットの版番号を 1 つ上げる
 'use strict';
 
 (function () {
   const A = window.FGAssets;
-  const CHAR_HEIGHT = 640;      // キャラの絵をそろえる高さ（px）
-  const CHAR_MAX_SRC = 1400;    // 処理の前にこの大きさまで縮める（速さのため）
-  const BG_MAX_W = 1920;
+  const BUILD = (window.FGStage && window.FGStage.version) || '';
   const VOICE_MAX_BYTES = 3 * 1024 * 1024;
+
+  // iPhone のファイル選択は audio/* だけだと音のファイルを選べないことがあるので、拡張子と種類を並べる
+  const AUDIO_ACCEPT = '.mp3,.m4a,.aac,.wav,.caf,.ogg,.oga,.opus,audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/x-wav,audio/ogg';
+  const IMAGE_ACCEPT = 'image/*,.png,.jpg,.jpeg,.webp';
+  const AUDIO_TYPES = {
+    mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', caf: 'audio/x-caf',
+    ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg; codecs=opus'
+  };
 
   const KIND_TITLES = {
     bg: '背景（16:9・3枚。縦画面では中央を切り出します）',
     mini: 'ミニキャラ（正方形・白背景・8枚。白は透明にします）',
     hino: 'ヒノアラシ（絵。あとからで大丈夫です）',
-    voice: 'ヒノアラシの鳴き声（1種類以上）'
+    voice: 'ヒノアラシの鳴き声（mp3 か m4a。1種類以上）'
   };
 
   let root = null;
   let busy = false;
   let lastReport = [];
+  let lastSummary = null;   // { total, ok, ng }
+  let picking = false;
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -38,189 +47,161 @@
     return d.getFullYear() + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
-  // ---------- 画像の処理 ----------
-
-  function decodeImage(file) {
-    if (typeof createImageBitmap === 'function') {
-      return createImageBitmap(file).catch(() => decodeViaImg(file));
-    }
-    return decodeViaImg(file);
+  function fmtSize(bytes) {
+    if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + 'MB';
+    return Math.max(1, Math.round(bytes / 1024)) + 'KB';
   }
 
-  function decodeViaImg(file) {
+  function extOf(name) {
+    const m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+    return m ? m[1] : '';
+  }
+
+  // 画面を描き直す時間をあげる（進み具合の表示が出るように）
+  function paint() {
+    return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  }
+
+  // ---------- 画像の処理（Worker 優先、だめなら画面側） ----------
+
+  let procPromise = null;
+
+  function loadMainProcessor() {
+    if (window.FGAssetProcess) return Promise.resolve(window.FGAssetProcess);
     return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => { resolve(img); setTimeout(() => URL.revokeObjectURL(url), 1000); };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読めませんでした')); };
-      img.src = url;
+      const s = document.createElement('script');
+      s.src = './asset-process.js?v=' + encodeURIComponent(BUILD);
+      s.onload = () => (window.FGAssetProcess ? resolve(window.FGAssetProcess) : reject(new Error('画像の処理を読み込めませんでした')));
+      s.onerror = () => reject(new Error('画像の処理を読み込めませんでした（通信を確かめてください）'));
+      document.head.appendChild(s);
     });
   }
 
-  function makeCanvas(w, h) {
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w));
-    c.height = Math.max(1, Math.round(h));
-    return c;
-  }
-
-  function canvasToBlob(canvas, type, quality) {
+  function makeWorkerProcessor() {
     return new Promise((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('画像を保存できませんでした'))), type, quality);
-    });
-  }
-
-  function drawScaled(src, maxW, maxH) {
-    const w = src.width;
-    const h = src.height;
-    const s = Math.min(1, maxW / w, maxH / h);
-    const c = makeCanvas(w * s, h * s);
-    const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(src, 0, 0, c.width, c.height);
-    return c;
-  }
-
-  function isNearWhite(d, i) {
-    const r = d[i], g = d[i + 1], b = d[i + 2];
-    const mx = Math.max(r, g, b);
-    const mn = Math.min(r, g, b);
-    return mn >= 228 && mx - mn <= 26;
-  }
-
-  // 四隅がほぼ白なら「白背景」とみなす
-  function hasWhiteBackground(data, w, h) {
-    const pts = [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2]];
-    let white = 0;
-    pts.forEach(([x, y]) => {
-      const i = (Math.max(0, y) * w + Math.max(0, x)) * 4;
-      if (data[i + 3] > 200 && isNearWhite(data, i)) white++;
-    });
-    return white >= 3;
-  }
-
-  // 外周から白をたどって透明にする（キャラの中の白目や服の白は残る）。境目は少しぼかす
-  function removeWhiteBackground(imgData) {
-    const w = imgData.width;
-    const h = imgData.height;
-    const d = imgData.data;
-    const bg = new Uint8Array(w * h);
-    const stack = new Int32Array(w * h);
-    let sp = 0;
-    const pushIf = (x, y) => {
-      const p = y * w + x;
-      if (bg[p]) return;
-      const i = p * 4;
-      if (d[i + 3] < 16 || isNearWhite(d, i)) {
-        bg[p] = 1;
-        stack[sp++] = p;
+      let worker;
+      try {
+        worker = new Worker('./asset-process.js?v=' + encodeURIComponent(BUILD));
+      } catch (e) {
+        reject(e);
+        return;
       }
-    };
-    for (let x = 0; x < w; x++) { pushIf(x, 0); pushIf(x, h - 1); }
-    for (let y = 0; y < h; y++) { pushIf(0, y); pushIf(w - 1, y); }
-    while (sp > 0) {
-      const p = stack[--sp];
-      const x = p % w;
-      const y = (p - x) / w;
-      if (x > 0) pushIf(x - 1, y);
-      if (x < w - 1) pushIf(x + 1, y);
-      if (y > 0) pushIf(x, y - 1);
-      if (y < h - 1) pushIf(x, y + 1);
-    }
-    for (let p = 0; p < w * h; p++) {
-      if (bg[p]) {
-        d[p * 4 + 3] = 0;
-        continue;
-      }
-      // 背景に接する明るい画素（白とのにじみ）は明るさに応じて半透明に
-      const x = p % w;
-      const y = (p - x) / w;
-      const touches = (x > 0 && bg[p - 1]) || (x < w - 1 && bg[p + 1]) || (y > 0 && bg[p - w]) || (y < h - 1 && bg[p + w]);
-      if (!touches) continue;
-      const i = p * 4;
-      const mn = Math.min(d[i], d[i + 1], d[i + 2]);
-      if (mn > 170) d[i + 3] = Math.round(d[i + 3] * Math.max(0.15, (255 - mn) / 85));
-    }
-    return imgData;
-  }
-
-  function opaqueBounds(imgData) {
-    const w = imgData.width;
-    const h = imgData.height;
-    const d = imgData.data;
-    let minX = w, minY = h, maxX = -1, maxY = -1;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (d[(y * w + x) * 4 + 3] > 12) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+      let seq = 0;
+      const waiting = new Map();
+      worker.onmessage = (ev) => {
+        const m = ev.data || {};
+        const w = waiting.get(m.id);
+        if (!w) return;
+        waiting.delete(m.id);
+        w(m);
+      };
+      worker.onerror = () => {
+        waiting.forEach((w) => w({ ok: false, error: '画像の処理が止まりました' }));
+        waiting.clear();
+      };
+      const call = (msg) => new Promise((res) => {
+        const id = ++seq;
+        waiting.set(id, res);
+        worker.postMessage(Object.assign({ id: id }, msg));
+      });
+      const timer = setTimeout(() => reject(new Error('worker timeout')), 4000);
+      call({ cmd: 'probe' }).then((m) => {
+        clearTimeout(timer);
+        if (!m.ok) {
+          worker.terminate();
+          reject(new Error('worker cannot draw'));
+          return;
         }
-      }
-    }
-    if (maxX < 0) return null;
-    return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+        resolve({
+          mode: 'worker',
+          process: (kind, blob) => call({ cmd: 'process', kind: kind, blob: blob }).then((m2) => {
+            if (!m2.ok) throw new Error(m2.error || '画像を処理できませんでした');
+            return m2.result;
+          })
+        });
+      });
+    });
   }
 
-  async function processCharImage(file) {
-    const src = await decodeImage(file);
-    const c = drawScaled(src, CHAR_MAX_SRC, CHAR_MAX_SRC);
-    if (src.close) try { src.close(); } catch (e) {}
-    const ctx = c.getContext('2d', { willReadFrequently: true });
-    let imgData = ctx.getImageData(0, 0, c.width, c.height);
-    let note = '';
-    if (hasWhiteBackground(imgData.data, c.width, c.height)) {
-      removeWhiteBackground(imgData);
-      ctx.putImageData(imgData, 0, 0);
-      note = '白を透明に';
-    }
-    const box = opaqueBounds(imgData);
-    if (!box) throw new Error('絵が見つかりませんでした（全部が白か透明です）');
-    const scale = CHAR_HEIGHT / box.h;
-    const out = makeCanvas(box.w * scale, CHAR_HEIGHT);
-    const octx = out.getContext('2d');
-    octx.imageSmoothingQuality = 'high';
-    octx.drawImage(c, box.x, box.y, box.w, box.h, 0, 0, out.width, out.height);
-    const blob = await canvasToBlob(out, 'image/png');
-    return { blob: blob, w: out.width, h: out.height, note: (note ? note + '・' : '') + '余白を切って高さをそろえました' };
+  function getProcessor() {
+    if (procPromise) return procPromise;
+    procPromise = makeWorkerProcessor()
+      .catch(() => loadMainProcessor().then((p) => ({ mode: 'main', process: p.process })))
+      .catch((err) => {
+        procPromise = null;
+        throw err;
+      });
+    return procPromise;
   }
 
-  async function processBackground(file) {
-    const src = await decodeImage(file);
-    const c = drawScaled(src, BG_MAX_W, BG_MAX_W);
-    const ratio = src.width / src.height;
-    if (src.close) try { src.close(); } catch (e) {}
-    const blob = await canvasToBlob(c, 'image/jpeg', 0.86);
-    const note = Math.abs(ratio - 16 / 9) > 0.08 ? '16:9 ではありません（中央を切り出して使います）' : '';
-    return { blob: blob, w: c.width, h: c.height, note: note };
+  // ---------- 音 ----------
+
+  function audioTypeOf(file) {
+    const ext = extOf(file.name);
+    return AUDIO_TYPES[ext] || file.type || '';
   }
+
+  // この端末で鳴らせるか：まず形式で判定し、読めるかも試す（読み込みが返ってこないときは保存して ▶ で確かめてもらう）
+  function checkAudio(blob, type, name) {
+    const probe = new Audio();
+    const ext = extOf(name).toUpperCase() || '不明';
+    if (type && probe.canPlayType(type) === '') {
+      return Promise.resolve({ ok: false, reason: 'この端末では鳴らせない形式です（' + ext + '）。mp3 か m4a にしてください' });
+    }
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(blob);
+      let done = false;
+      const fin = (r) => {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        probe.removeAttribute('src');
+        try { probe.load(); } catch (e) {}
+        URL.revokeObjectURL(url);
+        resolve(r);
+      };
+      const t = setTimeout(() => fin({ ok: true, note: '（鳴るかは ▶ 聞く で確かめてください）' }), 5000);
+      probe.preload = 'metadata';
+      probe.onloadedmetadata = () => fin({ ok: true, note: (isFinite(probe.duration) && probe.duration > 0 ? '（' + probe.duration.toFixed(1) + '秒）' : '') });
+      probe.onerror = () => fin({ ok: false, reason: 'このファイルは読めませんでした（' + ext + '）。壊れているか、名前と中身の形式が違うかもしれません。書き出し直した mp3 か m4a を選んでください' });
+      probe.src = url;
+      try { probe.load(); } catch (e) {}
+    });
+  }
+
+  // ---------- 1件ずつ処理 ----------
 
   async function processFile(file, slot) {
     if (slot.kind === 'voice') {
-      if (!/^audio\//.test(file.type) && !/\.(m4a|mp3|wav|aac|ogg|caf)$/i.test(file.name)) {
-        throw new Error('音のファイルではありません');
-      }
-      if (file.size > VOICE_MAX_BYTES) throw new Error('大きすぎます（3MB まで）');
-      return { blob: file, w: 0, h: 0, note: '' };
+      const type = audioTypeOf(file);
+      const looksAudio = /^audio\//.test(type) || /^(mp3|m4a|aac|wav|caf|ogg|oga|opus)$/.test(extOf(file.name));
+      if (!looksAudio) throw new Error('音のファイルではありません');
+      if (file.size > VOICE_MAX_BYTES) throw new Error('大きすぎます（' + fmtSize(file.size) + '。3MB まで）');
+      const blob = (file.type === type) ? file : new Blob([file], { type: type.split(';')[0] });
+      const chk = await checkAudio(blob, type, file.name);
+      if (!chk.ok) throw new Error(chk.reason);
+      return { blob: blob, w: 0, h: 0, note: extOf(file.name).toUpperCase() + ' ' + fmtSize(file.size) + (chk.note || '') };
     }
-    if (!/^image\//.test(file.type) && !/\.(png|jpe?g|webp|gif|heic)$/i.test(file.name)) {
-      throw new Error('画像のファイルではありません');
-    }
-    return slot.kind === 'bg' ? processBackground(file) : processCharImage(file);
+    const isImage = /^image\//.test(file.type) || /^(png|jpe?g|webp|gif|heic)$/.test(extOf(file.name));
+    if (!isImage) throw new Error('画像のファイルではありません');
+    const proc = await getProcessor();
+    const r = await proc.process(slot.kind === 'bg' ? 'bg' : 'char', file);
+    r.note = (r.note || '') + '・' + fmtSize(file.size) + ' → ' + fmtSize(r.blob.size);
+    return r;
   }
 
   // ---------- 保存 ----------
 
   // items: [{ file, slot, idx }]。全部終わってから版番号を 1 つ上げる
-  async function saveItems(items) {
+  async function saveItems(items, total, offset) {
     const meta = await A.getMeta();
     const nextVersion = (Number(meta.version) || 0) + 1;
     const report = [];
     let saved = 0;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      setStatus('処理中… ' + (i + 1) + ' / ' + items.length + '（' + it.file.name + '）');
+      setProgress(offset + i, total, it.file.name);
+      await paint();
       try {
         const r = await processFile(it.file, it.slot);
         await A.put({
@@ -238,9 +219,10 @@
         saved++;
         report.push({ ok: true, name: it.file.name, text: slotLabel(it.slot) + (it.idx > 1 || it.slot.kind === 'voice' ? '（' + it.idx + '）' : '') + (r.note ? '：' + r.note : '') });
       } catch (err) {
-        report.push({ ok: false, name: it.file.name, text: err.message || String(err) });
+        report.push({ ok: false, name: it.file.name, text: (err && err.message) || String(err) });
       }
     }
+    setProgress(offset + items.length, total, '');
     if (saved > 0) {
       await A.setMeta({ version: nextVersion, savedAt: Date.now(), manifest: A.MANIFEST_VERSION });
       try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
@@ -254,29 +236,49 @@
     return kindName + '・' + slot.label;
   }
 
+  async function usedIndexes(slotKey) {
+    const keys = await A.keys();
+    return new Set(keys.filter((k) => String(k).indexOf(slotKey + ':') === 0).map((k) => Number(String(k).split(':')[1])));
+  }
+
   async function onBulkFiles(fileList) {
-    const files = Array.from(fileList || []);
+    // 鳴らせる形式（mp3/m4a）を先に並べる：hino_鳴き声.mp3 と .ogg のように同じ名前なら mp3 が 1 番を取る
+    const files = Array.from(fileList || []).sort((a, b) => audioRank(a) - audioRank(b));
     if (files.length === 0) return;
     const items = [];
     const unmatched = [];
+    const voiceTaken = new Set();   // 同じ名前の鳴き声（hino_鳴き声.mp3 と .ogg など）は別の番号へ
     files.forEach((f) => {
       const m = A.matchFileName(f.name);
-      if (m) items.push({ file: f, slot: m.slot, idx: m.idx });
-      else unmatched.push({ ok: false, name: f.name, text: '名前が表のどれにも当てはまりません' });
+      if (!m) {
+        unmatched.push({ ok: false, name: f.name, text: '名前が表のどれにも当てはまりません' });
+        return;
+      }
+      let idx = m.idx;
+      if (m.slot.kind === 'voice') {
+        while (voiceTaken.has(idx) && idx < m.slot.frames) idx++;
+        voiceTaken.add(idx);
+      }
+      items.push({ file: f, slot: m.slot, idx: idx });
     });
-    await runSave(items, unmatched);
+
+    await runSave(items, unmatched, files.length);
+  }
+
+  function audioRank(file) {
+    const e = extOf(file.name);
+    return /^(ogg|oga|opus|wav|caf)$/.test(e) ? 1 : 0;
   }
 
   async function onSingleFile(slot, fileList) {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
     // 1つずつ選ぶとき：名前にコマ番号・鳴き声の番号があれば使い、なければ空いている番号へ
-    const keys = await A.keys();
-    const used = new Set(keys.filter((k) => String(k).indexOf(slot.key + ':') === 0).map((k) => Number(String(k).split(':')[1])));
+    const used = await usedIndexes(slot.key);
     const items = [];
-    files.forEach((f, n) => {
+    files.forEach((f) => {
       const m = A.matchFileName(f.name);
-      let idx = (m && m.slot.key === slot.key) ? m.idx : null;
+      let idx = (m && m.slot.key === slot.key && !(slot.kind === 'voice' && used.has(m.idx))) ? m.idx : null;
       if (idx == null) {
         if (slot.frames === 1 || (files.length === 1 && slot.kind !== 'voice')) idx = 1;
         else {
@@ -286,25 +288,32 @@
       }
       used.add(idx);
       items.push({ file: f, slot: slot, idx: Math.min(idx, slot.frames) });
-      return n;
     });
-    await runSave(items, []);
+    await runSave(items, [], files.length);
   }
 
-  async function runSave(items, extraReport) {
+  async function runSave(items, extraReport, total) {
     if (busy) return;
     busy = true;
+    picking = false;
+    lastSummary = null;
     renderBusy();
+    setProgress(0, total, '');
+    await paint();
+    let report = [];
     try {
-      const report = items.length ? await saveItems(items) : [];
-      lastReport = report.concat(extraReport || []);
+      report = items.length ? await saveItems(items, total, 0) : [];
     } catch (err) {
-      lastReport = [{ ok: false, name: '', text: err.message || String(err) }];
-    } finally {
-      busy = false;
-      setStatus('');
-      await refresh();
+      report = [{ ok: false, name: '', text: (err && err.message) || String(err) }];
     }
+    lastReport = report.concat(extraReport || []);
+    lastSummary = {
+      total: total,
+      ok: lastReport.filter((r) => r.ok).length,
+      ng: lastReport.filter((r) => !r.ok).length
+    };
+    busy = false;
+    await refresh();
   }
 
   async function removeSlot(slot) {
@@ -318,6 +327,7 @@
     await A.setMeta({ version: (Number(meta.version) || 0) + 1, savedAt: Date.now(), manifest: A.MANIFEST_VERSION });
     await A.changed();
     lastReport = [{ ok: true, name: '', text: slotLabel(slot) + ' を消しました' }];
+    lastSummary = null;
     await refresh();
   }
 
@@ -329,14 +339,56 @@
     await A.setMeta({ version: (Number(meta.version) || 0) + 1, savedAt: Date.now(), manifest: A.MANIFEST_VERSION });
     await A.changed();
     lastReport = [{ ok: true, name: '', text: 'すべて消しました' }];
+    lastSummary = null;
     await refresh();
   }
 
   // ---------- 画面 ----------
 
-  function setStatus(text) {
-    const s = root && root.querySelector('.assets-status');
-    if (s) s.textContent = text || '';
+  // 進み具合：「取り込み中 3/11」とバー
+  function setProgress(done, total, name) {
+    const box = root && root.querySelector('.assets-progress');
+    if (!box) return;
+    box.classList.remove('hidden', 'is-done', 'has-ng');
+    const now = Math.min(total, done + 1);
+    box.querySelector('.assets-progress-text').textContent =
+      done >= total ? '保存しています…' : '取り込み中 ' + now + '/' + total;
+    box.querySelector('.assets-progress-name').textContent = name || '';
+    const bar = box.querySelector('.assets-progress-bar > span');
+    bar.style.width = Math.round((done / Math.max(1, total)) * 100) + '%';
+  }
+
+  function showPicking() {
+    const box = root && root.querySelector('.assets-progress');
+    if (!box || busy) return;
+    picking = true;
+    box.classList.remove('hidden', 'is-done', 'has-ng');
+    box.querySelector('.assets-progress-text').textContent = 'ファイルを選んでいます…';
+    box.querySelector('.assets-progress-name').textContent = '選び終わってから取り込みが始まるまで、少しかかることがあります';
+    box.querySelector('.assets-progress-bar > span').style.width = '0%';
+  }
+
+  function hidePickingIfIdle() {
+    if (!picking || busy) return;
+    picking = false;
+    const box = root && root.querySelector('.assets-progress');
+    if (box && !lastSummary) box.classList.add('hidden');
+    else if (box) renderSummary(box);
+  }
+
+  function renderSummary(box) {
+    if (!lastSummary) {
+      box.classList.add('hidden');
+      return;
+    }
+    const s = lastSummary;
+    box.classList.remove('hidden');
+    box.classList.add('is-done');
+    box.classList.toggle('has-ng', s.ng > 0);
+    box.querySelector('.assets-progress-text').textContent =
+      s.ng === 0 ? s.ok + '件 取り込みました' : s.total + '件中 ' + s.ok + '件 取り込みました（' + s.ng + '件は失敗）';
+    box.querySelector('.assets-progress-name').textContent = s.ng > 0 ? '失敗した理由は下の一覧にあります' : '';
+    box.querySelector('.assets-progress-bar > span').style.width = '100%';
   }
 
   function renderBusy() {
@@ -350,11 +402,17 @@
     wrap.appendChild(document.createTextNode(label));
     const input = el('input');
     input.type = 'file';
-    input.accept = accept;
+    if (accept) input.accept = accept;
     input.multiple = Boolean(multiple);
     input.className = 'assets-file-input';
+    input.addEventListener('click', showPicking);
+    input.addEventListener('cancel', hidePickingIfIdle);
     input.addEventListener('change', () => {
       const files = input.files;
+      if (!files || files.length === 0) {
+        hidePickingIfIdle();
+        return;
+      }
       onFiles(files).finally(() => { input.value = ''; });
     });
     wrap.appendChild(input);
@@ -387,15 +445,30 @@
     root.appendChild(head);
     if (err) root.appendChild(el('p', 'form-error', err));
 
+    // 進み具合（取り込み中・終わったときの件数）
+    const prog = el('div', 'assets-progress hidden');
+    prog.setAttribute('role', 'status');
+    prog.setAttribute('aria-live', 'polite');
+    prog.appendChild(el('p', 'assets-progress-text', ''));
+    const bar = el('div', 'assets-progress-bar');
+    bar.appendChild(el('span'));
+    prog.appendChild(bar);
+    prog.appendChild(el('p', 'assets-progress-name dim-text-xs', ''));
+    root.appendChild(prog);
+    renderSummary(prog);
+
     const bulk = el('div', 'assets-bulk');
-    bulk.appendChild(filePicker('ファイルをまとめて選ぶ', 'image/*,audio/*', true, onBulkFiles, 'btn btn-md btn-primary btn-full'));
-    bulk.appendChild(el('p', 'dim-text-xs', 'assets-private フォルダの中身をまとめて選べます。ファイル名で行き先を決めます（例: bg_noon.png、pose3_手を振る.png、hino_鳴き声1.m4a）。コマを分けるときは末尾に _2, _3 … を付けます。'));
-    bulk.appendChild(el('p', 'assets-status dim-text-xs', ''));
+    bulk.appendChild(filePicker('ファイルをまとめて選ぶ', IMAGE_ACCEPT + ',' + AUDIO_ACCEPT, true, onBulkFiles, 'btn btn-md btn-primary btn-full'));
+    bulk.appendChild(el('p', 'dim-text-xs', 'assets-private フォルダの中身をまとめて選べます。ファイル名で行き先を決めます（例: bg_noon.png、pose3_手を振る.png、hino_鳴き声1.mp3）。コマを分けるときは末尾に _2, _3 … を付けます。'));
+    const anyRow = el('div', 'assets-any-row');
+    anyRow.appendChild(filePicker('選べないファイルがあるとき（種類を絞らずに選ぶ）', '', true, onBulkFiles, 'text-link-btn assets-any-pick'));
+    bulk.appendChild(anyRow);
     root.appendChild(bulk);
 
     if (lastReport.length) {
       const rep = el('ul', 'assets-report');
-      lastReport.forEach((r) => {
+      // 失敗を先に
+      lastReport.slice().sort((a, b) => Number(a.ok) - Number(b.ok)).forEach((r) => {
         const li = el('li', r.ok ? 'ok' : 'ng');
         li.textContent = (r.ok ? '✓ ' : '✕ ') + (r.name ? r.name + '：' : '') + r.text;
         rep.appendChild(li);
@@ -427,30 +500,39 @@
 
         const info = el('div', 'assets-info');
         info.appendChild(el('p', 'assets-label', slot.label));
-        info.appendChild(el('p', 'assets-file mono', slot.file + (kind === 'voice' ? '1, ' + slot.file + '2 …' : '')));
-        let st = have.length === 0 ? 'なし（' + (kind === 'voice' ? '鳴かずに動きます' : kind === 'bg' ? 'グラデーションを出します' : '影の形を出します') + '）'
+        info.appendChild(el('p', 'assets-file mono', slot.file + (kind === 'voice' ? '1.mp3, ' + slot.file + '2.mp3 …' : '')));
+        const st = have.length === 0 ? 'なし（' + (kind === 'voice' ? '鳴かずに動きます' : kind === 'bg' ? 'グラデーションを出します' : '影の形を出します') + '）'
           : kind === 'voice' ? have.length + '種類'
             : have.length > 1 ? have.length + 'コマ' : 'あり';
         info.appendChild(el('p', 'assets-state dim-text-xs', st));
         if (kind === 'voice' && have.length) {
-          const play = el('button', 'btn btn-xs btn-outline', '▶ 聞く');
-          play.type = 'button';
-          play.addEventListener('click', () => {
-            A.get(slot.key + ':' + have[0]).then((rec) => {
-              if (!rec) return;
-              const url = URL.createObjectURL(rec.blob);
-              const a = new Audio(url);
-              a.volume = 0.5;
-              a.onended = () => URL.revokeObjectURL(url);
-              a.play().catch(() => {});
+          const plays = el('div', 'assets-plays');
+          have.forEach((idx) => {
+            const play = el('button', 'btn btn-xs btn-outline', '▶ 聞く' + (have.length > 1 ? idx : ''));
+            play.type = 'button';
+            play.addEventListener('click', () => {
+              A.get(slot.key + ':' + idx).then((rec) => {
+                if (!rec) return;
+                const url = URL.createObjectURL(rec.blob);
+                const a = new Audio(url);
+                a.volume = 0.5;
+                a.onended = () => URL.revokeObjectURL(url);
+                a.play().then(() => {
+                  play.textContent = '♪ 再生中';
+                  setTimeout(() => { play.textContent = '▶ 聞く' + (have.length > 1 ? idx : ''); }, 1500);
+                }).catch(() => {
+                  play.textContent = '鳴らせません';
+                });
+              });
             });
+            plays.appendChild(play);
           });
-          info.appendChild(play);
+          info.appendChild(plays);
         }
         row.appendChild(info);
 
         const acts = el('div', 'assets-acts');
-        const accept = kind === 'voice' ? 'audio/*' : 'image/*';
+        const accept = kind === 'voice' ? AUDIO_ACCEPT : IMAGE_ACCEPT;
         acts.appendChild(filePicker('選ぶ', accept, slot.frames > 1, (files) => onSingleFile(slot, files)));
         if (have.length) {
           const del = el('button', 'btn btn-xs btn-danger-outline', '消す');
@@ -474,13 +556,17 @@
     renderBusy();
   }
 
+  // 選択画面から戻ってきたのに何も選ばれなかったとき（cancel が来ない端末向け）
+  window.addEventListener('focus', () => setTimeout(() => { if (picking && !busy) hidePickingIfIdle(); }, 8000));
+
   window.FGAssetImport = {
     render: (container) => {
       root = container;
       lastReport = [];
+      lastSummary = null;
       return refresh();
     },
-    // 確かめ用（画面を出さずに処理だけ試す）
-    _processCharImage: processCharImage
+    // 確かめ用
+    _processorMode: () => getProcessor().then((p) => p.mode)
   };
 })();

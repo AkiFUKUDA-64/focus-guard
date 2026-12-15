@@ -1,8 +1,14 @@
-// app.js — 集中ガード 静的PWA v18（下タブ キャンプ/さんぽ道/研究所・キャンプの縦横分割とステージ。v17: 未配置候補の正規化タイトル一致・手動×削除＋dismissCandidate API連動・タイムライン拡大スライダー1.0x〜4.5x）
+// app.js — 集中ガード 静的PWA v19（素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
+
+  // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
+  const APP_BUILD = 'v19';
+  const UPDATE_FROM_KEY = 'fg_update_from';
+  const UPDATE_TARGET_KEY = 'fg_update_target';
+  const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
 
   const STORAGE_KEYS = {
     TOKEN: 'fg_pwa_session_token',
@@ -1437,15 +1443,28 @@
   }
 
   async function doSyncServerNow() {
-    await runBusyAction(async () => {
-      const r = await apiCall('syncScheduleNow', {});
-      closeMenuModal();
-      showToast('サーバー同期完了（rev=' + (r.rev || state.rev) + ' / 開始:' + (r.started || 0) + ' / 完了:' + (r.completed || 0) + '）');
-      await loadDay(false);
-    }, 'サーバー同期に失敗しました。');
+    // v19: 押したことが分かるよう、終わるまでボタンの文を変える
+    const btn = $('btn-sync-now');
+    const label = btn ? btn.textContent : '';
+    if (btn) btn.textContent = '同期中…';
+    try {
+      await runBusyAction(async () => {
+        const r = await apiCall('syncScheduleNow', {});
+        closeMenuModal();
+        showToast('サーバー同期完了（rev=' + (r.rev || state.rev) + ' / 開始:' + (r.started || 0) + ' / 完了:' + (r.completed || 0) + '）');
+        await loadDay(false);
+      }, 'サーバー同期に失敗しました。');
+    } finally {
+      if (btn) btn.textContent = label;
+    }
   }
 
   async function doLogout() {
+    const btn = $('btn-logout');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'ログアウト中…';
+    }
     try {
       if (state.sessionToken) {
         await postGas({ action: 'auth_logout', session_token: state.sessionToken });
@@ -1453,18 +1472,141 @@
     } catch (e) {}
     clearStoredSession();
     closeMenuModal();
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'ログアウト（この端末のセッションを削除）';
+    }
     showAuthScreen('ログアウトしました。', false);
+  }
+
+  // ---------- 版の確認と更新（v19） ----------
+
+  // 画面のファイルの版（どれか1つでも違えば、古いファイルが混ざっている）
+  function fileVersions() {
+    const meta = document.querySelector('meta[name="fg-build"]');
+    return {
+      'index.html': meta ? meta.getAttribute('content') : '不明',
+      'config.js': getDefaultConfig().appVersion,
+      'app.js': APP_BUILD,
+      'stage.js': (window.FGStage && window.FGStage.version) || '不明'
+    };
+  }
+
+  function versionsConsistent() {
+    const v = fileVersions();
+    return Object.keys(v).every((k) => v[k] === APP_BUILD);
+  }
+
+  async function fetchLatestVersion() {
+    try {
+      const r = await Promise.race([
+        fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }),
+        new Promise((res) => setTimeout(() => res(null), 6000))
+      ]);
+      if (!r || !r.ok) return null;
+      const j = await r.json();
+      return (j && typeof j.v === 'string') ? j.v : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setUpdateStatus(text, kind) {
+    const el = $('menu-update-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'menu-update-status' + (kind ? ' is-' + kind : '');
+  }
+
+  // 起動時：古いファイルが混ざっていたら1回だけ自動で入れ直す（'reloading'）。直らなければ知らせる（'mixed'）
+  function checkFileVersionsOnBoot() {
+    let tried = null;
+    try { tried = sessionStorage.getItem(MIXED_RELOAD_KEY); } catch (e) {}
+    if (versionsConsistent()) {
+      try { sessionStorage.removeItem(MIXED_RELOAD_KEY); } catch (e) {}
+      return 'ok';
+    }
+    const v = fileVersions();
+    const detail = Object.keys(v).map((k) => k + ' ' + v[k]).join(' / ');
+    if (!tried) {
+      try { sessionStorage.setItem(MIXED_RELOAD_KEY, '1'); } catch (e) {}
+      clearCachesAndReload();
+      return 'reloading';
+    }
+    setNotice('画面のファイルの版がそろっていません（' + detail + '）。公開の直後は数分かかることがあります。少し待ってから ≡ →「更新」を押してください。', true);
+    return 'mixed';
+  }
+
+  // 更新して読み込み直したあとに結果を出す
+  function afterUpdateCheck() {
+    let from = null;
+    let target = null;
+    try {
+      from = sessionStorage.getItem(UPDATE_FROM_KEY);
+      target = sessionStorage.getItem(UPDATE_TARGET_KEY);
+      sessionStorage.removeItem(UPDATE_FROM_KEY);
+      sessionStorage.removeItem(UPDATE_TARGET_KEY);
+    } catch (e) {}
+    if (!from) return;
+    if (target && target !== APP_BUILD) {
+      // 新しい版を取りに行ったのに、まだ前の版が届いた（公開の直後）
+      const warn = 'まだ ' + target + ' を受け取れていません（いまは ' + APP_BUILD + '）。公開の直後は数分かかることがあります。少し待ってからもう一度「更新」を押してください。';
+      showToast(warn, { isError: true });
+      setUpdateStatus(warn, 'error');
+      return;
+    }
+    const msg = from === APP_BUILD ? '入れ直しました（' + APP_BUILD + '）' : from + ' → ' + APP_BUILD + ' に更新しました';
+    showToast(msg);
+    setUpdateStatus(msg, 'ok');
+  }
+
+  /**
+   * v19：押すとまず「確認中…」→ 最新なら「最新です」、新しい版があれば入れ替えて「更新しました」。
+   * 「最新です」のあと 20 秒以内にもう一度押すと、キャッシュを消して入れ直す。
+   */
+  async function doForceUpdateApp() {
+    const btn = $('btn-force-update');
+    if (!btn || btn.disabled) return;
+    const forceNow = btn.dataset.force === '1';
+    btn.disabled = true;
+    if (!forceNow) {
+      btn.textContent = '確認中…';
+      setUpdateStatus('新しい版があるか確かめています…', 'busy');
+      const latest = await fetchLatestVersion();
+      if (!latest) {
+        btn.disabled = false;
+        btn.textContent = '入れ直す';
+        btn.dataset.force = '1';
+        setUpdateStatus('確かめられませんでした（通信を確かめてください）。「入れ直す」を押すと、画面のファイルを取り直します。', 'error');
+        return;
+      }
+      if (latest === APP_BUILD && versionsConsistent()) {
+        btn.disabled = false;
+        btn.textContent = '入れ直す';
+        btn.dataset.force = '1';
+        setUpdateStatus('最新です（' + APP_BUILD + '）。表示がおかしいときだけ「入れ直す」を押してください。', 'ok');
+        showToast('最新です（' + APP_BUILD + '）');
+        clearTimeout(doForceUpdateApp.resetTimer);
+        doForceUpdateApp.resetTimer = setTimeout(() => {
+          btn.textContent = '更新';
+          delete btn.dataset.force;
+        }, 20000);
+        return;
+      }
+      setUpdateStatus((latest !== APP_BUILD ? latest + ' に切り替えます…' : 'ファイルをそろえ直します…'), 'busy');
+      try { sessionStorage.setItem(UPDATE_TARGET_KEY, latest); } catch (e) {}
+    } else {
+      setUpdateStatus('画面のファイルを取り直しています…', 'busy');
+    }
+    btn.textContent = '更新中…';
+    try { sessionStorage.setItem(UPDATE_FROM_KEY, APP_BUILD); } catch (e) {}
+    await clearCachesAndReload();
   }
 
   /**
    * ダッシュボード流用：SW 更新 ＋ 全キャッシュ削除 ＋ 強制再読み込み
    */
-  async function doForceUpdateApp() {
-    const btn = $('btn-force-update');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = '更新中…';
-    }
+  async function clearCachesAndReload() {
     try {
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
@@ -3373,11 +3515,16 @@
   }
 
   function boot() {
+    // v19: 古いファイルが混ざっていたら、ここで1回だけ入れ直す（読み込み直すので以下は進めない）
+    if (checkFileVersionsOnBoot() === 'reloading') return;
     state.timelineZoom = loadTimelineZoom();
     registerServiceWorker();
     watchTopBarHeight();
     bindGlobalEvents();
     updateMenuModalFields();
+    afterUpdateCheck();
+    // iPhone で押したときの見た目（:active）を出すため
+    document.addEventListener('touchstart', () => {}, { passive: true });
 
     if (loadStoredSession()) {
       enterMainApp();
