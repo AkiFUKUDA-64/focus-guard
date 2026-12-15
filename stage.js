@@ -1,4 +1,4 @@
-// stage.js — 集中ガード v18：キャンプのステージ（背景・キャラ・吹き出しの3層）と素材の保管庫（IndexedDB）
+// stage.js — 集中ガード v20：ホームのステージ（画面いっぱい・ヒノアラシの火。v18〜）（背景・キャラ・吹き出しの3層）と素材の保管庫（IndexedDB）
 // ・画像と音はリポジトリにも GitHub Pages にも置かない。スマホで一度選んだファイルを IndexedDB に保存して使う
 // ・コードが知っているのは「ファイル名」だけ（下の SLOTS）
 // ・素材がないときは、キャラは影の形、背景は単色のグラデーションを出す（画面は崩さない）
@@ -10,7 +10,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v19';
+  const BUILD = 'v20';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -117,6 +117,14 @@
     clearAll: () => tx('assets', 'readwrite', (s) => s.clear()),
     getMeta: () => tx('meta', 'readonly', (s) => s.get('set')).then((m) => m || { k: 'set', version: 0, savedAt: null, manifest: MANIFEST_VERSION }),
     setMeta: (m) => tx('meta', 'readwrite', (s) => s.put(Object.assign({}, m, { k: 'set' }))),
+    // v20：ヒノアラシの火の範囲（絵ごと。0〜1 の割合で cx, cy, rx, ry）
+    getFireRegions: () => tx('meta', 'readonly', (s) => s.get('fire')).then((r) => (r && r.regions) || {}),
+    setFireRegion: (slotKey, region) => FGAssets.getFireRegions().then((regions) => {
+      const next = Object.assign({}, regions);
+      if (region) next[slotKey] = region;
+      else delete next[slotKey];
+      return tx('meta', 'readwrite', (s) => s.put({ k: 'fire', regions: next }));
+    }).then(() => reloadFire()),
     // 取り込み・削除のあとに呼ぶ（ステージが読み直す）
     changed: () => reloadAssets()
   };
@@ -138,7 +146,7 @@
       '<ellipse cx="148" cy="60" rx="10" ry="7"/>' +
       '<rect x="40" y="76" width="12" height="22" rx="6"/>' +
       '<rect x="98" y="76" width="12" height="22" rx="6"/>' +
-      '<path d="M40 50 50 30 58 48 68 26 76 46 86 28 92 50Z"/>' +
+      '<g class="sil-fire"><path d="M40 50 50 30 58 48 68 26 76 46 86 28 92 50Z"/></g>' +
     '</g></svg>';
 
   // ---------- ステージ ----------
@@ -154,7 +162,9 @@
     scene: { bg: 'bg_noon', mini: 'pose1', hino: 'hino_idle' },
     frameTimer: null,
     frameTick: 0,
-    bubbleTimer: null
+    bubbleTimer: null,
+    fireRegions: {},      // slot key -> { cx, cy, rx, ry }
+    fireMode: 'normal'    // big / normal / calm / fading
   };
 
   const reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -170,12 +180,13 @@
       '<div class="stage-layer stage-bg" data-bg="bg_noon"></div>' +
       '<div class="stage-layer stage-chars">' +
         '<div class="stage-char stage-mini is-sil" data-char="mini">' + SIL_MINI + '<img class="stage-img" alt="" decoding="async" /></div>' +
-        '<div class="stage-char stage-hino is-sil" data-char="hino">' + SIL_HINO + '<img class="stage-img" alt="" decoding="async" /></div>' +
+        '<div class="stage-char stage-hino is-sil" data-char="hino">' + SIL_HINO + '<img class="stage-img" alt="" decoding="async" /><img class="stage-fire" alt="" decoding="async" /></div>' +
       '</div>' +
       '<div class="stage-layer stage-bubble-layer">' +
         '<div class="stage-bubble hidden" role="status" aria-live="polite"><span class="stage-bubble-text"></span></div>' +
       '</div>' +
       '<div class="stage-corner"></div>';
+    el.setAttribute('data-fire', stage.fireMode);
     stage.built = true;
     return true;
   }
@@ -183,7 +194,7 @@
   function loadIndex() {
     if (stage.index) return Promise.resolve(stage.index);
     if (stage.indexLoading) return stage.indexLoading;
-    stage.indexLoading = FGAssets.keys()
+    stage.indexLoading = loadFireRegions().then(() => FGAssets.keys())
       .then((keys) => {
         const map = new Map();
         keys.forEach((id) => {
@@ -203,6 +214,29 @@
       })
       .finally(() => { stage.indexLoading = null; });
     return stage.indexLoading;
+  }
+
+  function loadFireRegions() {
+    return FGAssets.getFireRegions()
+      .then((r) => { stage.fireRegions = r || {}; })
+      .catch(() => { stage.fireRegions = {}; });
+  }
+
+  function reloadFire() {
+    return loadFireRegions().then(() => { if (stage.built) applyChar('hino', stage.scene.hino, 'hino_idle'); });
+  }
+
+  // 火の範囲：その絵の範囲がなければ「待機」の範囲を使う。どちらもなければ揺らさない
+  function applyFireRegion(box, useKey) {
+    const r = (useKey && stage.fireRegions[useKey]) || stage.fireRegions.hino_idle || null;
+    box.classList.toggle('has-fire', Boolean(r));
+    if (!r) return;
+    const pct = (v) => (Math.round(v * 10000) / 100) + '%';
+    box.style.setProperty('--fx', pct(r.cx));
+    box.style.setProperty('--fy', pct(r.cy));
+    box.style.setProperty('--frx', pct(r.rx));
+    box.style.setProperty('--fry', pct(r.ry));
+    box.style.setProperty('--fbase', pct(Math.min(1, r.cy + r.ry * 0.85)));
   }
 
   function urlFor(id) {
@@ -262,10 +296,11 @@
     if (!box) return;
     box.setAttribute('data-pose', key);
     const useKey = resolveSlot(key, fallbackKey);
-    const img = box.querySelector('img');
+    const imgs = box.querySelectorAll('img');
+    if (which === 'hino') applyFireRegion(box, useKey);
     if (!useKey) {
       box.classList.add('is-sil');
-      img.removeAttribute('src');
+      imgs.forEach((im) => im.removeAttribute('src'));
       box.removeAttribute('data-frames');
       return;
     }
@@ -276,7 +311,7 @@
     urlFor(first).then((url) => {
       if (box.getAttribute('data-use') !== useKey) return;
       if (url) {
-        img.src = url;
+        imgs.forEach((im) => { im.src = url; });
         box.classList.remove('is-sil');
       } else {
         box.classList.add('is-sil');
@@ -307,7 +342,7 @@
       if (frames.length < 2 || box.classList.contains('is-sil')) return;
       const id = useKey + ':' + frames[stage.frameTick % frames.length];
       const url = stage.urls.get(id);
-      if (url) box.querySelector('img').src = url;
+      if (url) box.querySelectorAll('img').forEach((im) => { im.src = url; });
     });
   }
 
@@ -344,6 +379,13 @@
     if (!changed) return;
     Object.assign(sc, next);
     applyScene();
+  }
+
+  // v20：火の大きさ（big＝応援・喜ぶ／normal／calm＝集中中／fading＝おやすみ）
+  function setFire(mode) {
+    if (['big', 'normal', 'calm', 'fading'].indexOf(mode) < 0) mode = 'normal';
+    stage.fireMode = mode;
+    if (stage.el) stage.el.setAttribute('data-fire', mode);
   }
 
   function say(text, ms) {
@@ -415,6 +457,8 @@
     setScene: setScene,
     getScene: () => Object.assign({}, stage.scene),
     say: say,
+    setFire: setFire,
+    getFire: () => stage.fireMode,
     openImport: openImport,
     closeImport: closeImport,
     reload: reloadAssets

@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v19（素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v20（ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v19';
+  const APP_BUILD = 'v20';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -515,7 +515,6 @@
   function showAuthScreen(statusMsg, isError) {
     $('auth-screen').classList.remove('hidden');
     $('app-main').classList.add('hidden');
-    $('tab-bar-wrap').classList.add('hidden');
     $('btn-refresh').classList.add('hidden');
     $('top-status-chip').classList.add('hidden');
     const pb = $('btn-place-badge');
@@ -599,7 +598,6 @@
   function enterMainApp() {
     $('auth-screen').classList.add('hidden');
     $('app-main').classList.remove('hidden');
-    $('tab-bar-wrap').classList.remove('hidden');
     $('btn-refresh').classList.remove('hidden');
     $('top-status-chip').classList.remove('hidden');
     const pb = $('btn-place-badge');
@@ -695,6 +693,12 @@
     else if (pKey === 'campus' || pKey === 'library' || pKey.indexOf('building:') === 0) btn.classList.add('is-away');
     else btn.classList.add('is-unknown');
     btn.textContent = '📍' + label;
+    // v20: ホームの帯の右端にも小さく出す
+    const hp = $('home-place');
+    if (hp) {
+      hp.className = 'home-mini-btn home-place ' + Array.from(btn.classList).filter((c) => c.indexOf('is-') === 0).join(' ');
+      hp.textContent = '📍' + label;
+    }
   }
 
   function extractBlockTaskId(obj) {
@@ -817,6 +821,8 @@
   function setRefreshSpin(on) {
     const icon = $('refresh-icon');
     if (icon) icon.classList.toggle('spin', Boolean(on));
+    const homeIcon = $('home-refresh-icon');
+    if (homeIcon) homeIcon.classList.toggle('spin', Boolean(on));
   }
 
   function setNotice(msg, isError) {
@@ -1045,6 +1051,7 @@
     document.querySelectorAll('[data-busy-lock]').forEach((btn) => {
       btn.disabled = state.busy;
     });
+    if ($('home-btn-main')) applyHomeButtonsDisabled();
   }
 
   async function doStartDay() {
@@ -1533,7 +1540,7 @@
       clearCachesAndReload();
       return 'reloading';
     }
-    setNotice('画面のファイルの版がそろっていません（' + detail + '）。公開の直後は数分かかることがあります。少し待ってから ≡ →「更新」を押してください。', true);
+    setNotice('画面のファイルの版がそろっていません（' + detail + '）。公開の直後は数分かかることがあります。少し待ってから「設定」（ほかの画面では右上の ≡）→「更新」を押してください。', true);
     return 'mixed';
   }
 
@@ -1766,6 +1773,8 @@
     }
 
     const content = $('day-content');
+    // ホームは背景を画面いっぱいに出す。読み込み中・エラーのときは上のバーを残す（メニューを開けるように）
+    document.body.classList.toggle('home-live', !(state.loading || state.error));
     if (state.loading || state.error) {
       content.classList.add('hidden');
       return;
@@ -1779,109 +1788,213 @@
     renderPlaceBadge();
 
     if (state.activeTab === 'now') {
-      renderLifecycle(model);
-      renderNowActiveSection(model);
-      renderMiniTimeline(model);
-      renderStats();
+      renderHome(model);
     } else if (state.activeTab === 'timeline') {
       renderFullTimeline(model);
+      renderStats();
     }
   }
 
-  function renderLifecycle(model) {
-    const slot = $('lifecycle-slot');
+  // ---------- ホーム（v20：背景は画面いっぱい・上の帯・左右と下の木の実ボタン） ----------
+
+  // 経過時間：実行中のブロックは始まった時刻（startedAt）から、なければ予定の開始時刻から
+  function blockElapsedSec(b, nowMs) {
+    let startMs = null;
+    if (b && b.startedAt != null) {
+      const t = typeof b.startedAt === 'number' ? b.startedAt : Date.parse(b.startedAt);
+      if (isFinite(t)) startMs = t;
+    }
+    if (startMs == null) startMs = blockStartMs(state.date, b.startMinutes);
+    return Math.max(0, Math.round((nowMs - startMs) / 1000));
+  }
+
+  function fmtElapsed(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    return '+' + (h > 0 ? h + ':' + pad2(m) : String(m)) + ':' + pad2(ss);
+  }
+
+  function isPausedNow() {
+    const det = state.detectionStatus;
+    return Boolean(det && det.pausedUntilMs && det.pausedUntilMs > Date.now());
+  }
+
+  // ホームのボタンが押せるか（保存中・前回の表示中は renderBusyButtons と同じく止める）
+  const homeEnabled = { main: false, pause: false, shift: false, sleep: false };
+  let homeMainAction = null;
+
+  function applyHomeButtonsDisabled() {
+    const lock = state.busy;
+    [['main', 'home-btn-main'], ['pause', 'home-btn-pause'], ['shift', 'home-btn-shift'], ['sleep', 'home-btn-sleep']].forEach(([k, id]) => {
+      const b = $(id);
+      if (b) b.disabled = lock || !homeEnabled[k];
+    });
+  }
+
+  function homeIsBeforeStart(model) {
     const ds = state.dayState;
-    const midnightWaitNote = state.justEndedPrevMidnight && isMidnightWindowNow() && ds && !ds.dayStarted;
-    let html = '';
-    // v18: 文は上（lifecycle-slot）、ボタンは下（lifecycle-actions / lifecycle-actions-end）に分ける
-    let actionsHtml = '';
-    let endActionsHtml = '';
-
-    if (model.isToday && ds && !ds.dayStarted && (state.blocks.length > 0 || midnightWaitNote || isMidnightWindowNow())) {
-      html +=
-        '<section aria-label="おはよう" class="card card-accent">' +
-          (midnightWaitNote
-            ? '<p class="midnight-sleep-note">おやすみ済み。今日は4:00から</p>'
-            : '') +
-          '<p class="card-title">' + (midnightWaitNote ? 'おやすみ済み。今日は4:00から' : '今日はまだ始まっていません') + '</p>' +
-          '<p class="dim-text" style="margin:6px 0 0;">「おはよう」を押すまで自動開始・完了は止まっています。押した時刻から最初のブロックを開始し、後続を前倒し／押し出しします。</p>' +
-        '</section>';
-      actionsHtml += '<button type="button" id="btn-start-day" data-busy-lock class="btn btn-lg btn-primary btn-full">おはよう</button>';
-    } else if (model.isToday && ds && ds.dayEnded) {
-      html +=
-        '<section aria-label="就寝済み" class="card" style="text-align:center;">' +
-          '<p style="margin:0;font-weight:800;">就寝：' + escHtml(ds.sleptAt ? fmtDateTime(ds.sleptAt) : '—') + '</p>' +
-          (ds.autoEnded
-            ? '<p class="dim-text" style="margin:6px 0 0;">「おやすみ」未押下のため翌朝4:00に自動終了しました（寝落ちリセット）。</p>'
-            : '') +
-        '</section>';
-    } else if (model.isToday && ds && ds.awaitingSleep) {
-      const past22 = model.nowMin >= 22 * 60;
-      html +=
-        '<section aria-label="おやすみ" class="card card-accent">' +
-          '<p class="card-title">おやすみ待ち</p>' +
-          '<p class="dim-text" style="margin:6px 0 0;">' +
-            (past22
-              ? '22:00を過ぎています。「おやすみ」を押すまで引き戻しON（集中モード）です。'
-              : '今日の予定は終わりました。22:00から「おやすみ」まで引き戻しONになります。') +
-          '</p>' +
-        '</section>';
-      actionsHtml += '<button type="button" id="btn-end-day" data-busy-lock class="btn btn-lg btn-primary btn-full">おやすみ</button>';
-    }
-
-    if (ds && ds.wokeAt && !ds.dayEnded) {
-      html += '<p class="wake-sub">起床：' + escHtml(fmtDateTime(ds.wokeAt)) + '</p>';
-    }
-
-    // v14: 表示中の日が active_date かつ day_started && !day_ended なら、awaitingSleep 前でも「おやすみ」を押下可能にする
-    if (model.isToday && ds && ds.dayStarted && !ds.dayEnded && !ds.awaitingSleep) {
-      endActionsHtml +=
-        '<div class="camp-end-day-row">' +
-          '<button type="button" id="btn-end-day" data-busy-lock class="btn btn-xs btn-outline">おやすみ（1日を終了）</button>' +
-        '</div>';
-    }
-
-    slot.innerHTML = html;
-    $('lifecycle-actions').innerHTML = actionsHtml;
-    $('lifecycle-actions-end').innerHTML = endActionsHtml;
-    const btnStart = $('btn-start-day');
-    if (btnStart) btnStart.addEventListener('click', doStartDay);
-    const btnEnd = $('btn-end-day');
-    if (btnEnd) btnEnd.addEventListener('click', doEndDay);
+    return Boolean(model.isToday && ds && !ds.dayStarted && (state.blocks.length > 0 || (state.justEndedPrevMidnight && isMidnightWindowNow()) || isMidnightWindowNow()));
   }
 
-  function renderPauseControlsHtml() {
+  // 火の大きさ（段階2で「応援・喜ぶ＝大きく」を足す）
+  function homeFireMode(model) {
+    const ds = state.dayState;
+    if (model.isToday && ds && ds.dayEnded) return 'fading';
+    if (model.runningBlocks.some((b) => b.mode === 'focus' || b.mode === 'search' || b.mode === 'paper')) return 'calm';
+    return 'normal';
+  }
+
+  function renderHome(model) {
+    const ds = state.dayState;
+    const running = model.runningBlocks;
+    const paused = isPausedNow();
+    const beforeStart = homeIsBeforeStart(model);
+
+    // ---- 上の帯：いまの作業・経過時間・次の予定 ----
+    let main = '';
+    if (!model.isToday) {
+      main += '<p class="band-task"><span class="band-title">' + escHtml(dateLabel(state.date)) + '</span></p>';
+    } else if (beforeStart) {
+      const midnightWaitNote = state.justEndedPrevMidnight && isMidnightWindowNow();
+      main += '<p class="band-task"><span class="band-title">' + (midnightWaitNote ? 'おやすみ済み。今日は4:00から' : 'まだ始まっていません') + '</span></p>';
+    } else if (ds && ds.dayEnded) {
+      main += '<p class="band-task"><span class="band-title">おやすみ中</span>' +
+        (ds.sleptAt ? '<span class="band-time mono">' + escHtml(fmtDateTime(ds.sleptAt)) + '〜</span>' : '') + '</p>';
+    } else if (running.length > 0) {
+      running.slice(0, 3).forEach((b) => {
+        const over = remainingSecForBlock(b, model.nowMs) < 0;
+        main +=
+          '<p class="band-task">' +
+            '<span class="band-title">' + escHtml(b.title) + '</span>' +
+            '<span class="band-time mono' + (over ? ' overdue' : '') + '" data-elapsed-id="' + b.id + '">' + fmtElapsed(blockElapsedSec(b, model.nowMs)) + '</span>' +
+          '</p>';
+      });
+      if (running.length > 3) main += '<p class="band-sub">ほか ' + (running.length - 3) + '件 同時進行中</p>';
+    } else if (ds && ds.awaitingSleep) {
+      main += '<p class="band-task"><span class="band-title">おやすみ待ち</span>' +
+        (model.nowMin >= 22 * 60 ? '<span class="band-flag">引き戻しON</span>' : '') + '</p>';
+    } else {
+      main += '<p class="band-task"><span class="band-title">エアポケット</span><span class="band-flag is-off">引き戻しOFF</span></p>';
+    }
+    if (model.nextBlock) {
+      main += '<p class="band-sub">次：' + escHtml(model.nextBlock.title) + ' <span class="mono">' + fmtMin(model.nextBlock.startMinutes) + '〜</span></p>';
+    }
+    if (paused) {
+      const remSec = Math.max(0, Math.round((state.detectionStatus.pausedUntilMs - Date.now()) / 1000));
+      main += '<p class="band-sub band-pause" id="pause-countdown-text">一時停止中（残り ' + escHtml(fmtDurationSec(remSec)) + '）</p>';
+    }
+    $('home-band-main').innerHTML = main;
+
+    // ---- 帯の下のお知らせ ----
+    const unreasoned = state.departures.filter((d) => d.returnedAt != null && !d.reason);
+    let notes = renderHeldBannerHtml(model) + renderUnsyncedTasksBannerHtml();
+    if (unreasoned.length > 0) {
+      notes += '<button type="button" id="home-reason-note" class="home-note home-note-btn">離脱の理由が未入力です（' + unreasoned.length + '件）　入力する ›</button>';
+    }
+    const notesEl = $('home-notes-dynamic');
+    notesEl.innerHTML = notes;
+    bindHeldBanner();
+    bindUnsyncedTasksBanner(notesEl);
+    const reasonNote = $('home-reason-note');
+    if (reasonNote) reasonNote.addEventListener('click', () => openReasonModal(unreasoned[0].id));
+
+    // ---- 右：一時停止／再配置／おやすみ ----
     const det = state.detectionStatus;
     const used = det ? (det.pauseCountToday || 0) : 0;
     const max = det ? (det.pauseMaxPerDay || 3) : 3;
-    const pausedActive = det && det.pausedUntilMs && det.pausedUntilMs > Date.now();
+    const dayLive = Boolean(model.isToday && ds && ds.dayStarted && !ds.dayEnded);
+    homeEnabled.pause = model.isToday && (paused || used < max);
+    homeEnabled.shift = model.isToday;
+    homeEnabled.sleep = dayLive;
+    $('home-pause-label').textContent = paused ? '解除' : (det && used >= max ? '一時停止(上限)' : '一時停止');
+    $('home-btn-pause').setAttribute('aria-label', paused ? '一時停止を解除' : '一時停止30分' + (det ? '（今日 ' + used + '/' + max + '）' : ''));
+    $('home-pause-ico').innerHTML = paused
+      ? '<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/>'
+      : '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>';
 
-    let html = '';
-    if (pausedActive) {
-      const remSec = Math.max(0, Math.round((det.pausedUntilMs - Date.now()) / 1000));
-      html +=
-        '<div class="pause-active-banner">' +
-          '<span id="pause-countdown-text">一時停止中（残り ' + escHtml(fmtDurationSec(remSec)) + '）</span>' +
-          '<button type="button" id="btn-unpause" data-busy-lock class="btn btn-xs btn-outline">解除</button>' +
-        '</div>';
+    // ---- 下：この作業終わり／おはよう ----
+    const wrap = document.querySelector('.nut-main-wrap');
+    let label = '';
+    let icon = '';
+    homeMainAction = null;
+    if (beforeStart) {
+      label = 'おはよう';
+      icon = '<circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></g>';
+      homeMainAction = doStartDay;
+    } else if (model.isToday && running.length > 0) {
+      label = 'この作業終わり';
+      icon = '<path fill="currentColor" d="M9.5 16.2 5.3 12l-1.6 1.6 5.8 5.8L20.4 8.5 18.8 7Z"/>';
+      homeMainAction = running.length === 1 ? () => doCompleteBlock(running[0]) : () => openFinishChooser();
     }
-    html +=
-      '<div class="hero-actions-row">' +
-        '<button type="button" id="btn-shift-day" data-busy-lock class="btn btn-sm btn-amber">崩れた（再配置）</button>' +
-        '<button type="button" id="btn-pause" data-busy-lock class="btn btn-sm btn-outline"' +
-          (used >= max ? ' disabled' : '') + '>一時停止30分' + (det ? ' [' + used + '/' + max + ']' : '') + '</button>' +
-      '</div>';
-    return html;
+    wrap.classList.toggle('hidden', !homeMainAction);
+    homeEnabled.main = Boolean(homeMainAction);
+    if (homeMainAction) {
+      $('home-main-label').textContent = label;
+      $('home-btn-main').setAttribute('aria-label', label);
+      $('home-main-ico').innerHTML = icon;
+    }
+    applyHomeButtonsDisabled();
+
+    if (window.FGStage && window.FGStage.setFire) window.FGStage.setFire(homeFireMode(model));
   }
 
-  function bindPauseAndShift() {
-    const bShift = $('btn-shift-day');
-    if (bShift) bShift.addEventListener('click', doShiftDay);
-    const bPause = $('btn-pause');
-    if (bPause) bPause.addEventListener('click', doPauseDetection);
-    const bUnpause = $('btn-unpause');
-    if (bUnpause) bUnpause.addEventListener('click', doUnpauseDetection);
+  // 同時進行のとき「この作業終わり」：どれを終えるか選ぶ（各ブロックを別々に終えられるのは今まで通り）
+  function openFinishChooser() {
+    const model = computeActiveModels();
+    const running = model.runningBlocks;
+    $('detail-title').textContent = '終わった作業を選ぶ';
+    $('detail-body').innerHTML =
+      '<div class="finish-chooser">' +
+        running.map((b) => {
+          const meta = MODE_META[b.mode] || MODE_META.focus;
+          return (
+            '<div class="finish-row">' +
+              '<div>' +
+                '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span> ' +
+                '<span class="dim-text-xs mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
+                '<p class="finish-title">' + escHtml(b.title) + '</p>' +
+              '</div>' +
+              '<button type="button" class="btn btn-sm btn-primary" data-busy-lock data-complete-id="' + b.id + '">この作業終わり</button>' +
+            '</div>'
+          );
+        }).join('') +
+      '</div>';
+    $('detail-body').querySelectorAll('button[data-complete-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.getAttribute('data-complete-id'));
+        const blk = state.blocks.find((x) => x.id === id);
+        closeDetailModal();
+        if (blk) doCompleteBlock(blk);
+      });
+    });
+    $('detail-modal').classList.remove('hidden');
+    renderBusyButtons();
   }
+
+  function bindHomeButtons() {
+    $('home-btn-main').addEventListener('click', () => { if (homeMainAction) homeMainAction(); });
+    $('home-btn-pause').addEventListener('click', () => {
+      if (isPausedNow()) doUnpauseDetection();
+      else doPauseDetection();
+    });
+    $('home-btn-shift').addEventListener('click', () => {
+      // 大きなボタンなので、押し間違いに備えて確かめる
+      if (!window.confirm('残りのブロックを、いまの時刻から並べ直しますか？（再配置）')) return;
+      doShiftDay();
+    });
+    $('home-btn-sleep').addEventListener('click', () => {
+      const ds = state.dayState;
+      const msg = (ds && ds.awaitingSleep) ? 'おやすみにしますか？（今日を終えます）' : 'まだ予定が残っています。今日を終えて、おやすみにしますか？';
+      if (!window.confirm(msg)) return;
+      doEndDay();
+    });
+    $('home-btn-settings').addEventListener('click', openMenuModal);
+    $('home-place').addEventListener('click', openPlaceModal);
+    $('home-refresh').addEventListener('click', () => loadDay(false));
+  }
+
 
   function renderHeldBannerHtml(model) {
     if (!model.isToday) return '';
@@ -1930,164 +2043,6 @@
         if (blk) doCompleteLinkedTask(blk);
       });
     });
-  }
-
-  /**
-   * 「いま」タブ上部：進行中カード（1件＝大カード、2件以上＝コンパクト連結カード、0件＝エアポケット/次ブロック）
-   */
-  function renderNowActiveSection(model) {
-    const sec = $('now-active-section');
-    // v18: ボタン（この作業終わり・崩れた・一時停止）は下のボタン欄へ。同時進行の各カードの「この作業終わり」はカードに残す
-    const actionsEl = $('now-actions');
-    const running = model.runningBlocks;
-    const heldBannerHtml = renderHeldBannerHtml(model);
-    const unsyncedTasksHtml = renderUnsyncedTasksBannerHtml();
-
-    if (running.length >= 2) {
-      // 同時進行（2件以上）を縦にコンパクト連結表示・進行中なら固定枠も含めて各カードで独立して「終わり」可能（v13）
-      const cardsHtml = running.map((b) => {
-        const meta = MODE_META[b.mode] || MODE_META.focus;
-        const rem = remainingSecForBlock(b, model.nowMs);
-        const isOver = rem < 0;
-        const canFinish = model.isToday && b.status !== 'done';
-        return (
-          '<div class="concurrent-card">' +
-            '<div class="concurrent-top">' +
-              '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">' +
-                '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
-                (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
-                (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
-                (b.taskId ? '<span class="badge-tag link">院試連動</span>' : '') +
-                (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行</span>' : '') +
-              '</div>' +
-              '<span class="dim-text-xs mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
-            '</div>' +
-            '<p class="concurrent-title">' + escHtml(b.title) + '</p>' +
-            '<div class="concurrent-bottom">' +
-              '<span class="concurrent-timer mono' + (isOver ? ' overdue' : '') + '" data-timer-id="' + b.id + '">' +
-                fmtCountdown(rem) +
-              '</span>' +
-              (canFinish
-                ? '<button type="button" class="btn btn-sm btn-primary" data-busy-lock data-complete-id="' + b.id + '">この作業終わり</button>'
-                : '<span class="dim-text-xs">完了済み</span>') +
-            '</div>' +
-          '</div>'
-        );
-      }).join('');
-
-      sec.innerHTML =
-        '<div class="concurrent-stack">' +
-          '<div class="concurrent-banner">' +
-            '<span>同時進行中（' + running.length + '件）</span>' +
-            '<span style="color:' + (model.pullOffPriority ? 'var(--ok)' : 'var(--accent)') + ';">' +
-              (model.pullOffPriority ? '生活/固定枠優先：引き戻しOFF' : '引き戻しON（同時進行）') +
-            '</span>' +
-          '</div>' +
-          cardsHtml +
-        '</div>' +
-        heldBannerHtml +
-        unsyncedTasksHtml;
-      actionsEl.innerHTML = model.isToday ? '<div class="hero-actions">' + renderPauseControlsHtml() + '</div>' : '';
-
-      sec.querySelectorAll('button[data-complete-id]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = Number(btn.getAttribute('data-complete-id'));
-          const blk = state.blocks.find((x) => x.id === id);
-          if (blk) doCompleteBlock(blk);
-        });
-      });
-      bindPauseAndShift();
-      bindHeldBanner();
-      bindUnsyncedTasksBanner(sec);
-      return;
-    }
-
-    if (running.length === 1) {
-      const b = running[0];
-      const meta = MODE_META[b.mode] || MODE_META.focus;
-      const rem = remainingSecForBlock(b, model.nowMs);
-      const isOver = rem < 0;
-      // v13: 進行中（active / 時刻到達）かつ未完了なら固定ブロックも含め「この作業終わり」ボタンを表示（早期終了対応）
-      const canFinish = model.isToday && b.status !== 'done';
-      const nextText = model.nextBlock
-        ? '　次：' + model.nextBlock.title + '（' + fmtMin(model.nextBlock.startMinutes) + '〜）'
-        : '';
-
-      sec.innerHTML =
-        '<div class="card">' +
-          '<div class="hero-meta">' +
-            '<span class="mode-pill" style="background-color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
-            '<span class="dim-text">' + (b.status === 'active' ? '実行中' : '進行中') + '</span>' +
-            (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
-            (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
-            (b.taskId ? '<span class="badge-tag link">院試連動</span>' : '') +
-            (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり</span>' : '') +
-            '<span class="hero-range mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(b.startMinutes + b.durationMinutes) + '</span>' +
-          '</div>' +
-          '<h1 class="hero-title">' + escHtml(b.title) + '</h1>' +
-          '<p class="hero-timer mono' + (isOver ? ' overdue' : '') + '" data-timer-id="' + b.id + '">' +
-            fmtCountdown(rem) +
-          '</p>' +
-          '<p id="hero-sub-line" class="hero-sub">' + escHtml((isOver ? '予定を超過しています' : '残り時間') + nextText) + '</p>' +
-        '</div>' +
-        heldBannerHtml +
-        unsyncedTasksHtml;
-      actionsEl.innerHTML = model.isToday
-        ? '<div class="hero-actions">' +
-            (canFinish
-              ? '<button type="button" id="btn-hero-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>'
-              : '') +
-            (b.fixed ? '<p class="dim-text-xs" style="text-align:center;">固定ブロック：定刻で自動完了（早期終了も可）</p>' : '') +
-            renderPauseControlsHtml() +
-          '</div>'
-        : '';
-
-      const btnComp = $('btn-hero-complete');
-      if (btnComp) btnComp.addEventListener('click', () => doCompleteBlock(b));
-      bindPauseAndShift();
-      bindHeldBanner();
-      bindUnsyncedTasksBanner(sec);
-      return;
-    }
-
-    // 進行中 0 件（エアポケット／開始待ち／終了済み）
-    let bodyHtml = '';
-    if (model.isToday && model.nextBlock) {
-      const rem = Math.round((blockStartMs(state.date, model.nextBlock.startMinutes) - model.nowMs) / 1000);
-      const meta = MODE_META[model.nextBlock.mode] || MODE_META.focus;
-      bodyHtml =
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-          '<span class="air-pocket-pill">エアポケット・引き戻しOFF</span>' +
-          '<span class="dim-text-xs mono">次 ' + fmtMin(model.nextBlock.startMinutes) + '〜</span>' +
-        '</div>' +
-        '<p class="hero-title" style="font-size:20px;margin-top:10px;">次：' + escHtml(model.nextBlock.title) +
-          ' <span class="mode-pill" style="background-color:' + meta.color + ';vertical-align:middle;">' + escHtml(meta.label) + '</span></p>' +
-        '<p id="next-countdown" class="hero-timer mono" style="font-size:38px;">' + fmtCountdown(rem) + '</p>' +
-        '<p class="hero-sub">開始まで</p>';
-    } else {
-      bodyHtml =
-        '<div style="text-align:center;padding:12px 4px;">' +
-          '<p class="card-title">' + (state.blocks.length === 0 ? 'ブロックがまだありません' : '進行中のブロックはありません') + '</p>' +
-          '<p class="dim-text" style="margin:6px 0 0;">' +
-            (state.blocks.length === 0
-              ? '「さんぽ道」タブの「＋ 追加」から予定を作成できます。'
-              : (state.dayState && state.dayState.awaitingSleep && !state.dayState.dayEnded)
-                ? '上の「おやすみ」を押すと1日が終了します。'
-                : 'お疲れさまでした。') +
-          '</p>' +
-        '</div>';
-    }
-
-    sec.innerHTML =
-      '<div class="card">' +
-        bodyHtml +
-      '</div>' +
-      heldBannerHtml +
-      unsyncedTasksHtml;
-    actionsEl.innerHTML = model.isToday ? '<div class="hero-actions">' + renderPauseControlsHtml() + '</div>' : '';
-    bindPauseAndShift();
-    bindHeldBanner();
-    bindUnsyncedTasksBanner(sec);
   }
 
   /**
@@ -2282,28 +2237,6 @@
         handle.addEventListener('pointerdown', (e) => startDragWatch(e, handle, container, startMin, pxPerMin));
       });
     }
-  }
-
-  function renderMiniTimeline(model) {
-    const grid = $('mini-timeline-grid');
-    const rangeEl = $('mini-tl-range');
-    const centerMin = model.isToday
-      ? Math.min(1440, businessNowMinutesForDisplay())
-      : (state.blocks[0] ? state.blocks[0].startMinutes + 120 : 12 * 60);
-    // 現在時刻の前後2時間（計4時間幅）
-    let startMin = Math.floor((centerMin - 120) / 30) * 30;
-    let endMin = startMin + 240;
-    if (startMin < 0) { startMin = 0; endMin = 240; }
-    if (endMin > 1440) { endMin = 1440; startMin = 1200; }
-
-    rangeEl.textContent = fmtMin(startMin) + ' 〜 ' + fmtMin(endMin) + '（前後2時間）';
-    renderCalendarGrid(grid, {
-      startMin: startMin,
-      endMin: endMin,
-      pxPerMin: MINI_PX_PER_MIN,
-      isFull: false,
-      isEdit: false
-    });
   }
 
   function renderFullTimeline() {
@@ -3259,11 +3192,14 @@
       el.classList.toggle('overdue', rem < 0);
     });
 
-    const nextCd = $('next-countdown');
-    if (nextCd && model.nextBlock) {
-      const rem = Math.round((blockStartMs(state.date, model.nextBlock.startMinutes) - model.nowMs) / 1000);
-      nextCd.textContent = fmtCountdown(rem);
-    }
+    // ホームの帯：経過時間（+mm:ss）
+    document.querySelectorAll('[data-elapsed-id]').forEach((el) => {
+      const id = Number(el.getAttribute('data-elapsed-id'));
+      const blk = state.blocks.find((b) => b.id === id);
+      if (!blk) return;
+      el.textContent = fmtElapsed(blockElapsedSec(blk, model.nowMs));
+      el.classList.toggle('overdue', remainingSecForBlock(blk, model.nowMs) < 0);
+    });
 
     // 一時停止カウントダウン
     const pauseEl = $('pause-countdown-text');
@@ -3358,19 +3294,15 @@
         setTimeout(scrollFullTimelineToNow, 40);
       }
     });
-    $('btn-goto-timeline').addEventListener('click', () => {
-      state.activeTab = 'timeline';
-      renderAll();
-      setTimeout(scrollFullTimelineToNow, 40);
-    });
     $('tab-lab').addEventListener('click', () => {
       state.activeTab = 'lab';
       renderAll();
       window.scrollTo(0, 0);
     });
 
-    // Timeline & Now toolbar
-    $('btn-now-add').addEventListener('click', () => openEditorModal(null));
+    bindHomeButtons();
+
+    // Timeline toolbar
     $('btn-tl-add').addEventListener('click', () => openEditorModal(null));
     $('btn-tl-scroll-now').addEventListener('click', scrollFullTimelineToNow);
     const zoomSlider = $('timeline-zoom-slider');
@@ -3504,7 +3436,7 @@
     }
   }
 
-  // 上のバーの高さを CSS に渡す（キャンプを画面の高さに合わせて上下に分けるため）
+  // 上のバーの高さを CSS に渡す（さんぽ道のツールバーを上のバーのすぐ下に貼りつけるため）
   function watchTopBarHeight() {
     const bar = document.querySelector('.top-bar');
     if (!bar) return;
@@ -3512,6 +3444,15 @@
     apply();
     if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(bar);
     else window.addEventListener('resize', apply);
+
+    // v20：ホームの帯の高さ（お知らせ・横画面のボタン列を帯のすぐ下に置くため）
+    const band = document.querySelector('.home-band');
+    if (band) {
+      const applyBand = () => { if (band.offsetHeight) document.documentElement.style.setProperty('--band-h', band.offsetHeight + 'px'); };
+      applyBand();
+      if (typeof ResizeObserver === 'function') new ResizeObserver(applyBand).observe(band);
+      else window.addEventListener('resize', applyBand);
+    }
   }
 
   function boot() {
