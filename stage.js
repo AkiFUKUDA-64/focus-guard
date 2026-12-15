@@ -1,4 +1,5 @@
-// stage.js — 集中ガード v25：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// stage.js — 集中ガード v26：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// ・v26：右上の時計（取り込んだ時計盤＋アプリで描く針。日本時間で1分ごと。時計盤がなければシンプルな丸い文字盤）
 // ・v24：ポーズの切り替え（状態・できごと・気まぐれ）・ときどきの仕草（跳ねる・首をかしげる・きょろきょろ・伸び）・ミニキャラも歩く・タップで反応・鳴き声（音量）
 // ・v23：背景の絵を時間帯（草津の日の出・日の入り）で切り替え（ふわっと重ねる）。炎の根元は動かさず先だけ小さく揺らす。ミニキャラの目は白目・まぶたまで目全体
 // ・v22：炎の見つけ方を直す（濃い暖色で、絵の外に面した一番大きなかたまりだけ。クリーム色・口・体の模様は入れない。輪郭線も一緒に切り出す）
@@ -15,7 +16,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v25';
+  const BUILD = 'v26';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -35,7 +36,9 @@
     { key: 'hino_sleep', kind: 'hino', label: '寝る', file: 'hino_寝る', alias: ['hino_sleep'], frames: 4 },
     { key: 'hino_happy', kind: 'hino', label: '喜ぶ', file: 'hino_喜ぶ', alias: ['hino_happy'], frames: 4 },
     { key: 'hino_tap', kind: 'hino', label: 'タップ反応', file: 'hino_タップ', alias: ['hino_tap'], frames: 4 },
-    { key: 'hino_voice', kind: 'voice', label: '鳴き声', file: 'hino_鳴き声', alias: ['hino_voice'], frames: 8 }
+    { key: 'hino_voice', kind: 'voice', label: '鳴き声', file: 'hino_鳴き声', alias: ['hino_voice'], frames: 8 },
+    // v26：右上の時計の文字盤（針のない版。正方形。黒い背景は取り込むときに透明にする）
+    { key: 'clock_face', kind: 'clock', label: '時計盤（針なし）', file: 'clock_face', alias: ['時計盤'], frames: 1 }
   ];
   const SLOT_BY_KEY = new Map(SLOTS.map((s) => [s.key, s]));
 
@@ -1433,6 +1436,123 @@
     });
   }
 
+  // ---------- v26：右上の時計 ----------
+  // 文字盤は取り込んだ「時計盤」（針のない版）。なければシンプルな丸い文字盤を描く
+  // 針はアプリで描く（細身のクリーム色の刃・金のふち・根元に輪・中心に金の軸）。秒針はなし
+  // 時刻は端末の時計を日本時間（UTC+9）にして読む。1分ごとに動かす
+
+  const CLOCK_HAND_GRAD =
+    '<linearGradient id="fg-clock-gold" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#fff1b8"/><stop offset="0.45" stop-color="#e0b54a"/><stop offset="1" stop-color="#8f6418"/>' +
+    '</linearGradient>' +
+    '<radialGradient id="fg-clock-hub" cx="0.38" cy="0.35" r="0.7">' +
+      '<stop offset="0" stop-color="#fff4c4"/><stop offset="0.5" stop-color="#d9a73a"/><stop offset="1" stop-color="#7a5212"/>' +
+    '</radialGradient>';
+
+  // 上向きの針。tip：先の長さ　ring：根元の輪の位置　w：刃の太さ
+  function clockHandSvg(cls, tip, ring, w) {
+    const b = ring + 5;          // 刃の根元
+    const m1 = b + (tip - b) * 0.45;
+    return '<g class="clock-hand ' + cls + '">' +
+      '<path d="M-2 11 L2 11 L1.3 0 L-1.3 0 Z" fill="url(#fg-clock-gold)"/>' +
+      '<rect x="-1.2" y="' + (-ring + 4) + '" width="2.4" height="' + (ring - 4) + '" fill="url(#fg-clock-gold)"/>' +
+      '<circle cx="0" cy="' + (-ring) + '" r="4.2" fill="none" stroke="url(#fg-clock-gold)" stroke-width="1.8"/>' +
+      '<path d="M0 ' + (-tip) + ' C' + (w * 0.7) + ' ' + (-m1 - (tip - m1) * 0.4) + ' ' + w + ' ' + (-m1) + ' ' + (w * 0.62) + ' ' + (-b) +
+        ' L' + (-w * 0.62) + ' ' + (-b) + ' C' + (-w) + ' ' + (-m1) + ' ' + (-w * 0.7) + ' ' + (-m1 - (tip - m1) * 0.4) + ' 0 ' + (-tip) + ' Z"' +
+        ' fill="#f6ead0" stroke="url(#fg-clock-gold)" stroke-width="1.1" stroke-linejoin="round"/>' +
+      '<path d="M0 ' + (-tip + 6) + ' L0 ' + (-b - 2) + '" stroke="#d8b25a" stroke-width="0.7" opacity="0.8"/>' +
+    '</g>';
+  }
+
+  // 仮の文字盤（時計盤を取り込んでいないとき）
+  function clockPlaceholderSvg() {
+    let ticks = '';
+    for (let i = 0; i < 12; i++) {
+      const a = (i * 30 * Math.PI) / 180;
+      const r1 = i % 3 === 0 ? 74 : 80;
+      ticks += '<line x1="' + (Math.sin(a) * r1).toFixed(1) + '" y1="' + (-Math.cos(a) * r1).toFixed(1) +
+        '" x2="' + (Math.sin(a) * 88).toFixed(1) + '" y2="' + (-Math.cos(a) * 88).toFixed(1) + '"' + (i % 3 === 0 ? ' class="is-main"' : '') + '/>';
+    }
+    return '<svg class="clock-ph" viewBox="-100 -100 200 200" aria-hidden="true">' +
+      '<circle class="clock-ph-face" r="96"/>' +
+      '<circle class="clock-ph-rim" r="96"/>' +
+      '<g class="clock-ph-ticks">' + ticks + '</g>' +
+    '</svg>';
+  }
+
+  const clock = { el: null, timer: 0, lastMin: -1, faceUrl: null };
+
+  function buildClock() {
+    if (clock.el) return true;
+    const slot = document.getElementById('home-clock-slot');
+    if (!slot) return false;
+    slot.innerHTML =
+      '<div class="clock-face">' +
+        '<img class="clock-img" alt="" hidden>' +
+        clockPlaceholderSvg() +
+        '<svg class="clock-hands" viewBox="-100 -100 200 200" aria-hidden="true">' +
+          '<defs>' + CLOCK_HAND_GRAD + '</defs>' +
+          clockHandSvg('clock-hour', 44, 15, 4.2) +
+          clockHandSvg('clock-min', 66, 19, 3.6) +
+          '<circle r="6.2" fill="url(#fg-clock-hub)" stroke="#6b4810" stroke-width="0.8"/>' +
+          '<circle r="1.8" fill="#5a3c0c"/>' +
+        '</svg>' +
+      '</div>';
+    clock.el = slot;
+    return true;
+  }
+
+  // 日本時間の「時」と「分」
+  function jstNow() {
+    const d = new Date(Date.now() + 9 * 3600e3);
+    return { h: d.getUTCHours(), m: d.getUTCMinutes() };
+  }
+
+  function updateClock() {
+    if (!buildClock()) return;
+    const t = jstNow();
+    const total = (t.h % 12) * 60 + t.m;
+    const hour = clock.el.querySelector('.clock-hour');
+    const min = clock.el.querySelector('.clock-min');
+    // 長針が 59分 → 0分、短針が 12時をまたぐときは、逆回りに見えないよう、その1回だけ動きをつけない
+    const wrap = clock.lastMin >= 0 && (total < clock.lastMin || t.m < clock.lastMin % 60);
+    clock.el.classList.toggle('no-anim', clock.lastMin < 0 || wrap);
+    hour.style.transform = 'rotate(' + (total * 0.5).toFixed(2) + 'deg)';
+    min.style.transform = 'rotate(' + (t.m * 6) + 'deg)';
+    clock.lastMin = total;
+    clock.el.setAttribute('data-time', String(t.h).padStart(2, '0') + ':' + String(t.m).padStart(2, '0'));
+  }
+
+  function scheduleClock() {
+    clearTimeout(clock.timer);
+    if (document.hidden) return;
+    updateClock();
+    const msToNext = 60000 - (Date.now() % 60000) + 40;
+    clock.timer = setTimeout(scheduleClock, msToNext);
+  }
+
+  function applyClockFace() {
+    if (!buildClock()) return Promise.resolve();
+    const img = clock.el.querySelector('.clock-img');
+    const have = Boolean(stage.index && stage.index.has('clock_face'));
+    const show = (url) => {
+      img.hidden = !url;
+      clock.el.classList.toggle('has-face', Boolean(url));
+      if (url && img.getAttribute('src') !== url) img.src = url;
+      if (!url) img.removeAttribute('src');
+    };
+    if (!have) { show(null); return Promise.resolve(); }
+    return urlFor('clock_face:' + stage.index.get('clock_face')[0]).then(show);
+  }
+
+  function initClock() {
+    if (!buildClock()) return;
+    scheduleClock();
+    document.addEventListener('visibilitychange', scheduleClock);
+    const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
+    later(() => loadIndex().then(() => applyClockFace()));
+  }
+
   function reloadAssets() {
     stage.urls.forEach((url) => { try { URL.revokeObjectURL(url); } catch (e) {} });
     stage.urls.clear();
@@ -1444,7 +1564,7 @@
       const bgImg = stage.el.querySelector('.bg-img');
       if (bgImg) bgImg.style.backgroundImage = '';
     }
-    return loadIndex().then(() => applyScene());
+    return loadIndex().then(() => { applyScene(); return applyClockFace(); });
   }
 
   // ---------- 外から使う口 ----------
@@ -1566,8 +1686,24 @@
   document.addEventListener('visibilitychange', updateFrameTimer);
   if (reducedMotion && reducedMotion.addEventListener) reducedMotion.addEventListener('change', updateFrameTimer);
 
+  // v26：さんぽ道に立たせるミニキャラ（待機ポーズの1コマ目。なければ null → 影の形）
+  function miniFigure() {
+    return loadIndex().then(() => {
+      const frames = framesOf('pose1');
+      return frames.length ? urlFor('pose1:' + frames[0]) : null;
+    }).catch(() => null);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initClock);
+  else initClock();
+
   window.FGStage = {
     version: BUILD,
+    // v26：右上の時計（お試し用）
+    clock: { update: updateClock, applyFace: applyClockFace, now: jstNow },
+    // v26：さんぽ道のミニキャラ
+    miniFigure: miniFigure,
+    miniSilhouette: SIL_MINI,
     setVisible: setVisible,
     setScene: setScene,
     getScene: () => Object.assign({}, stage.scene),

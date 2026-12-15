@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v25（ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v26（さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v25';
+  const APP_BUILD = 'v26';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -1738,6 +1738,11 @@
     });
     if (window.FGStage) window.FGStage.setVisible(state.activeTab === 'now');
 
+    // v26：さんぽ道は道を出す。「編集」を押したときだけ今までの時間割（ドラッグ）を出す
+    const walk = state.activeTab === 'timeline' && !state.editMode;
+    $('panel-timeline').classList.toggle('is-editing', state.editMode);
+    document.body.classList.toggle('tl-walk', walk);
+
     // 編集モードUI
     const editBtn = $('btn-toggle-edit');
     editBtn.textContent = state.editMode ? '完了' : '編集';
@@ -1757,6 +1762,7 @@
   function renderAll() {
     const isActiveDay = isActiveBusinessDay();
     $('date-label').textContent = dateLabel(state.date);
+    renderWalkSign();
     $('btn-jump-today').classList.toggle('hidden', isActiveDay);
     // キャンプには日付の切り替えを置かない。ほかの日を表示中のときだけ知らせる
     $('camp-date-note').classList.toggle('hidden', isActiveDay);
@@ -1797,6 +1803,7 @@
       renderHome(model);
     } else if (state.activeTab === 'timeline') {
       renderFullTimeline(model);
+      renderWalk(model);
       renderStats();
     }
   }
@@ -2594,6 +2601,171 @@
     });
   }
 
+  // ---------- v26：さんぽ道（木の看板・草地の曲がりくねった道・立ち寄り場所） ----------
+
+  // 道の上の色（これからの予定）。「生活」はもとの灰色だと済んだ予定と見分けにくいので、さんぽ道だけ藤色にする
+  const WALK_COLORS = { focus: '#e5484d', search: '#f5a524', paper: '#5b8def', break: '#3fb68b', life: '#a77bd6' };
+  const WALK_ROW = 108;     // 立ち寄り場所どうしの縦の間隔（px）
+  const WALK_TOP = 46;      // 道の入口から最初の立ち寄り場所まで
+  const WALK_BOTTOM = 96;   // 最後の立ち寄り場所から道の出口まで（左下の家のどんぐりの分も空ける）
+
+  function dayOfMonth(dateStr) {
+    return Number(String(dateStr).slice(8, 10)) || parseDateStr(dateStr).getDate();
+  }
+
+  function renderWalkSign() {
+    const prev = addDays(state.date, -1);
+    const next = addDays(state.date, 1);
+    $('walk-sign-text').textContent = dayOfMonth(state.date) + '番道路';
+    $('btn-prev-day').textContent = '‹' + dayOfMonth(prev);
+    $('btn-next-day').textContent = dayOfMonth(next) + '›';
+    $('btn-prev-day').setAttribute('aria-label', '前の日（' + dateLabel(prev) + '）');
+    $('btn-next-day').setAttribute('aria-label', '次の日（' + dateLabel(next) + '）');
+  }
+
+  // 立ち寄り場所の横の位置（道の幅に対する割合）。ゆるく左右にうねる
+  function walkX(i) {
+    return 0.5 + 0.27 * Math.sin(i * 1.15 + 0.75);
+  }
+
+  // 点をなめらかに結ぶ（Catmull-Rom → 3次ベジェ）。区間ごとに [p0, c1, c2, p3]
+  function walkSegments(pts) {
+    const segs = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+      segs.push([p1,
+        { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 },
+        { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 },
+        p2]);
+    }
+    return segs;
+  }
+
+  function bezAt(s, t) {
+    const u = 1 - t;
+    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    const x = a * s[0].x + b * s[1].x + c * s[2].x + d * s[3].x;
+    const y = a * s[0].y + b * s[1].y + c * s[2].y + d * s[3].y;
+    const dx = 3 * u * u * (s[1].x - s[0].x) + 6 * u * t * (s[2].x - s[1].x) + 3 * t * t * (s[3].x - s[2].x);
+    const dy = 3 * u * u * (s[1].y - s[0].y) + 6 * u * t * (s[2].y - s[1].y) + 3 * t * t * (s[3].y - s[2].y);
+    return { x, y, ang: Math.atan2(dy, dx) };
+  }
+
+  // 足あと（左右ひと組）。ang は進む向き
+  function footprintSvg(p, side) {
+    const deg = (p.ang * 180) / Math.PI + 90;
+    const off = side * 5;
+    const ox = Math.cos(p.ang + Math.PI / 2) * off;
+    const oy = Math.sin(p.ang + Math.PI / 2) * off;
+    return '<g transform="translate(' + (p.x + ox).toFixed(1) + ' ' + (p.y + oy).toFixed(1) + ') rotate(' + deg.toFixed(0) + ')">' +
+      '<ellipse cx="0" cy="1.5" rx="3" ry="4.4"/><circle cx="0" cy="-4.6" r="1.9"/></g>';
+  }
+
+  function renderWalk(model) {
+    const box = $('walk-path');
+    const field = $('walk-field');
+    if (!box || !field) return;
+    const blocks = state.blocks.slice().sort((a, b) => (a.startMinutes - b.startMinutes) || (a.id - b.id));
+    if (blocks.length === 0) {
+      box.style.height = '';
+      box.innerHTML = '<p class="walk-empty">この日の予定はありません</p>';
+      return;
+    }
+    const W = Math.max(240, field.clientWidth || 360);
+    const n = blocks.length;
+    const H = WALK_TOP + (n - 1) * WALK_ROW + WALK_BOTTOM;
+    const pts = [{ x: W * 0.5, y: 0 }];
+    blocks.forEach((b, i) => pts.push({ x: W * walkX(i), y: WALK_TOP + i * WALK_ROW }));
+    pts.push({ x: W * walkX(n), y: H });
+    const segs = walkSegments(pts);
+    const d = 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1) +
+      segs.map((s) => ' C' + [s[1], s[2], s[3]].map((p) => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ')).join('');
+
+    // いまどこにいるか（今日だけ）：進行中の予定。なければ次の予定（一日が終わっていれば最後の済んだ予定）
+    const runIds = new Set(model.isToday ? model.runningBlocks.map((b) => b.id) : []);
+    let hereIdx = -1;
+    if (model.isToday) {
+      hereIdx = blocks.findIndex((b) => runIds.has(b.id));
+      if (hereIdx < 0 && !model.dayEnded) hereIdx = blocks.findIndex((b) => b.status !== 'done');
+      if (hereIdx < 0) {
+        for (let i = n - 1; i >= 0; i--) if (blocks[i].status === 'done') { hereIdx = i; break; }
+      }
+    }
+
+    // 済んだ予定までの道に足あと
+    let feet = '';
+    blocks.forEach((b, i) => {
+      if (b.status !== 'done') return;
+      [0.3, 0.55, 0.8].forEach((t, k) => { feet += footprintSvg(bezAt(segs[i], t), k % 2 ? 1 : -1); });
+    });
+
+    let html =
+      '<svg class="walk-road" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
+        '<path class="walk-road-edge" d="' + d + '"/>' +
+        '<path class="walk-road-body" d="' + d + '"/>' +
+        '<path class="walk-road-line" d="' + d + '"/>' +
+        '<g class="walk-feet">' + feet + '</g>' +
+      '</svg>';
+
+    blocks.forEach((b, i) => {
+      const p = pts[i + 1];
+      const done = b.status === 'done';
+      const now = runIds.has(b.id);
+      const cls = done ? 'is-done' : (now ? 'is-now' : 'is-todo');
+      const color = WALK_COLORS[b.mode] || WALK_COLORS.focus;
+      const right = p.x < W / 2;   // 道の広い側に名前を出す
+      const end = blockEndMin(b);
+      const stateText = done ? '済み' : (now ? 'いまここ' : '');
+      const icon = done
+        ? '<path fill="currentColor" d="M9.5 16.2 5.3 12l-1.6 1.6 5.8 5.8L20.4 8.5 18.8 7Z"/>'
+        : '<circle cx="12" cy="12" r="4.2" fill="currentColor"/>';
+      html +=
+        '<button type="button" class="walk-stop ' + cls + (right ? ' label-right' : ' label-left') + '" data-walk-id="' + b.id + '"' +
+          ' style="left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;--stop:' + color + ';"' +
+          ' aria-label="' + escHtml(fmtMin(b.startMinutes) + '〜' + fmtMin(end) + ' ' + b.title + (stateText ? '（' + stateText + '）' : '')) + '">' +
+          '<span class="walk-dot"><svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg></span>' +
+          '<span class="walk-card" style="max-width:' + Math.round((right ? W - p.x : p.x) - 34) + 'px;">' +
+            '<span class="walk-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(end) + (now ? '<span class="walk-now-tag">いまここ</span>' : '') + '</span>' +
+            '<span class="walk-title">' + escHtml(b.title) + '</span>' +
+          '</span>' +
+        '</button>';
+    });
+
+    if (hereIdx >= 0) {
+      const p = pts[hereIdx + 1];
+      const onLeft = p.x < W / 2;    // 名前と反対の側に立つ（名前は道の広い側）
+      html += '<div class="walk-mini' + (onLeft ? ' stand-left' : ' stand-right') + (runIds.size ? '' : ' is-waiting') + '"' +
+        ' style="left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;" aria-hidden="true">' +
+        ((window.FGStage && window.FGStage.miniSilhouette) || '') + '</div>';
+    }
+
+    box.style.height = H + 'px';
+    box.innerHTML = html;
+    box.querySelectorAll('.walk-stop').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const blk = state.blocks.find((x) => x.id === Number(btn.getAttribute('data-walk-id')));
+        if (blk) openDetailModal(blk);
+      });
+    });
+
+    // 取り込んだミニキャラ（待機ポーズ）がいれば、影の形と入れ替える
+    const mini = box.querySelector('.walk-mini');
+    if (mini && window.FGStage && window.FGStage.miniFigure) {
+      window.FGStage.miniFigure().then((url) => {
+        if (!url || !mini.isConnected) return;
+        mini.innerHTML = '<img class="walk-mini-img" alt="" src="' + url + '">';
+        mini.classList.add('has-img');
+      });
+    }
+  }
+
+  function scrollWalkToNow() {
+    const el = document.querySelector('#walk-path .walk-mini') || document.querySelector('#walk-path .walk-stop.is-todo');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: Math.max(0, window.scrollY + r.top - (window.innerHeight || 800) * 0.4), behavior: 'smooth' });
+  }
+
   /**
    * v16 タイムライン倍率適用（1.0x〜4.5x / step 0.25）：
    * 切替前にスクロール領域中央の時刻（分）を算出し、再描画後に同じ時刻が中央に来るよう scrollTop / scrollY を補正する。
@@ -2693,6 +2865,10 @@
   }
 
   function scrollFullTimelineToNow() {
+    if (!state.editMode) {
+      scrollWalkToNow();
+      return;
+    }
     const leadMin = Math.max(15, Math.round(90 / normalizeTimelineZoom(state.timelineZoom)));
     const targetMin = isActiveBusinessDay()
       ? Math.max(0, Math.min(1350, businessNowMinutesForDisplay() - leadMin))
@@ -3648,6 +3824,18 @@
         setTimeout(scrollFullTimelineToNow, 40);
       }
     });
+    // v26：さんぽ道の左下の「家」のどんぐり
+    $('btn-walk-home').addEventListener('click', () => $('tab-now').click());
+    if (typeof ResizeObserver === 'function') {
+      let lastW = 0;
+      new ResizeObserver(() => {
+        const w = $('walk-field').clientWidth;
+        if (w && Math.abs(w - lastW) > 1 && state.activeTab === 'timeline' && !state.editMode) {
+          lastW = w;
+          renderWalk(computeActiveModels());
+        }
+      }).observe($('walk-field'));
+    }
     $('tab-lab').addEventListener('click', () => {
       state.activeTab = 'lab';
       renderAll();

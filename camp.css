@@ -1,4 +1,4 @@
-/* camp.css — 集中ガード v25：ホーム（背景は画面いっぱい・左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり）・キャラの仕草・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
+/* camp.css — 集中ガード v26：ホーム（背景は画面いっぱい・左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり）・キャラの仕草・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
 
 :root {
   --topbar-h: 58px;           /* 実際の高さは app.js が入れる */
@@ -13,8 +13,8 @@
   --dial-cy: calc(var(--safe-b) + 14px + var(--nut-big) * 0.56);
   --dial-r: calc(var(--nut-big) * 0.55 + var(--nut) * 0.5 + 58px);
   /* 左上のタイマーと右上の時計の場所 */
-  --widget-w: min(62vw, 300px);
-  --clock-w: min(28vw, 116px);
+  --widget-w: min(56vw, 270px);   /* v26：右上の時計が収まるよう少し狭く */
+  --clock-w: min(32vw, 132px);
   --ring-size: 52px;
   /* キャラの大きさと立ち位置（縦画面：どんぐりの弧より上に立つ） */
   --char-bottom: calc(var(--dial-cy) + var(--dial-r) + var(--nut) * 0.75);
@@ -289,6 +289,77 @@ body.tab-now.home-live #notice-banner {
   width: var(--clock-w);
   height: var(--clock-w);
   pointer-events: none !important;
+}
+
+/* v26：時計（文字盤の絵＋アプリで描く針） */
+.clock-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.clock-face > img,
+.clock-face > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.clock-img {
+  object-fit: contain;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.35));
+}
+
+.has-face .clock-ph {
+  display: none;
+}
+
+/* 仮の文字盤：タイマーと同じすりガラスの丸 */
+.clock-ph-face {
+  fill: rgba(255, 255, 255, 0.5);
+}
+
+.clock-ph-rim {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.7);
+  stroke-width: 2;
+}
+
+.clock-ph-ticks line {
+  stroke: rgba(60, 45, 40, 0.45);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.clock-ph-ticks line.is-main {
+  stroke: rgba(60, 45, 40, 0.7);
+  stroke-width: 4;
+}
+
+@media (prefers-color-scheme: dark) {
+  .clock-ph-face { fill: rgba(24, 24, 34, 0.5); }
+  .clock-ph-rim { stroke: rgba(255, 255, 255, 0.18); }
+  .clock-ph-ticks line { stroke: rgba(255, 255, 255, 0.4); }
+  .clock-ph-ticks line.is-main { stroke: rgba(255, 255, 255, 0.7); }
+}
+
+.clock-hands {
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.5));
+}
+
+/* 針は1分ごとに、少しだけカチッと動く */
+.clock-hand {
+  transform-origin: 0 0;
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.no-anim .clock-hand {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clock-hand { transition: none; }
 }
 
 /* タイマーの下のお知らせ（ほかの日を表示中・帰宅待ち・Tasks 未完了・離脱の理由） */
@@ -1142,6 +1213,7 @@ body.tab-now.home-live #notice-banner {
     --mini-x: 23%;
     --hino-x: 79%;
     --widget-w: min(40vw, 300px);
+    --clock-w: min(30vh, 124px);
     --ring-size: 44px;
   }
 
@@ -1177,7 +1249,7 @@ body.tab-now.home-live #notice-banner {
   .nut-item-main .nut-label { font-size: 16px; }
   :root {
     --widget-w: 380px;
-    --clock-w: 160px;
+    --clock-w: 184px;
     --ring-size: 68px;
   }
   .home-widget { padding: 14px 16px 10px; }
@@ -1194,6 +1266,380 @@ body.tab-now.home-live #notice-banner {
     /* v25：4つ並べても重ならないよう、弧を少し大きく */
     --dial-r: calc(var(--nut-big) * 0.55 + var(--nut) * 0.5 + 44px);
   }
+}
+
+/* ---------- v26：さんぽ道（木の看板・草地・曲がりくねった道・立ち寄り場所・家のどんぐり） ---------- */
+
+/* 草地（アプリで描く。素材は使わない）。編集中（今までの時間割）はふつうの背景 */
+html:has(body.tl-walk),
+body.tl-walk {
+  background-color: #93c56c;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='120'%3E%3Cg fill='none' stroke='%236fa24b' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 30q2-8 0-14M22 30q3-7 6-11M14 30q-3-6-6-9'/%3E%3Cpath d='M96 84q2-8 0-14M100 84q3-7 6-11M92 84q-3-6-6-9'/%3E%3Cpath d='M62 112q1-6 0-10M66 112q2-5 5-8'/%3E%3C/g%3E%3Cg fill='%23f7f1c9'%3E%3Ccircle cx='120' cy='24' r='2.2'/%3E%3Ccircle cx='40' cy='78' r='1.8'/%3E%3C/g%3E%3Cg fill='%23f2b5c8'%3E%3Ccircle cx='76' cy='40' r='2'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.14) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 70% 70%, rgba(40, 90, 30, 0.16) 0 1.5px, transparent 2.5px),
+    linear-gradient(180deg, #a6d27c, #86bb5f);
+  background-size: 140px 120px, 31px 29px, 43px 37px, 100% 100%;
+  background-attachment: scroll, scroll, scroll, fixed;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:has(body.tl-walk),
+  body.tl-walk {
+    background-color: #2d4527;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='120'%3E%3Cg fill='none' stroke='%23436b37' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 30q2-8 0-14M22 30q3-7 6-11M14 30q-3-6-6-9'/%3E%3Cpath d='M96 84q2-8 0-14M100 84q3-7 6-11M92 84q-3-6-6-9'/%3E%3Cpath d='M62 112q1-6 0-10M66 112q2-5 5-8'/%3E%3C/g%3E%3C/svg%3E"),
+      radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.06) 0 1.5px, transparent 2.5px),
+      linear-gradient(180deg, #34502c, #263d21);
+    background-size: 140px 120px, 31px 29px, 100% 100%;
+  }
+}
+
+/* 道のときはボタン列を道にかぶせない（編集中の時間割では今まで通り上に留まる） */
+body.tl-walk .tl-toolbar {
+  position: static;
+  background: transparent;
+}
+
+/* 草地の上のボタン列は読みやすいよう少し白く */
+body.tl-walk .tl-toolbar-row {
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+@media (prefers-color-scheme: dark) {
+  body.tl-walk .tl-toolbar-row { background: rgba(20, 28, 18, 0.55); }
+}
+
+/* 道のときは倍率と時間割を隠す。編集中は道を隠す */
+#panel-timeline:not(.is-editing) .tl-zoom-row,
+#panel-timeline:not(.is-editing) #full-timeline-wrap {
+  display: none;
+}
+
+#panel-timeline.is-editing #walk-field {
+  display: none;
+}
+
+/* 上のバーの「ホーム」は、さんぽ道では左下の家のどんぐりに任せる */
+body.tab-timeline #tab-now {
+  display: none;
+}
+
+.walk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* 木の看板 */
+.walk-sign-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 14px;
+}
+
+.walk-sign {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.walk-sign-board {
+  position: relative;
+  z-index: 1;
+  padding: 8px 22px 9px;
+  border-radius: 12px;
+  border: 3px solid #6b4321;
+  background:
+    repeating-linear-gradient(176deg, rgba(0, 0, 0, 0) 0 9px, rgba(90, 52, 20, 0.16) 9px 11px),
+    linear-gradient(180deg, #c98a4f, #a8692f);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 220, 170, 0.45),
+    inset 0 -3px 0 rgba(70, 38, 12, 0.35),
+    0 4px 0 #5a3618,
+    0 7px 12px rgba(40, 25, 10, 0.3);
+  color: #fff6e2;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 0 rgba(70, 38, 12, 0.6);
+  white-space: nowrap;
+}
+
+/* 看板の四隅の釘 */
+.walk-sign-board::before,
+.walk-sign-board::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #4a2c12;
+  box-shadow: 0 13px 0 #4a2c12;
+}
+
+.walk-sign-board::before { left: 7px; }
+.walk-sign-board::after { right: 7px; }
+
+.walk-sign-posts {
+  display: flex;
+  gap: 46px;
+  margin-top: -2px;
+}
+
+.walk-sign-posts span {
+  width: 9px;
+  height: 18px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, #8a5426, #6b3f1a);
+}
+
+.walk-day-btn {
+  margin-top: 8px;
+  min-width: 52px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 2px solid #6b4321;
+  background: linear-gradient(180deg, #e7c08f, #cf9b60);
+  box-shadow: 0 3px 0 #6b4321;
+  color: #4a2c12;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.walk-today-row {
+  display: flex;
+  justify-content: center;
+  min-height: 6px;
+}
+
+body.tl-walk .today-jump {
+  margin: 4px 0 2px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  color: #3a2c26;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* 道 */
+.walk-field {
+  position: relative;
+  margin-top: 10px;
+}
+
+.walk-path {
+  position: relative;
+  width: 100%;
+}
+
+.walk-road {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+.walk-road path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.walk-road-edge { stroke: #b48f55; stroke-width: 38; }
+.walk-road-body { stroke: #ead29b; stroke-width: 30; }
+.walk-road-line { stroke: rgba(255, 255, 255, 0.45); stroke-width: 2; stroke-dasharray: 2 12; }
+
+@media (prefers-color-scheme: dark) {
+  .walk-road-edge { stroke: #6e5a37; }
+  .walk-road-body { stroke: #a8946b; }
+}
+
+.walk-feet {
+  fill: rgba(96, 64, 30, 0.42);
+}
+
+.walk-empty {
+  margin: 30px 0;
+  text-align: center;
+  font-weight: 800;
+  color: #2f4a22;
+}
+
+/* 立ち寄り場所 */
+.walk-stop {
+  position: absolute;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.walk-dot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: radial-gradient(circle at 38% 34%, color-mix(in srgb, var(--stop) 55%, #fff), var(--stop) 70%);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--stop) 55%, #000), 0 5px 10px rgba(0, 0, 0, 0.25);
+  color: #fff;
+}
+
+.walk-dot svg {
+  width: 22px;
+  height: 22px;
+}
+
+.walk-card {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  padding: 5px 10px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  color: #2b2422;
+  text-align: left;
+  translate: 0 -50%;
+}
+
+.label-right .walk-card { left: 52px; }
+.label-left .walk-card { right: 52px; text-align: right; align-items: flex-end; }
+
+.walk-time {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.walk-title {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* 済んだ予定は灰色 */
+.walk-stop.is-done .walk-dot {
+  --stop: #9aa0a6;
+  border-color: #e6e6e6;
+}
+
+.walk-stop.is-done .walk-card {
+  background: rgba(240, 240, 240, 0.78);
+  color: #6b6f75;
+}
+
+.walk-stop.is-done .walk-title {
+  text-decoration: line-through;
+  text-decoration-color: rgba(0, 0, 0, 0.25);
+}
+
+/* 今の予定は光る */
+.walk-stop.is-now {
+  z-index: 3;
+}
+
+.walk-stop.is-now .walk-dot {
+  border-color: #fff8d0;
+  box-shadow:
+    0 0 0 4px rgba(255, 236, 140, 0.9),
+    0 0 22px 8px rgba(255, 226, 110, 0.75),
+    0 3px 0 color-mix(in srgb, var(--stop) 55%, #000);
+  animation: fg-walk-glow 1.8s ease-in-out infinite;
+}
+
+.walk-stop.is-now .walk-card {
+  background: #fffbe6;
+  box-shadow: 0 0 0 2px rgba(255, 214, 90, 0.9), 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+.walk-now-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f2b62a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  opacity: 1;
+}
+
+@keyframes fg-walk-glow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.18); box-shadow: 0 0 0 6px rgba(255, 236, 140, 0.75), 0 0 30px 12px rgba(255, 226, 110, 0.6), 0 3px 0 color-mix(in srgb, var(--stop) 55%, #000); }
+}
+
+/* ミニキャラ（今の予定の横に立つ。予定がない時間は次の予定の横で待つ） */
+.walk-mini {
+  position: absolute;
+  z-index: 4;
+  width: 56px;
+  height: 78px;
+  margin-top: -66px;
+  pointer-events: none;
+  color: var(--sil-color);
+  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.25));
+}
+
+.walk-mini.stand-left { margin-left: -84px; }
+.walk-mini.stand-right { margin-left: 28px; }
+
+.walk-mini .stage-sil {
+  width: 100%;
+  height: 100%;
+}
+
+.walk-mini .sil-eye {
+  fill: rgba(255, 255, 255, 0.85);
+}
+
+.walk-mini-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+.walk-mini.is-waiting {
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .walk-stop.is-now .walk-dot { animation: none; }
+}
+
+/* 左下の「家」のどんぐり */
+.walk-home {
+  position: fixed;
+  z-index: 20;
+  left: calc(var(--safe-l) + 14px);
+  bottom: calc(var(--safe-b) + 14px);
+}
+
+#panel-timeline.hidden .walk-home {
+  display: none;
 }
 
 /* ---------- 素材の取り込み ---------- */

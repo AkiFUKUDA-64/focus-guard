@@ -14,14 +14,14 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v25" />
-    <link rel="stylesheet" href="./style.css?v=25" />
-    <link rel="stylesheet" href="./camp.css?v=25" />
+    <meta name="fg-build" content="v26" />
+    <link rel="stylesheet" href="./style.css?v=26" />
+    <link rel="stylesheet" href="./camp.css?v=26" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=25"></script>
-    <script src="./lines.js?v=25" defer></script>
-    <script src="./stage.js?v=25" defer></script>
-    <script src="./app.js?v=25" defer></script>
+    <script src="./config.js?v=26"></script>
+    <script src="./lines.js?v=26" defer></script>
+    <script src="./stage.js?v=26" defer></script>
+    <script src="./app.js?v=26" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -130,15 +130,19 @@
 
         <!-- ===== TAB 2: さんぽ道（タイムライン） ===== -->
         <div id="panel-timeline" class="hidden" role="tabpanel" aria-labelledby="tab-timeline">
-          <!-- Date navigation -->
-          <nav class="date-nav" aria-label="日付の切り替え">
-            <button type="button" id="btn-prev-day" class="nav-btn" aria-label="前の日">← 前日</button>
-            <div class="date-center">
-              <p id="date-label" class="date-label">読み込み中…</p>
-              <button type="button" id="btn-jump-today" class="today-jump hidden">今日に戻る</button>
+          <!-- v26：木の看板（日付の「日」だけ「15番道路」）。左右は前の日・次の日（「‹14」「16›」） -->
+          <nav class="walk-sign-row" aria-label="日付の切り替え">
+            <button type="button" id="btn-prev-day" class="walk-day-btn" aria-label="前の日">‹</button>
+            <div class="walk-sign">
+              <div class="walk-sign-board"><span id="walk-sign-text">…番道路</span></div>
+              <div class="walk-sign-posts" aria-hidden="true"><span></span><span></span></div>
+              <p id="date-label" class="walk-sr">読み込み中…</p>
             </div>
-            <button type="button" id="btn-next-day" class="nav-btn" aria-label="次の日">翌日 →</button>
+            <button type="button" id="btn-next-day" class="walk-day-btn" aria-label="次の日">›</button>
           </nav>
+          <div class="walk-today-row">
+            <button type="button" id="btn-jump-today" class="today-jump hidden">今日に戻る</button>
+          </div>
 
           <!-- 離脱・検知の記録（v20: ホームから移した。たたんでおく） -->
           <details id="stats-details" class="card stats-details">
@@ -193,9 +197,23 @@
             </div>
           </div>
 
-          <!-- Google Calendar style full day grid -->
+          <!-- v26：さんぽ道（草地の上の曲がりくねった道。予定は道の上の立ち寄り場所。中身は app.js の renderWalk） -->
+          <div id="walk-field" class="walk-field">
+            <div id="walk-path" class="walk-path" aria-label="この日の予定"></div>
+          </div>
+
+          <!-- 「編集」を押したときだけ出す：今までの時間割（長押しで上下にドラッグ） -->
           <div id="full-timeline-wrap" class="cal-wrap">
             <div id="full-timeline-grid" class="cal-grid cal-grid-full"></div>
+          </div>
+
+          <!-- v26：左下の「家」のどんぐり（ホームへ戻る） -->
+          <div class="walk-home nut-item">
+            <button type="button" id="btn-walk-home" class="nut nut-pink" aria-label="ホームに戻る">
+              <span class="nut-cap" aria-hidden="true"></span>
+              <svg class="nut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3L12 3Z" fill="currentColor"/></svg>
+            </button>
+            <span class="nut-label">家</span>
           </div>
         </div>
 
@@ -331,7 +349,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v25</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v26</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>
