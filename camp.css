@@ -1,4 +1,4 @@
-/* camp.css — 集中ガード v23：ホーム（背景は画面いっぱい・すりガラスの帯・弧に並ぶ木の実の丸ボタン）・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
+/* camp.css — 集中ガード v24：ホーム（背景は画面いっぱい・左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり）・キャラの仕草・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
 
 :root {
   --topbar-h: 58px;           /* 実際の高さは app.js が入れる */
@@ -9,15 +9,19 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
-  /* キャラの大きさと立ち位置（縦画面） */
-  --char-bottom: calc(var(--safe-b) + var(--nut-big) + 56px);
+  /* 下のどんぐり：金色のまん中の高さ（下から）と、まわりの弧の半径 */
+  --dial-cy: calc(var(--safe-b) + 14px + var(--nut-big) * 0.56);
+  --dial-r: calc(var(--nut-big) * 0.55 + var(--nut) * 0.5 + 58px);
+  /* 左上のタイマーと右上の時計の場所 */
+  --widget-w: min(62vw, 300px);
+  --clock-w: min(28vw, 116px);
+  --ring-size: 52px;
+  /* キャラの大きさと立ち位置（縦画面：どんぐりの弧より上に立つ） */
+  --char-bottom: calc(var(--dial-cy) + var(--dial-r) + var(--nut) * 0.75);
   --mini-h: min(40dvh, 88vw);
   --hino-h: min(18dvh, 40vw);
   --mini-x: 38%;
   --hino-x: 72%;
-  /* 弧（6個のどんぐり）：横の間隔と、両はしがどれだけ下がるか */
-  --arc-dx: min(calc(var(--nut) + 26px), calc((100vw - var(--safe-l) - var(--safe-r) - var(--nut) - 40px) / 5));
-  --arc-depth: 64px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,7 +55,7 @@
   height: 19px;
 }
 
-/* ホームでは上のバーを隠す（場所と更新は帯の右端、メニューは左の「設定」） */
+/* ホームでは上のバーを隠す（場所と更新は左上のタイマー、メニューは「設定」のどんぐり） */
 body.tab-now.home-live .top-bar {
   display: none;
 }
@@ -62,16 +66,16 @@ body.tab-now.home-live {
   overscroll-behavior: none;
 }
 
-/* ホームのお知らせ（通知）は「終わり」のボタンのすぐ上に浮かせる（上は弧のどんぐりがあるので） */
+/* ホームのお知らせ（通知）は左上のタイマーとお知らせの下に浮かせる（下のどんぐりにかぶらないように） */
 body.tab-now.home-live #notice-banner {
   position: fixed;
   z-index: 25;
-  left: calc(var(--safe-l) + 12px);
-  right: calc(var(--safe-r) + 12px);
-  top: auto;
-  bottom: calc(var(--safe-b) + var(--nut-big) * 1.08 + 46px);
+  left: calc(var(--safe-l) + 10px);
+  right: calc(var(--safe-r) + 10px);
+  top: calc(var(--safe-t) + 8px + var(--widget-h, 96px) + var(--notes-h, 0px) + 8px);
+  bottom: auto;
   max-width: 560px;
-  margin: 0 auto;
+  margin: 0;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
 }
 
@@ -100,7 +104,7 @@ body.tab-now.home-live #notice-banner {
   box-shadow: none;
 }
 
-/* 手前：帯・ボタン（すき間は奥のキャラに触れる） */
+/* 手前：タイマー・ボタン（すき間は奥のキャラに触れる） */
 .home-ui {
   position: fixed;
   inset: 0;
@@ -112,20 +116,18 @@ body.tab-now.home-live #notice-banner {
   pointer-events: auto;
 }
 
-/* ---------- 上の帯（すりガラス） ---------- */
+/* ---------- 左上：ウィジェット風タイマー（すりガラス） ---------- */
 
-.home-band {
+.home-widget {
   position: absolute;
   top: calc(var(--safe-t) + 8px);
   left: calc(var(--safe-l) + 10px);
-  right: calc(var(--safe-r) + 10px);
-  max-width: 620px;
-  margin: 0 auto;
+  width: var(--widget-w);
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 9px 10px 9px 14px;
-  border-radius: 18px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 8px;
+  border-radius: 20px;
   background: rgba(255, 255, 255, 0.5);
   -webkit-backdrop-filter: blur(14px) saturate(1.3);
   backdrop-filter: blur(14px) saturate(1.3);
@@ -135,64 +137,102 @@ body.tab-now.home-live #notice-banner {
 }
 
 @media (prefers-color-scheme: dark) {
-  .home-band {
+  .home-widget {
     background: rgba(24, 24, 34, 0.5);
     border-color: rgba(255, 255, 255, 0.12);
     color: #f3eee8;
   }
 }
 
-.home-band-main {
-  flex: 1 1 auto;
+.home-widget-main {
   min-width: 0;
 }
 
-.band-task {
+.home-widget-main p {
   margin: 0;
+}
+
+/* いまの作業：左に進み具合の輪、右に作業名と経過時間（大きく） */
+.w-now {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   min-width: 0;
 }
 
-.band-task + .band-task {
-  margin-top: 2px;
+.w-now-text {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.band-title {
-  font-size: 18px;
+.w-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 15px;
   font-weight: 800;
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
 }
 
-.band-time {
-  flex: 0 0 auto;
-  font-size: 17px;
+.w-time {
+  font-size: 30px;
   font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 
-.band-time.overdue {
+.w-time.overdue,
+.w-sub .overdue {
   color: var(--accent);
 }
 
-.band-flag {
+.w-ring {
+  flex: 0 0 auto;
+  width: var(--ring-size);
+  height: var(--ring-size);
+  rotate: -90deg;
+}
+
+.w-ring-bg {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.1);
+  stroke-width: 5;
+}
+
+.w-ring-fg {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.6s ease;
+}
+
+.w-ring.is-over .w-ring-fg {
+  stroke: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .w-ring-bg { stroke: rgba(255, 255, 255, 0.14); }
+}
+
+.w-flag {
   flex: 0 0 auto;
   font-size: 11px;
   font-weight: 800;
   color: var(--accent);
 }
 
-.band-flag.is-off {
+.w-flag.is-off {
   color: var(--ok);
 }
 
-.band-sub {
-  margin: 2px 0 0;
-  font-size: 13px;
+.w-sub {
+  margin-top: 3px !important;
+  font-size: 12.5px;
   font-weight: 700;
   opacity: 0.82;
   overflow: hidden;
@@ -200,25 +240,25 @@ body.tab-now.home-live #notice-banner {
   white-space: nowrap;
 }
 
-.band-pause {
+.w-pause {
   color: var(--blue);
   opacity: 1;
 }
 
-.home-band-side {
-  flex: 0 0 auto;
+/* 場所と更新は小さく（タイマーの下のはし） */
+.home-widget-side {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
 .home-mini-btn {
-  min-height: 30px;
-  min-width: 30px;
-  padding: 2px 7px;
+  min-height: 26px;
+  min-width: 26px;
+  padding: 1px 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.45);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   color: inherit;
   white-space: nowrap;
@@ -231,26 +271,36 @@ body.tab-now.home-live #notice-banner {
 }
 
 .home-place {
-  max-width: 7.5em;
+  max-width: 8em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 #home-refresh-icon {
   display: inline-block;
-  font-size: 15px;
+  font-size: 13px;
 }
 
-/* 帯の下のお知らせ（ほかの日を表示中・帰宅待ち・Tasks 未完了・離脱の理由） */
+/* 右上：時計を置く場所（いまは空。場所だけ取っておく） */
+.home-clock-slot {
+  position: absolute;
+  top: calc(var(--safe-t) + 8px);
+  right: calc(var(--safe-r) + 10px);
+  width: var(--clock-w);
+  height: var(--clock-w);
+  pointer-events: none !important;
+}
+
+/* タイマーの下のお知らせ（ほかの日を表示中・帰宅待ち・Tasks 未完了・離脱の理由） */
 .home-notes {
   position: absolute;
-  top: calc(var(--safe-t) + 8px + var(--band-h, 64px) + 6px);
+  top: calc(var(--safe-t) + 8px + var(--widget-h, 96px) + 6px);
   left: calc(var(--safe-l) + 10px);
   right: calc(var(--safe-r) + 10px);
-  max-width: 620px;
-  margin: 0 auto;
+  max-width: 560px;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
 }
 
@@ -265,7 +315,13 @@ body.tab-now.home-live #notice-banner {
 #home-notes-dynamic {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
+}
+
+.home-notes:empty,
+#home-notes-dynamic:empty {
+  display: none;
 }
 
 .home-note {
@@ -293,25 +349,43 @@ body.tab-now.home-live #notice-banner {
   color: var(--accent);
 }
 
-/* ---------- 木の実の丸ボタン ---------- */
+/* ---------- 下：金色のどんぐりと、まわりの弧を回るどんぐり ---------- */
 
-/* 帯のすぐ下に弧（まん中が上・両はしが下がる扇の形）。左から さんぽ道・研究所・設定・一時停止・再配置・おやすみ */
-.nut-arc {
+/* 左右にスワイプして回す場所（金色のまわりの扇形くらいの広さ） */
+.nut-dial {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(100vw, calc(var(--dial-r) * 2 + var(--nut) * 2.2));
+  height: calc(var(--dial-cy) + var(--dial-r) + var(--nut) * 0.75);
+  translate: -50% 0;
+  touch-action: none;
+}
+
+/* 弧の中心（金色のどんぐりのまん中）。幅＝弧の半径（app.js が測って並べる） */
+.nut-ring {
+  position: absolute;
+  left: 50%;
+  bottom: var(--dial-cy);
+  width: var(--dial-r);
+  height: 0;
+}
+
+.nut-ring .nut-item {
   position: absolute;
   left: 0;
-  right: 0;
-  top: calc(var(--safe-t) + 8px + var(--band-h, 64px) + var(--notes-h, 0px) + 10px);
-  height: 0;
+  top: 0;
+  width: calc(var(--nut) + 30px);
+  margin-left: calc((var(--nut) + 30px) / -2);
+  margin-top: calc(var(--nut) * -0.6);
+}
+
+.nut-ring .nut-item.is-off {
   pointer-events: none;
 }
 
-.nut-arc .nut-item {
-  --k: calc(var(--i) - 2.5);
-  position: absolute;
-  left: calc(50% + var(--k) * var(--arc-dx));
-  top: calc(var(--arc-depth) * var(--k) * var(--k) / 6.25);
-  translate: -50% 0;
-  pointer-events: auto;
+.nut-ring .nut-item.is-gone {
+  visibility: hidden;
 }
 
 .nut-item {
@@ -319,7 +393,6 @@ body.tab-now.home-live #notice-banner {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  width: var(--arc-dx);
 }
 
 /* お知らせの赤い点（研究所に承認待ちがあるとき） */
@@ -445,13 +518,14 @@ body.tab-now.home-live #notice-banner {
 .nut-pink   { --c1: #ffb8d6; --c2: #d4568f; }
 .nut-purple { --c1: #cfa8ff; --c2: #7444c0; }
 .nut-sky    { --c1: #a8ecff; --c2: #2b9cc4; }
+.nut-orange { --c1: #ffd09a; --c2: #d9771f; }
 .nut-gold   { --c1: #fff0a0; --c2: #d49a17; }
 
-/* 「この作業終わり」：大きめの金色 */
+/* 「この作業終わり」：大きめの金色。弧のまん中に固定 */
 .nut-main-wrap {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--safe-b) + 14px);
+  bottom: calc(var(--dial-cy) - var(--nut-big) * 0.56);
   translate: -50% 0;
 }
 
@@ -476,6 +550,45 @@ body.tab-now.home-live #notice-banner {
 .nut-item-main .nut-label {
   font-size: 14px;
   padding: 2px 12px;
+}
+
+/* v24：音（鳴き声などのオンオフと音量） */
+.sound-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sound-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.sound-name {
+  flex: 0 0 auto;
+  min-width: 7em;
+  font-weight: 800;
+}
+
+.sound-switch {
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+}
+
+.sound-vol {
+  flex: 1 1 auto;
+}
+
+.sound-vol-text {
+  flex: 0 0 3.2em;
+  text-align: right;
+}
+
+.sound-panel .btn {
+  align-self: flex-start;
 }
 
 /* 同時進行のとき「この作業終わり」で出す選択 */
@@ -692,10 +805,25 @@ body.tab-now.home-live #notice-banner {
   z-index: -1;
 }
 
+/* v24：キャラに触れる（タップで反応） */
+.stage-char {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 仕草で動かす箱（呼吸・揺れ・歩くのは外側の .stage-char） */
+.stage-act {
+  position: relative;
+  height: 100%;
+  transform-origin: 50% 100%;
+}
+
 /* 呼吸（縦に少しふくらむ）と、ゆっくりした揺れ */
 .stage-mini {
   left: var(--mini-x);
   height: var(--mini-h);
+  translate: calc(-50% + var(--walk, 0px)) 0;
+  transition: translate 2.6s ease-in-out;
   animation:
     fg-sway calc(5.5s * var(--anim-k)) ease-in-out infinite,
     fg-breath calc(3.6s * var(--anim-k)) ease-in-out infinite;
@@ -709,9 +837,61 @@ body.tab-now.home-live #notice-banner {
   animation: fg-breath calc(4.2s * var(--anim-k)) ease-in-out infinite;
 }
 
-/* ときどき少し歩く（ちょこちょこ揺れながら） */
-.stage-hino.is-walking {
+/* ときどき少し歩く（ちょこちょこ揺れながら。ミニキャラも） */
+.stage-hino.is-walking,
+.stage-mini.is-walking {
   animation: fg-hop 0.46s ease-in-out infinite;
+}
+
+.stage-mini.is-walking {
+  animation-duration: 0.58s;
+}
+
+/* ---------- v24：ときどきの仕草とタップの反応（.stage-act を動かす。集中中は出さない・視差効果を減らすでは止まる） ---------- */
+
+.stage-act.g-hop { animation: fg-g-hop 0.9s ease-out; }
+.stage-act.g-tilt { animation: fg-g-tilt 1.8s ease-in-out; transform-origin: 50% 80%; }
+.stage-act.g-look { animation: fg-g-look 1.8s ease-in-out; }
+.stage-act.g-stretch { animation: fg-g-stretch 1.9s ease-in-out; }
+.stage-act.g-jump { animation: fg-g-jump 0.62s ease-out; }
+.stage-act.g-nod { animation: fg-g-nod 0.5s ease-in-out; }
+
+@keyframes fg-g-hop {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.03, 0.95); }
+  30% { transform: translateY(-9%) scale(0.98, 1.03); }
+  48% { transform: scale(1.03, 0.96); }
+  64% { transform: translateY(-4%); }
+  80% { transform: scale(1.01, 0.98); }
+}
+
+@keyframes fg-g-tilt {
+  0%, 100% { transform: none; }
+  25%, 70% { transform: rotate(7deg); }
+}
+
+@keyframes fg-g-look {
+  0%, 100% { transform: none; }
+  18%, 36% { transform: translateX(-2%) rotate(-4deg); }
+  56%, 76% { transform: translateX(2%) rotate(4deg); }
+}
+
+@keyframes fg-g-stretch {
+  0%, 100% { transform: none; }
+  30%, 62% { transform: scale(0.96, 1.08); }
+  78% { transform: scale(1.02, 0.97); }
+}
+
+@keyframes fg-g-jump {
+  0%, 100% { transform: none; }
+  18% { transform: translateY(-12%) scale(0.96, 1.07); }
+  45% { transform: translateY(-3%); }
+  64% { transform: scale(1.05, 0.93); }
+}
+
+@keyframes fg-g-nod {
+  0%, 100% { transform: none; }
+  45% { transform: translateY(1.5%) scale(1.01, 0.98); }
 }
 
 .stage-char .stage-img,
@@ -913,53 +1093,46 @@ body.tab-now.home-live #notice-banner {
   gap: 6px;
 }
 
-/* スマホの縦画面：6個が横に並びきるよう、どんぐりを少し小さく */
+/* スマホの縦画面：どんぐりを少し小さく */
 @media (orientation: portrait) and (max-width: 499px) {
   :root {
-    --nut: 52px;
+    --nut: 54px;
   }
 }
 
-/* 背の低い縦画面（iPhone SE など）：ボタンを少し小さく */
+/* 背の低い縦画面（iPhone SE など）：ボタンとキャラを少し小さく */
 @media (orientation: portrait) and (max-height: 700px) {
   :root {
     --nut: 48px;
     --nut-big: 70px;
-    --arc-depth: 52px;
+    --dial-r: calc(var(--nut-big) * 0.55 + var(--nut) * 0.5 + 52px);
+    --mini-h: min(36dvh, 80vw);
+    --ring-size: 44px;
   }
+  .w-time { font-size: 26px; }
 }
 
-/* ---------- 横：同じ並びで弧を浅く・名前なし・キャラは真ん中に間をあけて・「終わり」は下のまん中 ---------- */
+/* ---------- 横：名前なし・下のどんぐりは同じ形・キャラはどんぐりの左右に分かれて立つ ---------- */
 
 @media (orientation: landscape) {
   :root {
     --nut: 52px;
     --nut-big: 70px;
-    --char-bottom: calc(var(--safe-b) + 6dvh);
+    --dial-r: calc(var(--nut-big) * 0.55 + var(--nut) * 0.5 + 26px);
+    --char-bottom: calc(var(--safe-b) + 5dvh);
     --mini-h: min(50dvh, 34vw);
     --hino-h: min(25dvh, 17vw);
-    --mini-x: 36%;
-    --hino-x: 67%;
-    --arc-dx: min(calc(var(--nut) + 34px), 12vw);
-    --arc-depth: 22px;
+    --mini-x: 23%;
+    --hino-x: 79%;
+    --widget-w: min(40vw, 300px);
+    --ring-size: 44px;
   }
 
   .nut-label {
     display: none;
   }
 
-  .nut-item {
-    width: auto;
-  }
-
-
-  .home-band {
-    max-width: 760px;
-    padding-top: 7px;
-    padding-bottom: 7px;
-  }
-
-  .band-title { font-size: 17px; }
+  .w-time { font-size: 24px; }
 
   .stage-bubble {
     max-width: min(46%, 420px);
@@ -985,10 +1158,15 @@ body.tab-now.home-live #notice-banner {
 
   .nut-label { font-size: 13px; }
   .nut-item-main .nut-label { font-size: 16px; }
-  .home-band { max-width: 720px; padding: 12px 14px 12px 18px; }
-  .band-title { font-size: 22px; }
-  .band-time { font-size: 21px; }
-  .band-sub { font-size: 15px; }
+  :root {
+    --widget-w: 380px;
+    --clock-w: 160px;
+    --ring-size: 68px;
+  }
+  .home-widget { padding: 14px 16px 10px; }
+  .w-title { font-size: 19px; }
+  .w-time { font-size: 40px; }
+  .w-sub { font-size: 15px; }
   .stage-bubble { zoom: 1.25; }
 }
 
@@ -997,7 +1175,6 @@ body.tab-now.home-live #notice-banner {
     --nut: 70px;
     --nut-big: 96px;
   }
-  .home-band { max-width: 900px; }
 }
 
 /* ---------- 素材の取り込み ---------- */

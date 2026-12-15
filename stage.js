@@ -1,4 +1,5 @@
-// stage.js — 集中ガード v23：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// stage.js — 集中ガード v24：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// ・v24：ポーズの切り替え（状態・できごと・気まぐれ）・ときどきの仕草（跳ねる・首をかしげる・きょろきょろ・伸び）・ミニキャラも歩く・タップで反応・鳴き声（音量）
 // ・v23：背景の絵を時間帯（草津の日の出・日の入り）で切り替え（ふわっと重ねる）。炎の根元は動かさず先だけ小さく揺らす。ミニキャラの目は白目・まぶたまで目全体
 // ・v22：炎の見つけ方を直す（濃い暖色で、絵の外に面した一番大きなかたまりだけ。クリーム色・口・体の模様は入れない。輪郭線も一緒に切り出す）
 // ・v22：ミニキャラの目を色で自動で見つけてまばたき（印を保存していないとき）。ヒノアラシはいつも目を閉じているのでまばたきしない
@@ -14,7 +15,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v23';
+  const BUILD = 'v24';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -190,7 +191,12 @@
     resizeObs: null,
     todTimer: null,
     wanderTimer: null,
-    wanderStep: 0
+    wanderStep: 0,
+    // v24：ポーズ。base＝状態に合わせたいつものポーズ（app.js が決める）、temp＝しばらくだけのポーズ（できごと・気まぐれ・タップ）
+    base: { mini: 'pose1', hino: 'hino_idle' },
+    temp: { mini: null, hino: null },
+    tempTimers: { mini: null, hino: null },
+    gestureTimer: null
   };
 
   const reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -222,8 +228,8 @@
         '</div>' +
       '</div>' +
       '<div class="stage-layer stage-chars">' +
-        '<div class="stage-char stage-mini is-sil" data-char="mini">' + SIL_MINI + '<img class="stage-img" alt="" decoding="async" /><div class="stage-lids"></div></div>' +
-        '<div class="stage-char stage-hino is-sil" data-char="hino">' + SIL_HINO + '<img class="stage-img" alt="" decoding="async" /><div class="stage-flames"></div><div class="stage-lids"></div></div>' +
+        '<div class="stage-char stage-mini is-sil" data-char="mini"><div class="stage-act">' + SIL_MINI + '<img class="stage-img" alt="" decoding="async" /><div class="stage-lids"></div></div></div>' +
+        '<div class="stage-char stage-hino is-sil" data-char="hino"><div class="stage-act">' + SIL_HINO + '<img class="stage-img" alt="" decoding="async" /><div class="stage-flames"></div><div class="stage-lids"></div></div></div>' +
       '</div>' +
       '<div class="stage-layer stage-tint"></div>' +
       '<div class="stage-layer stage-bubble-layer">' +
@@ -232,6 +238,10 @@
       '<div class="stage-corner"></div>';
     el.setAttribute('data-fire', stage.fireMode);
     el.toggleAttribute('data-calm', stage.calm);
+    // v24：キャラに触ると反応する
+    el.querySelectorAll('.stage-char').forEach((box) => {
+      box.addEventListener('click', () => onTap(box.getAttribute('data-char')));
+    });
     stage.built = true;
     if (typeof ResizeObserver === 'function') {
       stage.resizeObs = new ResizeObserver(() => layoutFrame());
@@ -1133,11 +1143,21 @@
     });
   }
 
-  // ---------- ヒノアラシがときどき少し歩いて戻る ----------
+  // ---------- ヒノアラシとミニキャラが、ときどき少し歩いて戻る（1人ずつ） ----------
+
+  function charBox(which) {
+    return stage.el ? stage.el.querySelector('.stage-char[data-char="' + which + '"]') : null;
+  }
+
+  // 寝ている・うとうとしているポーズ
+  function isAsleep(which) {
+    const p = stage.scene[which];
+    return p === 'pose6' || p === 'pose7' || p === 'hino_sleep';
+  }
 
   function canWander() {
     return stage.visible && stage.built && motionOk() && !stage.calm && document.visibilityState === 'visible' &&
-      stage.fireMode !== 'fading' && stage.scene.hino !== 'hino_sleep';
+      stage.fireMode !== 'fading';
   }
 
   function scheduleWander() {
@@ -1147,14 +1167,16 @@
       resetWander();
       return;
     }
-    stage.wanderTimer = setTimeout(wanderOnce, 22000 + Math.random() * 26000);
+    stage.wanderTimer = setTimeout(wanderOnce, 20000 + Math.random() * 24000);
   }
 
   function resetWander() {
     if (!stage.built) return;
-    const hino = stage.el.querySelector('.stage-hino');
-    hino.classList.remove('is-walking');
-    hino.style.setProperty('--walk', '0px');
+    ['mini', 'hino'].forEach((w) => {
+      const box = charBox(w);
+      box.classList.remove('is-walking');
+      box.style.setProperty('--walk', '0px');
+    });
   }
 
   function wanderOnce() {
@@ -1162,27 +1184,207 @@
       scheduleWander();
       return;
     }
-    const hino = stage.el.querySelector('.stage-hino');
+    const who = ['mini', 'hino'].filter((w) => !isAsleep(w));
+    if (!who.length) {
+      scheduleWander();
+      return;
+    }
+    const which = who[Math.floor(Math.random() * who.length)];
+    const box = charBox(which);
     const W = stage.el.clientWidth;
-    const dist = Math.round(W * (0.05 + Math.random() * 0.06)) * (Math.random() < 0.5 ? -1 : 1);
-    hino.classList.add('is-walking');
-    hino.style.setProperty('--walk', dist + 'px');
+    // ミニキャラは左寄り、ヒノアラシは右寄りに歩く（2人がぶつからないように）
+    let dist = which === 'mini'
+      ? Math.round(W * (0.03 + Math.random() * 0.04)) * (Math.random() < 0.6 ? -1 : 1)
+      : Math.round(W * (0.05 + Math.random() * 0.06)) * (Math.random() < 0.6 ? 1 : -1);
+    // 画面の外へは出ない（ミニキャラはヒノアラシのほうへ歩きすぎない）
+    const rect = box.getBoundingClientRect();
+    const roomL = Math.max(0, rect.left - 4);
+    const roomR = Math.max(0, W - rect.right - 4);
+    if (dist < 0) dist = -Math.min(-dist, roomL || (which === 'hino' ? W * 0.08 : 0));
+    else dist = Math.min(dist, which === 'mini' ? W * 0.05 : roomR);
+    if (Math.abs(dist) < 6) dist = which === 'mini' ? Math.round(W * 0.04) : -Math.round(W * 0.06);
+    box.classList.add('is-walking');
+    box.style.setProperty('--walk', Math.round(dist) + 'px');
     stage.wanderTimer = setTimeout(() => {
-      hino.classList.remove('is-walking');
+      box.classList.remove('is-walking');
       stage.wanderTimer = setTimeout(() => {
         if (!canWander()) {
           resetWander();
           scheduleWander();
           return;
         }
-        hino.classList.add('is-walking');
-        hino.style.setProperty('--walk', '0px');
+        box.classList.add('is-walking');
+        box.style.setProperty('--walk', '0px');
         stage.wanderTimer = setTimeout(() => {
-          hino.classList.remove('is-walking');
+          box.classList.remove('is-walking');
           scheduleWander();
         }, 2600);
       }, 2500 + Math.random() * 3500);
     }, 2600);
+  }
+
+  // ---------- v24：ポーズの切り替え・仕草・タップ・鳴き声 ----------
+
+  // いまのポーズ＝しばらくだけのポーズ（あれば）か、いつものポーズ
+  function refreshPoses() {
+    const sc = stage.scene;
+    ['mini', 'hino'].forEach((w) => {
+      const want = stage.temp[w] || stage.base[w];
+      if (sc[w] === want) return;
+      sc[w] = want;
+      if (stage.built) applyChar(w, want, w === 'mini' ? 'pose1' : 'hino_idle');
+    });
+    if (stage.built) updateFrameTimer();
+  }
+
+  // しばらくだけ別のポーズにする（その絵を取り込んでいなければ何もしない）
+  function flashPose(which, key, ms) {
+    if (!resolveSlot(key, null)) return false;
+    clearTimeout(stage.tempTimers[which]);
+    stage.temp[which] = key;
+    refreshPoses();
+    stage.tempTimers[which] = setTimeout(() => {
+      stage.temp[which] = null;
+      refreshPoses();
+    }, ms || 3000);
+    return true;
+  }
+
+  // 仕草：跳ねる（g-hop）・首をかしげる（g-tilt）・きょろきょろ（g-look）・伸び（g-stretch）・びっくり（g-jump）・小さくうなずく（g-nod）
+  const GESTURE_CLASSES = ['g-hop', 'g-tilt', 'g-look', 'g-stretch', 'g-jump', 'g-nod'];
+  function gesture(which, name) {
+    if (!stage.built || !motionOk()) return;
+    const box = charBox(which);
+    if (!box || box.classList.contains('is-walking')) return;
+    const act = box.querySelector('.stage-act');
+    GESTURE_CLASSES.forEach((c) => act.classList.remove(c));
+    void act.offsetWidth;
+    act.classList.add(name);
+    clearTimeout(act._gestureTimer);
+    act._gestureTimer = setTimeout(() => act.classList.remove(name), 2400);
+  }
+
+  function canGesture() {
+    return stage.visible && stage.built && motionOk() && !stage.calm && document.visibilityState === 'visible';
+  }
+
+  function scheduleGesture() {
+    clearTimeout(stage.gestureTimer);
+    stage.gestureTimer = null;
+    if (!canGesture()) return;
+    stage.gestureTimer = setTimeout(gestureOnce, 14000 + Math.random() * 22000);
+  }
+
+  // ときどき：仕草か、気まぐれのポーズ（手を振る・応援・喜ぶ）
+  function gestureOnce() {
+    if (canGesture()) {
+      const who = ['mini', 'hino'].filter((w) => !isAsleep(w));
+      if (who.length) {
+        const which = who[Math.floor(Math.random() * who.length)];
+        let done = false;
+        if (Math.random() < 0.3) {
+          done = which === 'mini'
+            ? flashPose('mini', Math.random() < 0.5 ? 'pose3' : 'pose4', 3500)
+            : flashPose('hino', 'hino_happy', 3500);
+        }
+        if (!done) {
+          const list = which === 'hino' ? ['g-hop', 'g-tilt', 'g-look', 'g-stretch'] : ['g-hop', 'g-tilt', 'g-look', 'g-stretch'];
+          gesture(which, list[Math.floor(Math.random() * list.length)]);
+        }
+      }
+    }
+    scheduleGesture();
+  }
+
+  // タップ：びっくり・跳ねる（ヒノアラシは鳴く）。集中中は小さくうなずくだけで鳴かない。寝ているときも小さく
+  function onTap(which) {
+    if (!stage.visible) return;
+    if (stage.calm || isAsleep(which)) {
+      gesture(which, 'g-nod');
+      return;
+    }
+    gesture(which, Math.random() < 0.5 ? 'g-jump' : 'g-hop');
+    if (which === 'hino') {
+      flashPose('hino', 'hino_tap', 1600);
+      playVoice(false);
+    }
+  }
+
+  // できごとに合わせて（app.js から）：done＝完了／morning＝おはよう／start＝始まり／break＝休憩／error＝通信エラー
+  function react(kind) {
+    if (!stage.built) return;
+    if (kind === 'done') {
+      flashPose('mini', 'pose4', 5000);
+      flashPose('hino', 'hino_happy', 5000);
+      gesture('mini', 'g-hop');
+      gesture('hino', 'g-hop');
+    } else if (kind === 'morning') {
+      flashPose('mini', 'pose3', 4500);
+      gesture('hino', 'g-stretch');
+    } else if (kind === 'start') {
+      flashPose('mini', 'pose4', 2500);
+    } else if (kind === 'break') {
+      gesture('mini', 'g-stretch');
+    } else if (kind === 'error') {
+      flashPose('mini', 'pose8', 5000);
+      gesture('mini', 'g-tilt');
+    }
+  }
+
+  // 鳴き声：オンオフと音量はこの端末に保存（iPhone は音量を Web Audio で変える）
+  const SOUND_KEY = 'fg_sound_v1';
+  function soundSettings() {
+    try {
+      const v = JSON.parse(localStorage.getItem(SOUND_KEY) || 'null');
+      if (v && typeof v.on === 'boolean') return { on: v.on, vol: Math.max(0, Math.min(1, Number(v.vol))) || 0 };
+    } catch (e) {}
+    return { on: true, vol: 0.6 };
+  }
+
+  function setSoundSettings(next) {
+    const cur = soundSettings();
+    const v = { on: next && typeof next.on === 'boolean' ? next.on : cur.on, vol: next && next.vol != null ? Math.max(0, Math.min(1, Number(next.vol) || 0)) : cur.vol };
+    try { localStorage.setItem(SOUND_KEY, JSON.stringify(v)); } catch (e) {}
+    return v;
+  }
+
+  let audioCtx = null;
+  const voiceBuffers = new Map();
+  function hasVoice() {
+    return Boolean(stage.index && (stage.index.get('hino_voice') || []).length);
+  }
+
+  // force：試しに鳴らす（オフでも鳴らす）。鳴らせたら true
+  function playVoice(force) {
+    const st = soundSettings();
+    if ((!st.on && !force) || st.vol <= 0 || !hasVoice()) return Promise.resolve(false);
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return Promise.resolve(false);
+    // 触ったその場で作る・起こす（iPhone は触ったときでないと鳴らせない）
+    try {
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+    const list = stage.index.get('hino_voice');
+    const id = 'hino_voice:' + list[Math.floor(Math.random() * list.length)];
+    const getBuf = voiceBuffers.has(id)
+      ? Promise.resolve(voiceBuffers.get(id))
+      : urlFor(id).then((url) => (url ? fetch(url).then((r) => r.arrayBuffer()) : null))
+        .then((ab) => (ab ? new Promise((ok, ng) => audioCtx.decodeAudioData(ab, ok, ng)) : null))
+        .then((buf) => { if (buf) voiceBuffers.set(id, buf); return buf; });
+    return getBuf.then((buf) => {
+      if (!buf) return false;
+      const src = audioCtx.createBufferSource();
+      const gain = audioCtx.createGain();
+      gain.gain.value = st.vol;
+      src.buffer = buf;
+      src.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start();
+      return true;
+    }).catch(() => false);
   }
 
   // ---------- 動かす・止める（見えていないとき・視差効果を減らす・画面を閉じているときは止める） ----------
@@ -1209,10 +1411,13 @@
     }
     if (live) {
       if (!stage.wanderTimer) scheduleWander();
+      if (!stage.gestureTimer) scheduleGesture();
     } else {
       clearTimeout(stage.wanderTimer);
       stage.wanderTimer = null;
       resetWander();
+      clearTimeout(stage.gestureTimer);
+      stage.gestureTimer = null;
     }
   }
 
@@ -1259,12 +1464,15 @@
     if (on) layoutFrame();
   }
 
+  // いつものポーズ（mini・hino）を決める。しばらくだけのポーズが出ているときは、それが終わってから変わる
   function setScene(next) {
-    const sc = stage.scene;
-    const changed = Object.keys(next || {}).some((k) => next[k] && next[k] !== sc[k]);
-    if (!changed) return;
-    Object.assign(sc, next);
-    applyScene();
+    next = next || {};
+    ['mini', 'hino'].forEach((w) => { if (next[w]) stage.base[w] = next[w]; });
+    if (next.bg && next.bg !== stage.scene.bg) {
+      stage.scene.bg = next.bg;
+      if (stage.built) applyBg();
+    }
+    refreshPoses();
   }
 
   // v20：火の大きさ（big＝応援・喜ぶ／normal／calm＝集中中／fading＝おやすみ）
@@ -1288,6 +1496,7 @@
     }
     updateFrameTimer();
     scheduleWander();
+    scheduleGesture();
   }
 
   function say(text, ms) {
@@ -1362,6 +1571,12 @@
     setVisible: setVisible,
     setScene: setScene,
     getScene: () => Object.assign({}, stage.scene),
+    // v24：できごとへの反応・しばらくだけのポーズ・仕草・鳴き声
+    react: react,
+    flashPose: flashPose,
+    gesture: gesture,
+    tap: onTap,
+    sound: { get: soundSettings, set: setSoundSettings, play: playVoice, hasVoice: hasVoice },
     say: say,
     setFire: setFire,
     getFire: () => stage.fireMode,

@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v23（背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v24（ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v23';
+  const APP_BUILD = 'v24';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -812,6 +812,7 @@
       } else {
         showToast(err.message || '更新に失敗しました。', { isError: true });
         speak('error', {});
+        if (window.FGStage && window.FGStage.react) window.FGStage.react('error');
       }
       renderAll();
     } finally {
@@ -1785,6 +1786,9 @@
     const model = computeActiveModels();
     state.lastRenderSignature = buildRenderSignature(model);
     speakOnChange(model);
+    // v24：再配置はさんぽ道の中に移した（表示している日が今日のときだけ押せる）
+    homeEnabled.shift = Boolean(model.isToday);
+    applyHomeButtonsDisabled();
 
     renderTopStatus(model);
     renderPlaceBadge();
@@ -1797,7 +1801,7 @@
     }
   }
 
-  // ---------- ホーム（v20：背景は画面いっぱい・上の帯・左右と下の木の実ボタン） ----------
+  // ---------- ホーム（v20：背景は画面いっぱい。v24：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり） ----------
 
   // 経過時間：実行中のブロックは始まった時刻（startedAt）から、なければ予定の開始時刻から
   function blockElapsedSec(b, nowMs) {
@@ -1912,7 +1916,11 @@
     speech.prev = cur;
     if (!prev || prev.date !== cur.date) return;
     const ev = speechEventFor(prev, cur, model);
-    if (ev) speak(ev.kind, ev);
+    if (ev) {
+      speak(ev.kind, ev);
+      // v24：キャラもポーズや仕草で反応する
+      if (window.FGStage && window.FGStage.react) window.FGStage.react(ev.kind);
+    }
   }
 
   // v21：研究所のどんぐりの赤い点（承認待ちの件数）。いまは件数の情報が集中ガードにないので出さない
@@ -1940,42 +1948,48 @@
     const paused = isPausedNow();
     const beforeStart = homeIsBeforeStart(model);
 
-    // ---- 上の帯：いまの作業・経過時間・次の予定 ----
+    // ---- 左上のタイマー：いまの作業・経過時間（大きく）・予定の長さに対する進み具合の輪・次の予定 ----
+    const head = (title, extra) => '<p class="w-title">' + title + (extra || '') + '</p>';
     let main = '';
     if (!model.isToday) {
-      main += '<p class="band-task"><span class="band-title">' + escHtml(dateLabel(state.date)) + '</span></p>';
+      main += head(escHtml(dateLabel(state.date)));
     } else if (beforeStart) {
       const midnightWaitNote = state.justEndedPrevMidnight && isMidnightWindowNow();
-      main += '<p class="band-task"><span class="band-title">' + (midnightWaitNote ? 'おやすみ済み。今日は4:00から' : 'まだ始まっていません') + '</span></p>';
+      main += head(midnightWaitNote ? 'おやすみ済み。今日は4:00から' : 'まだ始まっていません');
     } else if (ds && ds.dayEnded) {
-      main += '<p class="band-task"><span class="band-title">おやすみ中</span>' +
-        (ds.sleptAt ? '<span class="band-time mono">' + escHtml(fmtDateTime(ds.sleptAt)) + '〜</span>' : '') + '</p>';
+      main += head('おやすみ中');
+      if (ds.sleptAt) main += '<p class="w-sub mono">' + escHtml(fmtDateTime(ds.sleptAt)) + '〜</p>';
     } else if (running.length > 0) {
-      running.slice(0, 3).forEach((b) => {
-        const over = remainingSecForBlock(b, model.nowMs) < 0;
-        main +=
-          '<p class="band-task">' +
-            '<span class="band-title">' + escHtml(b.title) + '</span>' +
-            '<span class="band-time mono' + (over ? ' overdue' : '') + '" data-elapsed-id="' + b.id + '">' + fmtElapsed(blockElapsedSec(b, model.nowMs)) + '</span>' +
-          '</p>';
+      const b = running[0];
+      const over = remainingSecForBlock(b, model.nowMs) < 0;
+      main +=
+        '<div class="w-now">' +
+          homeRingSvg(b, model.nowMs) +
+          '<div class="w-now-text">' +
+            '<p class="w-title">' + escHtml(b.title) + '</p>' +
+            '<p class="w-time mono' + (over ? ' overdue' : '') + '" data-elapsed-id="' + b.id + '">' + fmtElapsed(blockElapsedSec(b, model.nowMs)) + '</p>' +
+          '</div>' +
+        '</div>';
+      running.slice(1, 3).forEach((o) => {
+        const ov = remainingSecForBlock(o, model.nowMs) < 0;
+        main += '<p class="w-sub w-also">＋ ' + escHtml(o.title) + ' <span class="mono' + (ov ? ' overdue' : '') + '" data-elapsed-id="' + o.id + '">' + fmtElapsed(blockElapsedSec(o, model.nowMs)) + '</span></p>';
       });
-      if (running.length > 3) main += '<p class="band-sub">ほか ' + (running.length - 3) + '件 同時進行中</p>';
+      if (running.length > 3) main += '<p class="w-sub">ほか ' + (running.length - 3) + '件 同時進行中</p>';
     } else if (ds && ds.awaitingSleep) {
-      main += '<p class="band-task"><span class="band-title">おやすみ待ち</span>' +
-        (model.nowMin >= 22 * 60 ? '<span class="band-flag">引き戻しON</span>' : '') + '</p>';
+      main += head('おやすみ待ち', model.nowMin >= 22 * 60 ? '<span class="w-flag">引き戻しON</span>' : '');
     } else {
-      main += '<p class="band-task"><span class="band-title">エアポケット</span><span class="band-flag is-off">引き戻しOFF</span></p>';
+      main += head('エアポケット', '<span class="w-flag is-off">引き戻しOFF</span>');
     }
     if (model.nextBlock) {
-      main += '<p class="band-sub">次：' + escHtml(model.nextBlock.title) + ' <span class="mono">' + fmtMin(model.nextBlock.startMinutes) + '〜</span></p>';
+      main += '<p class="w-sub">次：' + escHtml(model.nextBlock.title) + ' <span class="mono">' + fmtMin(model.nextBlock.startMinutes) + '〜</span></p>';
     }
     if (paused) {
       const remSec = Math.max(0, Math.round((state.detectionStatus.pausedUntilMs - Date.now()) / 1000));
-      main += '<p class="band-sub band-pause" id="pause-countdown-text">一時停止中（残り ' + escHtml(fmtDurationSec(remSec)) + '）</p>';
+      main += '<p class="w-sub w-pause" id="pause-countdown-text">一時停止中（残り ' + escHtml(fmtDurationSec(remSec)) + '）</p>';
     }
-    $('home-band-main').innerHTML = main;
+    $('home-widget-main').innerHTML = main;
 
-    // ---- 帯の下のお知らせ ----
+    // ---- タイマーの下のお知らせ ----
     const unreasoned = state.departures.filter((d) => d.returnedAt != null && !d.reason);
     let notes = renderHeldBannerHtml(model) + renderUnsyncedTasksBannerHtml();
     if (unreasoned.length > 0) {
@@ -1988,21 +2002,21 @@
     const reasonNote = $('home-reason-note');
     if (reasonNote) reasonNote.addEventListener('click', () => openReasonModal(unreasoned[0].id));
 
-    // ---- 右：一時停止／再配置／おやすみ ----
+    // ---- 回るどんぐり：一時停止／おやすみ／音（再配置はさんぽ道の中） ----
     const det = state.detectionStatus;
     const used = det ? (det.pauseCountToday || 0) : 0;
     const max = det ? (det.pauseMaxPerDay || 3) : 3;
     const dayLive = Boolean(model.isToday && ds && ds.dayStarted && !ds.dayEnded);
     homeEnabled.pause = model.isToday && (paused || used < max);
-    homeEnabled.shift = model.isToday;
     homeEnabled.sleep = dayLive;
+    updateSoundNut();
     $('home-pause-label').textContent = paused ? '解除' : (det && used >= max ? '一時停止(上限)' : '一時停止');
     $('home-btn-pause').setAttribute('aria-label', paused ? '一時停止を解除' : '一時停止30分' + (det ? '（今日 ' + used + '/' + max + '）' : ''));
     $('home-pause-ico').innerHTML = paused
       ? '<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/>'
       : '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>';
 
-    // ---- 下：この作業終わり／おはよう ----
+    // ---- 下のまん中：この作業終わり／おはよう ----
     const wrap = document.querySelector('.nut-main-wrap');
     let label = '';
     let icon = '';
@@ -2027,11 +2041,227 @@
 
     const fireMode = homeFireMode(model);
     if (window.FGStage && window.FGStage.setFire) window.FGStage.setFire(fireMode);
+    // v24：状態に合わせたいつものポーズ
+    if (window.FGStage && window.FGStage.setScene) window.FGStage.setScene(homePoses(model, beforeStart));
     // 集中中は動きを小さく・ゆっくり
     if (window.FGStage && window.FGStage.setCalm) window.FGStage.setCalm(fireMode === 'calm');
     const pending = labPendingCount();
     setNutBadge('tab-lab', pending > 0);
     $('tab-lab').setAttribute('aria-label', pending > 0 ? '研究所（お知らせあり）' : '研究所');
+    layoutNutRing();
+  }
+
+  // 進み具合の輪（予定の長さに対する経過。予定の終わりを過ぎたら赤）
+  function blockProgress(b, nowMs) {
+    const total = Math.max(60, (Number(b.durationMinutes) || 0) * 60);
+    const el = blockElapsedSec(b, nowMs);
+    return { pct: Math.min(100, Math.round((el / total) * 1000) / 10), over: remainingSecForBlock(b, nowMs) < 0 };
+  }
+
+  function homeRingSvg(b, nowMs) {
+    const p = blockProgress(b, nowMs);
+    return '<svg class="w-ring' + (p.over ? ' is-over' : '') + '" viewBox="0 0 48 48" data-ring-id="' + b.id + '" aria-hidden="true">' +
+      '<circle class="w-ring-bg" cx="24" cy="24" r="20"/>' +
+      '<circle class="w-ring-fg" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="' + p.pct + ' 100"/>' +
+    '</svg>';
+  }
+
+  // v24：状態に合わせたいつものポーズ（その絵を取り込んでいなければ stage.js が待機の絵にする）
+  // ミニキャラ：pose1 待機／pose2 起きる／pose5 勉強／pose6 うとうと／pose7 寝る（できごとの pose3・4・8 は stage.js の react）
+  function homePoses(model, beforeStart) {
+    const ds = state.dayState;
+    if (!model.isToday) return { mini: 'pose1', hino: 'hino_idle' };
+    if (ds && ds.dayEnded) return { mini: 'pose7', hino: 'hino_sleep' };
+    if (beforeStart) return { mini: 'pose2', hino: 'hino_idle' };
+    if (model.runningBlocks.some((b) => b.mode === 'focus' || b.mode === 'search' || b.mode === 'paper')) return { mini: 'pose5', hino: 'hino_idle' };
+    if (ds && ds.awaitingSleep) return { mini: 'pose6', hino: 'hino_idle' };
+    return { mini: 'pose1', hino: 'hino_idle' };
+  }
+
+  // ---------- v24：下のどんぐり（金色の「この作業終わり」のまわりの弧の上を回る） ----------
+  // 並べる順。最初に見えるのは先頭の3つ（左・上・右）。1行足せばどんぐりが増える
+  //   id：ボタンの id（押したときの処理は、id で結びつけてあるか onClick に書く）
+  //   label：名前　color：どんぐりの色（camp.css の .nut-○○）　icon：24×24 の SVG の中身　labelId：名前を書きかえるときの id
+  const SOUND_ICON_ON = '<path fill="currentColor" d="M4 9h4l5-4.5v15L8 15H4V9Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+  const SOUND_ICON_OFF = '<path fill="currentColor" d="M4 9h4l5-4.5v15L8 15H4V9Z"/><path d="m16 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+  const HOME_NUTS = [
+    { id: 'tab-lab', label: '研究所', color: 'purple', icon: '<path d="M9 3h6v2h-1v4.6l5.4 9A2.2 2.2 0 0 1 17.5 22h-11a2.2 2.2 0 0 1-1.9-3.4l5.4-9V5H9V3Zm-1.5 15h9l-2.6-4.4h-3.8L7.5 18Z" fill="currentColor"/>' },
+    { id: 'tab-timeline', label: 'さんぽ道', color: 'green', icon: '<ellipse cx="8" cy="16.5" rx="2.8" ry="3.6" fill="currentColor"/><ellipse cx="16" cy="9" rx="2.8" ry="3.6" fill="currentColor"/><circle cx="5.4" cy="11.6" r="1.2" fill="currentColor"/><circle cx="18.6" cy="4.2" r="1.2" fill="currentColor"/>' },
+    { id: 'home-btn-settings', label: '設定', color: 'sky', icon: '<path fill="currentColor" fill-rule="evenodd" d="M10.6 2h2.8l.5 2.6c.7.2 1.3.5 1.9.9l2.3-1.4 2 2-1.4 2.3c.4.6.7 1.2.9 1.9l2.6.5v2.8l-2.6.5c-.2.7-.5 1.3-.9 1.9l1.4 2.3-2 2-2.3-1.4c-.6.4-1.2.7-1.9.9l-.5 2.6h-2.8l-.5-2.6c-.7-.2-1.3-.5-1.9-.9l-2.3 1.4-2-2 1.4-2.3c-.4-.6-.7-1.2-.9-1.9L2 13.4v-2.8l2.6-.5c.2-.7.5-1.3.9-1.9L4.1 5.9l2-2 2.3 1.4c.6-.4 1.2-.7 1.9-.9L10.6 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>' },
+    { id: 'home-btn-pause', label: '一時停止', color: 'blue', labelId: 'home-pause-label', icon: '<g id="home-pause-ico"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></g>' },
+    { id: 'home-btn-sleep', label: 'おやすみ', color: 'pink', icon: '<path fill="currentColor" d="M20.5 15A8.6 8.6 0 0 1 9 3.5a8.6 8.6 0 1 0 11.5 11.5Z"/>' },
+    { id: 'home-btn-sound', label: '音', color: 'orange', labelId: 'home-sound-label', icon: '<g id="home-sound-ico">' + SOUND_ICON_ON + '</g>', onClick: () => openSoundPanel() }
+  ];
+  const NUT_STEP_DEG = 58;   // となりのどんぐりとの角度（左・上・右の3つが見える）
+  const nutRing = { pos: 1, anim: 0, drag: null, suppressClick: false };
+  const homeReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  function buildNutRing() {
+    const el = $('nut-ring');
+    if (!el || el.childElementCount) return;
+    HOME_NUTS.forEach((nut) => {
+      const item = document.createElement('div');
+      item.className = 'nut-item';
+      item.innerHTML =
+        '<button type="button" id="' + nut.id + '" class="nut nut-' + nut.color + '" aria-label="' + escHtml(nut.label) + '">' +
+          '<span class="nut-cap" aria-hidden="true"></span>' +
+          '<svg class="nut-ico" viewBox="0 0 24 24" aria-hidden="true">' + nut.icon + '</svg>' +
+        '</button>' +
+        '<span class="nut-label"' + (nut.labelId ? ' id="' + nut.labelId + '"' : '') + '>' + escHtml(nut.label) + '</span>';
+      if (nut.onClick) item.querySelector('button').addEventListener('click', nut.onClick);
+      el.appendChild(item);
+    });
+    bindNutDial();
+    layoutNutRing();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => layoutNutRing()).observe(el);
+  }
+
+  // i 番目のどんぐりが、まん中（上）からいくつ横にあるか（-n/2 〜 n/2。最後まで行くと最初に戻る）
+  function nutRel(i, pos) {
+    const n = HOME_NUTS.length;
+    let r = (((i - pos) % n) + n) % n;
+    if (r > n / 2) r -= n;
+    return r;
+  }
+
+  function layoutNutRing() {
+    const el = $('nut-ring');
+    if (!el) return;
+    const R = el.offsetWidth || 110;   // 弧の半径（camp.css の --dial-r を幅にしてある）
+    Array.from(el.children).forEach((item, i) => {
+      const rel = nutRel(i, nutRing.pos);
+      const a = (rel * NUT_STEP_DEG * Math.PI) / 180;
+      item.style.transform = 'translate(' + (Math.sin(a) * R).toFixed(1) + 'px, ' + (-Math.cos(a) * R).toFixed(1) + 'px)';
+      // 見えるのは左・上・右の3つだけ（回している途中だけ、入ってくる・出ていくものが少し見える）
+      const op = Math.max(0, Math.min(1, (1.5 - Math.abs(rel)) / 0.5));
+      item.style.opacity = op >= 1 ? '' : op.toFixed(2);
+      const on = Math.abs(rel) <= 1.02;
+      item.classList.toggle('is-off', !on);
+      item.classList.toggle('is-gone', op <= 0);
+      const btn = item.querySelector('button');
+      btn.tabIndex = on ? 0 : -1;
+      if (on) item.removeAttribute('aria-hidden');
+      else item.setAttribute('aria-hidden', 'true');
+    });
+  }
+
+  function rotateNutsTo(target) {
+    cancelAnimationFrame(nutRing.anim);
+    const n = HOME_NUTS.length;
+    const finish = () => {
+      nutRing.pos = ((Math.round(target) % n) + n) % n;
+      layoutNutRing();
+    };
+    const from = nutRing.pos;
+    if ((homeReduce && homeReduce.matches) || Math.abs(target - from) < 0.001) {
+      finish();
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / 260);
+      const e = 1 - Math.pow(1 - t, 3);
+      nutRing.pos = from + (target - from) * e;
+      layoutNutRing();
+      if (t < 1) nutRing.anim = requestAnimationFrame(step);
+      else finish();
+    };
+    nutRing.anim = requestAnimationFrame(step);
+  }
+
+  // 左右にスワイプで回す（指についてくる。離すと近いところで止まる）。キーボードは ← →
+  function bindNutDial() {
+    const dial = document.querySelector('.nut-dial');
+    if (!dial) return;
+    dial.addEventListener('pointerdown', (ev) => {
+      if (ev.button > 0) return;
+      cancelAnimationFrame(nutRing.anim);
+      nutRing.drag = { x: ev.clientX, y: ev.clientY, pos: nutRing.pos, id: ev.pointerId, moved: false };
+    });
+    dial.addEventListener('pointermove', (ev) => {
+      const d = nutRing.drag;
+      if (!d || ev.pointerId !== d.id) return;
+      const dx = ev.clientX - d.x;
+      if (!d.moved) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(ev.clientY - d.y)) return;
+        d.moved = true;
+        try { dial.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+      const R = $('nut-ring').offsetWidth || 110;
+      nutRing.pos = d.pos - dx / ((R * NUT_STEP_DEG * Math.PI) / 180);
+      layoutNutRing();
+    });
+    const end = (ev) => {
+      const d = nutRing.drag;
+      if (!d || ev.pointerId !== d.id) return;
+      nutRing.drag = null;
+      if (!d.moved) return;
+      // 回したあとの「押した」は取り消す
+      nutRing.suppressClick = true;
+      setTimeout(() => { nutRing.suppressClick = false; }, 400);
+      const moved = nutRing.pos - d.pos;
+      let target = Math.round(nutRing.pos);
+      if (target === Math.round(d.pos) && Math.abs(moved) > 0.18) target = Math.round(d.pos) + Math.sign(moved);
+      rotateNutsTo(target);
+    };
+    dial.addEventListener('pointerup', end);
+    dial.addEventListener('pointercancel', end);
+    dial.addEventListener('click', (ev) => {
+      if (!nutRing.suppressClick) return;
+      nutRing.suppressClick = false;
+      ev.stopPropagation();
+      ev.preventDefault();
+    }, true);
+    dial.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault();
+      rotateNutsTo(Math.round(nutRing.pos) + (ev.key === 'ArrowRight' ? 1 : -1));
+    });
+  }
+
+  // ---------- v24：音（鳴き声などのオンオフと音量。この端末に保存） ----------
+
+  function updateSoundNut() {
+    const S = window.FGStage && window.FGStage.sound;
+    const ico = $('home-sound-ico');
+    if (!S || !ico) return;
+    const st = S.get();
+    const on = st.on && st.vol > 0;
+    ico.innerHTML = on ? SOUND_ICON_ON : SOUND_ICON_OFF;
+    $('home-sound-label').textContent = on ? '音' : '音オフ';
+    $('home-btn-sound').setAttribute('aria-label', on ? '音（いまはオン）' : '音（いまはオフ）');
+  }
+
+  function openSoundPanel() {
+    const S = window.FGStage && window.FGStage.sound;
+    if (!S) return;
+    const st = S.get();
+    $('detail-title').textContent = '音';
+    $('detail-body').innerHTML =
+      '<div class="sound-panel">' +
+        '<label class="sound-row"><span class="sound-name">鳴き声などの音</span><input type="checkbox" id="sound-on" class="sound-switch" role="switch"' + (st.on ? ' checked' : '') + ' /></label>' +
+        '<label class="sound-row"><span class="sound-name">音量</span><input type="range" id="sound-vol" class="sound-vol" min="0" max="100" step="5" value="' + Math.round(st.vol * 100) + '" /><span id="sound-vol-text" class="mono sound-vol-text">' + Math.round(st.vol * 100) + '%</span></label>' +
+        '<p class="dim-text-xs">ヒノアラシに触ると鳴きます。集中中とおやすみ中は鳴きません。鳴き声は「素材の取り込み」で入れたものを使います。</p>' +
+        '<button type="button" id="sound-test" class="btn btn-sm btn-outline">試しに鳴らす</button>' +
+      '</div>';
+    $('sound-on').addEventListener('change', (e) => {
+      S.set({ on: e.target.checked });
+      updateSoundNut();
+    });
+    $('sound-vol').addEventListener('input', (e) => {
+      const v = S.set({ vol: Number(e.target.value) / 100 });
+      $('sound-vol-text').textContent = Math.round(v.vol * 100) + '%';
+      updateSoundNut();
+    });
+    $('sound-test').addEventListener('click', () => {
+      S.play(true).then((ok) => {
+        if (ok) return;
+        if (!S.hasVoice()) showToast('鳴き声がまだ取り込まれていません（設定 → 素材の取り込み）。');
+        else if (S.get().vol <= 0) showToast('音量が 0% です。');
+        else showToast('鳴らせませんでした（この端末で鳴らせない形式かもしれません）。', { isError: true });
+      });
+    });
+    $('detail-modal').classList.remove('hidden');
   }
 
   // 同時進行のとき「この作業終わり」：どれを終えるか選ぶ（各ブロックを別々に終えられるのは今まで通り）
@@ -2074,7 +2304,7 @@
       else doPauseDetection();
     });
     $('home-btn-shift').addEventListener('click', () => {
-      // 大きなボタンなので、押し間違いに備えて確かめる
+      // 押し間違いに備えて確かめる（v24：さんぽ道の中に移した）
       if (!window.confirm('残りのブロックを、いまの時刻から並べ直しますか？（再配置）')) return;
       doShiftDay();
     });
@@ -3286,13 +3516,23 @@
       el.classList.toggle('overdue', rem < 0);
     });
 
-    // ホームの帯：経過時間（+mm:ss）
+    // ホームの左上のタイマー：経過時間（+mm:ss）
     document.querySelectorAll('[data-elapsed-id]').forEach((el) => {
       const id = Number(el.getAttribute('data-elapsed-id'));
       const blk = state.blocks.find((b) => b.id === id);
       if (!blk) return;
       el.textContent = fmtElapsed(blockElapsedSec(blk, model.nowMs));
       el.classList.toggle('overdue', remainingSecForBlock(blk, model.nowMs) < 0);
+    });
+
+    // v24：左上のタイマーの進み具合の輪
+    document.querySelectorAll('[data-ring-id]').forEach((el) => {
+      const id = Number(el.getAttribute('data-ring-id'));
+      const blk = state.blocks.find((b) => b.id === id);
+      if (!blk) return;
+      const p = blockProgress(blk, model.nowMs);
+      el.querySelector('.w-ring-fg').setAttribute('stroke-dasharray', p.pct + ' 100');
+      el.classList.toggle('is-over', p.over);
     });
 
     // 一時停止カウントダウン
@@ -3539,15 +3779,15 @@
     if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(bar);
     else window.addEventListener('resize', apply);
 
-    // v20：ホームの帯の高さ（お知らせ・横画面のボタン列を帯のすぐ下に置くため）
-    const band = document.querySelector('.home-band');
-    if (band) {
-      const applyBand = () => { if (band.offsetHeight) document.documentElement.style.setProperty('--band-h', band.offsetHeight + 'px'); };
-      applyBand();
-      if (typeof ResizeObserver === 'function') new ResizeObserver(applyBand).observe(band);
-      else window.addEventListener('resize', applyBand);
+    // v24：左上のタイマーの高さ（お知らせをそのすぐ下に置くため）
+    const widget = document.querySelector('.home-widget');
+    if (widget) {
+      const applyWidget = () => { if (widget.offsetHeight) document.documentElement.style.setProperty('--widget-h', widget.offsetHeight + 'px'); };
+      applyWidget();
+      if (typeof ResizeObserver === 'function') new ResizeObserver(applyWidget).observe(widget);
+      else window.addEventListener('resize', applyWidget);
     }
-    // v21：帯の下のお知らせの高さ（弧のどんぐりをその下に置く）
+    // v21：お知らせの高さ（通知をその下に置く）
     const notes = document.getElementById('home-notes');
     if (notes && typeof ResizeObserver === 'function') {
       new ResizeObserver(() => document.documentElement.style.setProperty('--notes-h', (notes.offsetHeight ? notes.offsetHeight + 6 : 0) + 'px')).observe(notes);
@@ -3559,6 +3799,7 @@
     if (checkFileVersionsOnBoot() === 'reloading') return;
     state.timelineZoom = loadTimelineZoom();
     registerServiceWorker();
+    buildNutRing();
     watchTopBarHeight();
     bindGlobalEvents();
     updateMenuModalFields();
