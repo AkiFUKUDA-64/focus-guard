@@ -1,16 +1,18 @@
-// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v18）
+// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v19）
+// 画面のファイルは ?v=19 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
 // 絵と音の素材はここに入れません（端末の IndexedDB にだけある）。
-const CACHE_NAME = 'focus-guard-shell-v18';
+const CACHE_NAME = 'focus-guard-shell-v19';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './camp.css',
-  './app.js',
-  './stage.js',
-  './asset-import.js',
-  './config.js',
+  './style.css?v=19',
+  './camp.css?v=19',
+  './app.js?v=19',
+  './stage.js?v=19',
+  './asset-import.js?v=19',
+  './asset-process.js?v=19',
+  './config.js?v=19',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -47,6 +49,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (/\/version\.json$/.test(url.pathname)) return;   // 「更新」の確認用。毎回ネットから・キャッシュしない
 
   event.respondWith(
     fetch(req, { cache: 'no-cache' })
@@ -57,6 +60,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' }))
   );
 });

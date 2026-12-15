@@ -9,6 +9,9 @@
   // 素材の名前の表の版（名前を足したり変えたりしたら上げる）
   const MANIFEST_VERSION = 1;
 
+  // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
+  const BUILD = 'v19';
+
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
   const SLOTS = [
@@ -365,7 +368,7 @@
     if (importLoader) return importLoader;
     importLoader = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = './asset-import.js';
+      s.src = './asset-import.js?v=' + BUILD;
       s.onload = () => (window.FGAssetImport ? resolve(window.FGAssetImport) : reject(new Error('取り込み画面を読み込めませんでした')));
       s.onerror = () => reject(new Error('取り込み画面を読み込めませんでした（通信を確かめてください）'));
       document.head.appendChild(s);
@@ -407,6 +410,7 @@
   if (reducedMotion && reducedMotion.addEventListener) reducedMotion.addEventListener('change', updateFrameTimer);
 
   window.FGStage = {
+    version: BUILD,
     setVisible: setVisible,
     setScene: setScene,
     getScene: () => Object.assign({}, stage.scene),

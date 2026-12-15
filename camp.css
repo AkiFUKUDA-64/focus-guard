@@ -1,4 +1,4 @@
-/* camp.css — 集中ガード v18：下タブ・キャンプの縦横分割・ステージの層・素材の取り込み画面 */
+/* camp.css — 集中ガード v19（v18 からの続き）：下タブ・キャンプの縦横分割・ステージの層・素材の取り込み画面 */
 
 :root {
   --tabbar-h: 60px;
@@ -540,3 +540,101 @@ body {
   display: flex;
   justify-content: center;
 }
+
+/* ---------- v19：取り込みの進み具合 ---------- */
+
+.assets-progress {
+  position: sticky;
+  top: -18px;
+  z-index: 2;
+  margin: 0 -4px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--blue);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.assets-progress-text {
+  margin: 0 0 6px;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.assets-progress-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+
+.assets-progress-bar > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: var(--blue);
+  transition: width 0.25s ease;
+}
+
+.assets-progress-name:empty { display: none; }
+.assets-progress-name { margin-top: 6px; word-break: break-all; }
+
+.assets-progress.is-done { border-color: var(--ok); }
+.assets-progress.is-done .assets-progress-bar > span { background: var(--ok); }
+.assets-progress.has-ng { border-color: var(--danger); }
+.assets-progress.has-ng .assets-progress-text { color: var(--danger); }
+.assets-progress.has-ng .assets-progress-bar > span { background: var(--danger); }
+
+.assets-any-row {
+  margin-top: 4px;
+}
+
+.assets-any-pick {
+  display: inline-block;
+  min-height: 32px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+
+.assets-plays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* ---------- v19：押したことが分かる見た目（≡ メニューのボタンなど） ---------- */
+
+.menu-panel .btn:active:not(:disabled),
+.btn-force-update:active:not(:disabled),
+.assets-panel .btn:active:not(:disabled),
+.assets-pick:active {
+  transform: scale(0.96);
+  filter: brightness(0.9);
+}
+
+.menu-panel .btn-outline:active:not(:disabled),
+.assets-panel .btn-outline:active:not(:disabled) {
+  background: var(--surface-alt);
+}
+
+.btn-force-update:disabled {
+  opacity: 0.7;
+}
+
+.menu-update-status:empty { display: none; }
+
+.menu-update-status {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-alt);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.menu-update-status.is-ok { color: var(--ok); }
+.menu-update-status.is-error { color: var(--danger); }
+.menu-update-status.is-busy { color: var(--blue); }
