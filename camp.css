@@ -1,10 +1,20 @@
-/* camp.css — 集中ガード v19（v18 からの続き）：下タブ・キャンプの縦横分割・ステージの層・素材の取り込み画面 */
+/* camp.css — 集中ガード v20：ホーム（背景は画面いっぱい・すりガラスの帯・木の実の丸ボタン）・ステージの層・ヒノアラシの火・素材の取り込み画面 */
 
 :root {
-  --tabbar-h: 60px;
   --topbar-h: 58px;           /* 実際の高さは app.js が入れる */
-  --stage-radius: 20px;
   --sil-color: rgba(60, 44, 70, 0.34);
+  --nut: 58px;                /* 丸ボタンの大きさ */
+  --nut-big: 84px;            /* 「この作業終わり」 */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  /* キャラの大きさと立ち位置（縦画面） */
+  --char-bottom: calc(var(--safe-b) + var(--nut-big) + 56px);
+  --mini-h: min(40dvh, 88vw);
+  --hino-h: min(18dvh, 40vw);
+  --mini-x: 38%;
+  --hino-x: 72%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -13,65 +23,52 @@
   }
 }
 
-body {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 16px);
-}
-
-/* 下タブの分だけトーストを上げる */
-.toast {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 10px);
-}
-
-/* さんぽ道のツールバーは上のバーのすぐ下に貼りつく（上のバーが低くなったため） */
+/* さんぽ道のツールバーは上のバーのすぐ下に貼りつく */
 .tl-toolbar {
   top: var(--topbar-h);
 }
 
-/* ---------- 下タブ ---------- */
+/* ---------- 上のバー（さんぽ道・研究所）：左上の「ホーム」 ---------- */
 
-.bottom-tabs {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 40;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
-}
-
-.bottom-tabs-inner {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  max-width: 560px;
-  height: var(--tabbar-h);
-  margin: 0 auto;
-  padding: 5px 10px;
-  gap: 6px;
-}
-
-.bottom-tab {
-  display: flex;
-  flex-direction: column;
+.home-back-btn {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 1px;
-  min-height: 0;
-  border-radius: 16px;
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--dim);
-}
-
-.bottom-tab-icon {
-  width: 24px;
-  height: 24px;
-}
-
-.bottom-tab.active {
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 12px 4px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.home-back-btn svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* ホームでは上のバーを隠す（場所と更新は帯の右端、メニューは左の「設定」） */
+body.tab-now.home-live .top-bar {
+  display: none;
+}
+
+body.tab-now.home-live {
+  padding-bottom: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* ホームのお知らせ（通知）は帯の下に浮かせる */
+body.tab-now.home-live #notice-banner {
+  position: fixed;
+  z-index: 25;
+  left: calc(var(--safe-l) + 12px);
+  right: calc(var(--safe-r) + 12px);
+  top: calc(var(--safe-t) + 96px);
+  max-width: 560px;
+  margin: 0 auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
 }
 
 /* ---------- 研究所（いまは空） ---------- */
@@ -82,80 +79,414 @@ body {
   text-align: center;
 }
 
-/* ---------- キャンプ（縦：上 タスク／中 ステージ／下 ボタン） ---------- */
+.stats-details > summary {
+  cursor: pointer;
+  font-weight: 800;
+  min-height: 32px;
+}
 
-.camp-date-note {
+/* ---------- ホーム：重ね方 ---------- */
+
+/* 奥：背景とキャラ（画面いっぱい） */
+.stage.stage-full {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 手前：帯・ボタン（すき間は奥のキャラに触れる） */
+.home-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.home-ui > * {
+  pointer-events: auto;
+}
+
+/* ---------- 上の帯（すりガラス） ---------- */
+
+.home-band {
+  position: absolute;
+  top: calc(var(--safe-t) + 8px);
+  left: calc(var(--safe-l) + 10px);
+  right: calc(var(--safe-r) + 10px);
+  max-width: 620px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px 9px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 4px 18px rgba(40, 30, 20, 0.14);
+  color: #2b2422;
+}
+
+@media (prefers-color-scheme: dark) {
+  .home-band {
+    background: rgba(24, 24, 34, 0.5);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #f3eee8;
+  }
+}
+
+.home-band-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.band-task {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.band-task + .band-task {
+  margin-top: 2px;
+}
+
+.band-title {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.band-time {
+  flex: 0 0 auto;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.band-time.overdue {
+  color: var(--accent);
+}
+
+.band-flag {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.band-flag.is-off {
+  color: var(--ok);
+}
+
+.band-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.82;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.band-pause {
+  color: var(--blue);
+  opacity: 1;
+}
+
+.home-band-side {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.home-mini-btn {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+  font-weight: 800;
+  color: inherit;
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+  .home-mini-btn {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.home-place {
+  max-width: 7.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#home-refresh-icon {
+  display: inline-block;
+  font-size: 15px;
+}
+
+/* 帯の下のお知らせ（ほかの日を表示中・帰宅待ち・Tasks 未完了・離脱の理由） */
+.home-notes {
+  position: absolute;
+  top: calc(var(--safe-t) + 8px + var(--band-h, 64px) + 6px);
+  left: calc(var(--safe-l) + 10px);
+  right: calc(var(--safe-r) + 10px);
+  max-width: 620px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-notes .held-banner-card,
+.home-notes .unsynced-banner-card {
+  margin-top: 0;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+#home-notes-dynamic {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-note {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   font-size: 13px;
   font-weight: 700;
-  color: var(--dim);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
-.camp-date-note .today-jump {
+.home-note .today-jump {
   margin-top: 0;
 }
 
-.camp-main {
+.home-note-btn {
+  min-height: 34px;
+  color: var(--accent);
+}
+
+/* ---------- 木の実の丸ボタン ---------- */
+
+.nut-col {
+  position: absolute;
+  bottom: calc(var(--safe-b) + var(--nut-big) + 44px);
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.nut-col-left {
+  left: calc(var(--safe-l) + 12px);
+}
+
+.nut-col-right {
+  right: calc(var(--safe-r) + 12px);
+}
+
+.nut-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: calc(var(--nut) + 16px);
+}
+
+.nut-label {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  color: #3a2c26;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+/* 実の部分：色ごとに --c1（明るい）/ --c2（濃い） */
+.nut {
+  --c1: #f08a8a;
+  --c2: #b83a3e;
+  position: relative;
+  width: var(--nut);
+  height: calc(var(--nut) * 1.08);
+  min-height: 0;
+  padding: 0;
+  border-radius: 50% 50% 48% 48% / 44% 44% 56% 56%;
+  background:
+    radial-gradient(ellipse 34% 22% at 34% 52%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(circle at 40% 45%, var(--c1) 0%, var(--c2) 78%, color-mix(in srgb, var(--c2) 70%, #000) 100%);
+  box-shadow:
+    inset 0 -5px 8px rgba(0, 0, 0, 0.22),
+    inset 0 3px 4px rgba(255, 255, 255, 0.25),
+    0 5px 0 color-mix(in srgb, var(--c2) 60%, #000),
+    0 8px 14px rgba(0, 0, 0, 0.28);
+  color: #fff;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* かさ（帽子）：網目の入った茶色 */
+.nut-cap {
+  position: absolute;
+  left: -5%;
+  right: -5%;
+  top: -6%;
+  height: 40%;
+  border-radius: 50% 50% 38% 38% / 78% 78% 22% 22%;
+  background:
+    repeating-linear-gradient(45deg, rgba(60, 34, 14, 0.32) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(-45deg, rgba(60, 34, 14, 0.32) 0 2px, transparent 2px 6px),
+    radial-gradient(ellipse at 45% 30%, #c79a62 0%, #9a6a3a 60%, #6f4724 100%);
+  box-shadow: inset 0 -3px 4px rgba(40, 20, 6, 0.4), 0 2px 3px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+/* かさのてっぺんの小さな柄 */
+.nut-cap::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -18%;
+  width: 12%;
+  height: 34%;
+  translate: -50% 0;
+  border-radius: 40% 40% 30% 30%;
+  background: linear-gradient(90deg, #6b4423, #8a5a30 50%, #5a381c);
+}
+
+.nut-ico {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  width: 46%;
+  height: 46%;
+  translate: -50% -50%;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+  pointer-events: none;
+}
+
+/* 押すとへこむ */
+.nut:active:not(:disabled),
+.nut.is-pressed:not(:disabled) {
+  transform: translateY(4px) scale(0.96);
+  box-shadow:
+    inset 0 -2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 4px 8px rgba(0, 0, 0, 0.18),
+    0 1px 0 color-mix(in srgb, var(--c2) 60%, #000),
+    0 3px 6px rgba(0, 0, 0, 0.22);
+  filter: brightness(0.93);
+}
+
+.nut:disabled {
+  opacity: 1;
+  filter: grayscale(0.75) brightness(0.92);
+}
+
+.nut:disabled + .nut-label,
+.nut-item:has(.nut:disabled) .nut-label {
+  opacity: 0.6;
+}
+
+.nut:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.nut-red    { --c1: #ff9c8f; --c2: #c8393b; }
+.nut-blue   { --c1: #8fc2ff; --c2: #2f63c4; }
+.nut-green  { --c1: #a9e08c; --c2: #3f8f3a; }
+.nut-pink   { --c1: #ffb8d6; --c2: #d4568f; }
+.nut-purple { --c1: #cfa8ff; --c2: #7444c0; }
+.nut-sky    { --c1: #a8ecff; --c2: #2b9cc4; }
+.nut-gold   { --c1: #fff0a0; --c2: #d49a17; }
+
+/* 「この作業終わり」：大きめの金色 */
+.nut-main-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 14px);
+  translate: -50% 0;
+}
+
+.nut-item-main {
+  width: auto;
+}
+
+.nut.nut-big {
+  width: var(--nut-big);
+  height: calc(var(--nut-big) * 1.08);
+}
+
+.nut-gold {
+  box-shadow:
+    inset 0 -6px 10px rgba(120, 70, 0, 0.3),
+    inset 0 3px 5px rgba(255, 255, 255, 0.45),
+    0 6px 0 #8c6208,
+    0 10px 20px rgba(120, 80, 0, 0.35),
+    0 0 0 3px rgba(255, 236, 160, 0.55);
+}
+
+.nut-item-main .nut-label {
+  font-size: 14px;
+  padding: 2px 12px;
+}
+
+/* 同時進行のとき「この作業終わり」で出す選択 */
+.finish-chooser {
+  display: flex;
+  flex-direction: column;
+}
+
+.finish-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  /* 画面の高さいっぱいに：上のバー・下タブ・余白を引いた残り */
-  min-height: calc(100dvh - var(--topbar-h) - var(--tabbar-h)
-    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 26px);
-  padding-top: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
 }
 
-.camp-info > #lifecycle-slot > .card:first-child,
-.camp-info > #now-active-section > :first-child {
-  margin-top: 6px;
-}
-
-.camp-info .hero-title {
-  margin-top: 6px;
-  font-size: clamp(19px, 5vw, 24px);
-}
-
-.camp-info .hero-timer {
-  font-size: clamp(34px, 10vw, 48px);
-}
-
-.camp-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.camp-actions:empty,
-.camp-actions > div:empty {
-  display: none;
-}
-
-.camp-actions .hero-actions {
-  margin-top: 0;
-}
-
-.camp-end-day-row {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.camp-more {
+.finish-row:first-child {
+  border-top: 0;
   padding-top: 2px;
+}
+
+.finish-title {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 800;
 }
 
 /* ---------- ステージ（背景・キャラ・吹き出しの層） ---------- */
 
 .stage {
   position: relative;
-  flex: 1 1 auto;
-  min-height: 210px;
-  border-radius: var(--stage-radius);
   overflow: hidden;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06), 0 4px 14px rgba(0, 0, 0, 0.1);
   isolation: isolate;
   user-select: none;
   -webkit-user-select: none;
@@ -199,7 +530,7 @@ body {
 
 .stage-char {
   position: absolute;
-  bottom: 9%;
+  bottom: var(--char-bottom);
   translate: -50% 0;
   transform-origin: 50% 100%;
   color: var(--sil-color);
@@ -219,14 +550,14 @@ body {
 }
 
 .stage-mini {
-  left: 36%;
-  height: 52%;
+  left: var(--mini-x);
+  height: var(--mini-h);
   animation: fg-sway 5.5s ease-in-out infinite;
 }
 
 .stage-hino {
-  left: 66%;
-  height: 26%;
+  left: var(--hino-x);
+  height: var(--hino-h);
   animation: fg-breathe 4.2s ease-in-out infinite;
 }
 
@@ -256,20 +587,75 @@ body {
   50% { transform: scaleY(1.025); }
 }
 
-.stage.is-paused .stage-char {
+.stage.is-paused .stage-char,
+.stage.is-paused .stage-fire,
+.stage.is-paused .sil-fire {
   animation-play-state: paused;
 }
 
-/* 「視差効果を減らす」がオンなら止める */
+/* ---------- ヒノアラシの火（囲んだ範囲だけを揺らす。火の粉は出さない） ---------- */
+
+/* 火の大きさ：big＝応援・喜ぶ／normal／calm＝集中中／fading＝おやすみ */
+[data-fire] { --fire-s: 1; --fire-sy: 1.08; --fire-amp: 3.5deg; --fire-dur: 1.5s; --fire-op: 1; }
+[data-fire="big"] { --fire-s: 1.22; --fire-sy: 1.14; --fire-amp: 6deg; --fire-dur: 0.85s; --fire-op: 1; }
+[data-fire="calm"] { --fire-s: 0.8; --fire-sy: 1.04; --fire-amp: 1.8deg; --fire-dur: 2.6s; --fire-op: 0.95; }
+[data-fire="fading"] { --fire-s: 0.36; --fire-sy: 1.03; --fire-amp: 1deg; --fire-dur: 3.4s; --fire-op: 0.55; }
+
+.stage-fire {
+  display: none;
+}
+
+/* 元の絵から火の範囲をくり抜き、同じ絵の火の部分だけを上に重ねて揺らす */
+.stage-hino.has-fire:not(.is-sil) .stage-img {
+  -webkit-mask-image: radial-gradient(ellipse var(--frx) var(--fry) at var(--fx) var(--fy), transparent 80%, #000 92%);
+  mask-image: radial-gradient(ellipse var(--frx) var(--fry) at var(--fx) var(--fy), transparent 80%, #000 92%);
+}
+
+.stage-hino.has-fire:not(.is-sil) .stage-fire {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: auto;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse var(--frx) var(--fry) at var(--fx) var(--fy), #000 92%, transparent 100%);
+  mask-image: radial-gradient(ellipse var(--frx) var(--fry) at var(--fx) var(--fy), #000 92%, transparent 100%);
+  transform-origin: var(--fx) var(--fbase);
+  transform: scale(var(--fire-s));
+  opacity: var(--fire-op);
+  animation: fg-fire var(--fire-dur) ease-in-out infinite;
+  transition: opacity 0.6s ease;
+}
+
+/* 影の形のときは背中のとげを火として揺らす */
+.sil-fire {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scale(var(--fire-s));
+  opacity: var(--fire-op);
+  animation: fg-fire var(--fire-dur) ease-in-out infinite;
+}
+
+@keyframes fg-fire {
+  0%, 100% { transform: scale(var(--fire-s)) skewX(calc(var(--fire-amp) * -1)); }
+  35% { transform: scale(calc(var(--fire-s) * 0.98), calc(var(--fire-s) * var(--fire-sy))) skewX(calc(var(--fire-amp) * 0.4)); }
+  65% { transform: scale(calc(var(--fire-s) * 1.01), calc(var(--fire-s) * 0.98)) skewX(var(--fire-amp)); }
+}
+
+/* 「視差効果を減らす」がオンなら止める（火の大きさだけは残す） */
 @media (prefers-reduced-motion: reduce) {
   .stage .stage-char,
-  .stage .stage-bubble {
+  .stage .stage-bubble,
+  .stage .stage-fire,
+  .stage .sil-fire,
+  .fire-preview .stage-fire {
     animation: none !important;
     transition: none !important;
   }
 }
 
-/* 吹き出し */
+/* 吹き出し：キャラの頭の上 */
 .stage-bubble-layer {
   z-index: 2;
   pointer-events: none;
@@ -278,9 +664,9 @@ body {
 .stage-bubble {
   position: absolute;
   left: 50%;
-  top: 7%;
+  bottom: calc(var(--char-bottom) + var(--mini-h) + 10px);
   translate: -50% 0;
-  max-width: min(86%, 420px);
+  max-width: min(78%, 420px);
   padding: 9px 14px;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.95);
@@ -311,89 +697,104 @@ body {
 .stage-corner {
   position: absolute;
   z-index: 3;
-  top: 8px;
-  right: 8px;
+  top: calc(var(--safe-t) + 90px);
+  right: calc(var(--safe-r) + 10px);
   display: flex;
   gap: 6px;
 }
 
-/* ---------- 横：左 ステージ／右 タスク・残り時間・ボタン ---------- */
+/* 背の低い縦画面（iPhone SE など）：ボタンを少し小さく */
+@media (orientation: portrait) and (max-height: 700px) {
+  :root {
+    --nut: 50px;
+    --nut-big: 72px;
+  }
+  .nut-col { gap: 8px; }
+}
 
-@media (orientation: landscape) and (min-aspect-ratio: 4/3) {
-  body.tab-now #app-main,
-  body.tab-now .top-bar-inner {
-    max-width: 1180px;
+/* ---------- 横：同じ並び・名前なし・キャラは真ん中に間をあけて・「終わり」は右下 ---------- */
+
+@media (orientation: landscape) {
+  :root {
+    --nut: 52px;
+    --nut-big: 70px;
+    --char-bottom: calc(var(--safe-b) + 6dvh);
+    --mini-h: min(62dvh, 40vw);
+    --hino-h: min(31dvh, 20vw);
+    --mini-x: 38%;
+    --hino-x: 66%;
   }
 
-  .camp {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
-    grid-template-areas:
-      "note  note"
-      "stage info"
-      "stage actions"
-      "stage more";
-    grid-template-rows: auto auto auto 1fr;
-    column-gap: 14px;
-    align-items: start;
+  .nut-label {
+    display: none;
   }
 
-  .camp-main {
-    display: contents;
+  .nut-item {
+    width: auto;
   }
 
-  .camp-date-note { grid-area: note; }
-  .camp-info { grid-area: info; }
-  .camp-actions { grid-area: actions; margin-top: 10px; }
-  .camp-more { grid-area: more; }
-
-  .camp .stage {
-    grid-area: stage;
-    position: sticky;
-    top: calc(var(--topbar-h) + 8px);
-    margin-top: 8px;
-    height: calc(100dvh - var(--topbar-h) - var(--tabbar-h)
-      - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 22px);
-    min-height: 180px;
+  .nut-col {
+    top: calc(var(--safe-t) + 8px + var(--band-h, 56px) + 12px);
+    bottom: auto;
+    gap: 16px;
   }
 
-  /* 横のスマホは高さが足りないので下タブを細く */
-  @media (max-height: 520px) {
-    :root { --tabbar-h: 46px; }
-    .bottom-tab { flex-direction: row; gap: 6px; font-size: 12px; }
-    .bottom-tab-icon { width: 20px; height: 20px; }
-    .camp-info .hero-timer { font-size: 34px; }
+  .nut-main-wrap {
+    left: auto;
+    translate: none;
+    right: calc(var(--safe-r) + 12px + var(--nut) + 18px);
+    bottom: calc(var(--safe-b) + 12px);
   }
+
+  .home-band {
+    max-width: 760px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  .band-title { font-size: 17px; }
+
+  .stage-bubble {
+    max-width: min(46%, 420px);
+  }
+
+  body.tab-now.home-live #notice-banner {
+    top: calc(var(--safe-t) + 72px);
+  }
+}
+
+/* 横の低い画面（スマホ）：右の列が「終わり」と重ならないよう少し詰める */
+@media (orientation: landscape) and (max-height: 430px) {
+  :root {
+    --nut: 46px;
+    --nut-big: 62px;
+  }
+  .nut-col { gap: 12px; }
 }
 
 /* ---------- iPad：同じ配置のまま拡大表示 ---------- */
 
 @media (min-width: 744px) and (min-height: 744px) {
-  :root { --tabbar-h: 68px; }
-
-  body.tab-now #app-main,
-  body.tab-now .top-bar-inner {
-    max-width: 860px;
+  :root {
+    --nut: 74px;
+    --nut-big: 104px;
   }
 
-  .camp-info,
-  .camp-actions,
-  .camp-date-note,
-  .bottom-tabs-inner,
-  .stage-bubble {
-    zoom: 1.25;
-  }
-
-  .bottom-tabs-inner {
-    height: calc(var(--tabbar-h) / 1.25);
-  }
+  .nut-label { font-size: 13px; }
+  .nut-item-main .nut-label { font-size: 16px; }
+  .home-band { max-width: 720px; padding: 12px 14px 12px 18px; }
+  .band-title { font-size: 22px; }
+  .band-time { font-size: 21px; }
+  .band-sub { font-size: 15px; }
+  .stage-bubble { zoom: 1.25; }
 }
 
 @media (min-width: 744px) and (min-height: 744px) and (orientation: landscape) {
-  body.tab-now #app-main,
-  body.tab-now .top-bar-inner {
-    max-width: 1280px;
+  :root {
+    --nut: 70px;
+    --nut-big: 96px;
   }
+  .home-band { max-width: 900px; }
 }
 
 /* ---------- 素材の取り込み ---------- */
@@ -638,3 +1039,103 @@ body {
 .menu-update-status.is-ok { color: var(--ok); }
 .menu-update-status.is-error { color: var(--danger); }
 .menu-update-status.is-busy { color: var(--blue); }
+/* ---------- v20：火の範囲を囲む ---------- */
+
+.fire-editor {
+  padding-bottom: 8px;
+}
+
+.fire-pad {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 10px auto 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-alt) repeating-conic-gradient(rgba(0, 0, 0, 0.06) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  border: 1px solid var(--border);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.fire-pad img {
+  display: block;
+  max-width: 100%;
+  max-height: 46dvh;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.fire-draw {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.fire-line {
+  fill: none;
+  stroke: #ff7a1a;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.fire-ellipse {
+  fill: rgba(255, 140, 40, 0.18);
+  stroke: #ff5a00;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.fire-status {
+  margin: 8px 0 0;
+  text-align: center;
+  font-weight: 700;
+}
+
+.fire-btns,
+.fire-modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.fire-modes .btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.fire-preview-title {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.fire-preview {
+  position: relative;
+  height: 180px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fff6e2 0%, #f8e6c4 62%, #e9cda0 62.5%, #e2c08f 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 14px;
+}
+
+.fire-preview .stage-char {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  translate: none;
+  height: 150px;
+  animation: none;
+}

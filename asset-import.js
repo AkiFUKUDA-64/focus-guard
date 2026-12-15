@@ -1,4 +1,5 @@
-// asset-import.js — 集中ガード v19：素材の取り込み画面（メニューから開いたときだけ読み込む）
+// asset-import.js — 集中ガード v20：素材の取り込み画面（メニューから開いたときだけ読み込む）
+// ・v20：ヒノアラシの絵ごとに「火の範囲」を指で囲んで保存できる（ホームではその範囲だけを揺らす）
 // ・選んだファイルはこの端末の IndexedDB にだけ保存する。どこにも送らない
 // ・ファイル名で行き先を決める（stage.js の SLOTS）。1つずつ選ぶこともできる
 // ・画像の処理（縮める・白を透明に）は asset-process.js を Web Worker で動かす（画面が固まらない）
@@ -534,6 +535,12 @@
         const acts = el('div', 'assets-acts');
         const accept = kind === 'voice' ? AUDIO_ACCEPT : IMAGE_ACCEPT;
         acts.appendChild(filePicker('選ぶ', accept, slot.frames > 1, (files) => onSingleFile(slot, files)));
+        if (have.length && kind === 'hino') {
+          const fireBtn = el('button', 'btn btn-xs btn-outline', '火の範囲');
+          fireBtn.type = 'button';
+          fireBtn.addEventListener('click', () => openFireEditor(slot, have[0]));
+          acts.appendChild(fireBtn);
+        }
         if (have.length) {
           const del = el('button', 'btn btn-xs btn-danger-outline', '消す');
           del.type = 'button';
@@ -554,6 +561,185 @@
     root.appendChild(foot);
 
     renderBusy();
+  }
+
+  // ---------- v20：火の範囲を囲む ----------
+
+  const FIRE_MODES = [
+    ['big', '大きく（応援・喜ぶ）'],
+    ['normal', 'ふつう'],
+    ['calm', '小さく（集中）'],
+    ['fading', 'ほぼ消える（おやすみ）']
+  ];
+
+  function setFireVars(box, r) {
+    box.classList.toggle('has-fire', Boolean(r));
+    if (!r) return;
+    const pct = (v) => (Math.round(v * 10000) / 100) + '%';
+    box.style.setProperty('--fx', pct(r.cx));
+    box.style.setProperty('--fy', pct(r.cy));
+    box.style.setProperty('--frx', pct(r.rx));
+    box.style.setProperty('--fry', pct(r.ry));
+    box.style.setProperty('--fbase', pct(Math.min(1, r.cy + r.ry * 0.85)));
+  }
+
+  async function openFireEditor(slot, idx) {
+    if (!root || busy) return;
+    const rec = await A.get(slot.key + ':' + idx).catch(() => null);
+    if (!rec || !rec.blob) return;
+    const regions = await A.getFireRegions().catch(() => ({}));
+    let region = regions[slot.key] || null;
+    const url = URL.createObjectURL(rec.blob);
+
+    root.innerHTML = '';
+    const ed = el('section', 'fire-editor');
+    ed.appendChild(el('h3', 'assets-group-title', '火の範囲：' + slot.label));
+    ed.appendChild(el('p', 'dim-text-xs', '絵の中の火のところを、指でぐるっと一回囲んでください。囲んだところだけをホームでゆらゆら揺らします。' +
+      (slot.key !== 'hino_idle' ? 'この絵の範囲を決めないときは「待機」の範囲を使います。' : '')));
+
+    const pad = el('div', 'fire-pad');
+    const img = el('img');
+    img.alt = '';
+    img.src = url;
+    img.draggable = false;
+    pad.appendChild(img);
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'fire-draw');
+    svg.setAttribute('viewBox', '0 0 1000 1000');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    const line = document.createElementNS(svgNS, 'polyline');
+    line.setAttribute('class', 'fire-line');
+    const ell = document.createElementNS(svgNS, 'ellipse');
+    ell.setAttribute('class', 'fire-ellipse');
+    svg.appendChild(line);
+    svg.appendChild(ell);
+    pad.appendChild(svg);
+    ed.appendChild(pad);
+
+    const status = el('p', 'fire-status dim-text-xs', '');
+    ed.appendChild(status);
+
+    const btns = el('div', 'fire-btns');
+    const mk = (label, cls, fn) => {
+      const b = el('button', 'btn btn-sm ' + cls, label);
+      b.type = 'button';
+      b.addEventListener('click', fn);
+      btns.appendChild(b);
+      return b;
+    };
+    const saveBtn = mk('保存', 'btn-primary', async () => {
+      if (!region) return;
+      try {
+        await A.setFireRegion(slot.key, region);
+        status.textContent = '保存しました。ホームの' + slot.label + 'に使います。';
+      } catch (e) {
+        status.textContent = '保存できませんでした：' + ((e && e.message) || e);
+      }
+    });
+    mk('やり直す', 'btn-outline', () => {
+      region = null;
+      draw([]);
+      status.textContent = 'もう一度、火のところを囲んでください。';
+    });
+    mk('範囲を消す', 'btn-danger-outline', async () => {
+      if (!window.confirm(slot.label + ' の火の範囲を消しますか？')) return;
+      await A.setFireRegion(slot.key, null);
+      region = null;
+      draw([]);
+      status.textContent = '消しました。';
+    });
+    mk('戻る', 'btn-outline', () => {
+      URL.revokeObjectURL(url);
+      refresh();
+    });
+    ed.appendChild(btns);
+
+    // 動きを見る（ホームと同じ見た目の小さなステージ）
+    ed.appendChild(el('p', 'assets-group-title fire-preview-title', '動きを見る'));
+    const prev = el('div', 'fire-preview');
+    prev.setAttribute('data-fire', 'normal');
+    const box = el('div', 'stage-char stage-hino');
+    const pImg = el('img', 'stage-img');
+    pImg.alt = '';
+    pImg.src = url;
+    const pFire = el('img', 'stage-fire');
+    pFire.alt = '';
+    pFire.src = url;
+    box.appendChild(pImg);
+    box.appendChild(pFire);
+    prev.appendChild(box);
+    ed.appendChild(prev);
+    const modes = el('div', 'fire-modes');
+    FIRE_MODES.forEach(([m, label]) => {
+      const b = el('button', 'btn btn-xs btn-outline' + (m === 'normal' ? ' active' : ''), label);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        prev.setAttribute('data-fire', m);
+        modes.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      });
+      modes.appendChild(b);
+    });
+    ed.appendChild(modes);
+    root.appendChild(ed);
+
+    function draw(points) {
+      line.setAttribute('points', points.map((p) => (p[0] * 1000).toFixed(0) + ',' + (p[1] * 1000).toFixed(0)).join(' '));
+      if (region) {
+        ell.setAttribute('cx', region.cx * 1000);
+        ell.setAttribute('cy', region.cy * 1000);
+        ell.setAttribute('rx', region.rx * 1000);
+        ell.setAttribute('ry', region.ry * 1000);
+        ell.style.display = '';
+      } else {
+        ell.style.display = 'none';
+      }
+      setFireVars(box, region);
+      saveBtn.disabled = !region;
+    }
+    draw([]);
+    status.textContent = region ? '保存してある範囲です。変えるときは囲み直してください。' : 'まだ範囲がありません。';
+
+    // 指（またはマウス）でなぞる → 囲んだ範囲にぴったりの楕円にする
+    let pts = null;
+    const toPt = (ev) => {
+      const r = pad.getBoundingClientRect();
+      return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))];
+    };
+    pad.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      try { pad.setPointerCapture(ev.pointerId); } catch (e) {}
+      pts = [toPt(ev)];
+      draw(pts);
+    });
+    pad.addEventListener('pointermove', (ev) => {
+      if (!pts) return;
+      pts.push(toPt(ev));
+      line.setAttribute('points', pts.map((p) => (p[0] * 1000).toFixed(0) + ',' + (p[1] * 1000).toFixed(0)).join(' '));
+    });
+    const finish = () => {
+      if (!pts) return;
+      const p = pts;
+      pts = null;
+      const xs = p.map((q) => q[0]);
+      const ys = p.map((q) => q[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      if (p.length < 4 || maxX - minX < 0.04 || maxY - minY < 0.04) {
+        draw([]);
+        status.textContent = '小さすぎました。火のところをもう少し大きく囲んでください。';
+        return;
+      }
+      region = {
+        cx: Math.round(((minX + maxX) / 2) * 1000) / 1000,
+        cy: Math.round(((minY + maxY) / 2) * 1000) / 1000,
+        rx: Math.round(((maxX - minX) / 2) * 1000) / 1000,
+        ry: Math.round(((maxY - minY) / 2) * 1000) / 1000
+      };
+      draw(p);
+      status.textContent = 'この範囲でよければ「保存」を押してください。';
+    };
+    pad.addEventListener('pointerup', finish);
+    pad.addEventListener('pointercancel', finish);
   }
 
   // 選択画面から戻ってきたのに何も選ばれなかったとき（cancel が来ない端末向け）
