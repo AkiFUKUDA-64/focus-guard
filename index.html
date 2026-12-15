@@ -14,14 +14,14 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v24" />
-    <link rel="stylesheet" href="./style.css?v=24" />
-    <link rel="stylesheet" href="./camp.css?v=24" />
+    <meta name="fg-build" content="v25" />
+    <link rel="stylesheet" href="./style.css?v=25" />
+    <link rel="stylesheet" href="./camp.css?v=25" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=24"></script>
-    <script src="./lines.js?v=24" defer></script>
-    <script src="./stage.js?v=24" defer></script>
-    <script src="./app.js?v=24" defer></script>
+    <script src="./config.js?v=25"></script>
+    <script src="./lines.js?v=25" defer></script>
+    <script src="./stage.js?v=25" defer></script>
+    <script src="./app.js?v=25" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -111,8 +111,9 @@
               <div id="home-notes-dynamic"></div>
             </div>
 
-            <!-- 下：まん中に金色の「この作業終わり」（日の始まりは「おはよう」）。まわりの弧の上をどんぐりが回る（中身は app.js の HOME_NUTS） -->
+            <!-- 下：まん中に金色のどんぐり（v25：おはよう／この作業終わり／おやすみを状態で切り替え）。まわりの弧の上をどんぐりが回る（中身は app.js の HOME_NUTS） -->
             <div class="nut-dial">
+              <div class="nut-path" aria-hidden="true"></div>
               <div id="nut-ring" class="nut-ring" aria-label="ボタン（左右にスワイプで回る）"></div>
               <div class="nut-main-wrap">
                 <div class="nut-item nut-item-main">
@@ -330,7 +331,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v24</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v25</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

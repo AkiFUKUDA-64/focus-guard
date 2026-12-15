@@ -1,4 +1,4 @@
-/* camp.css — 集中ガード v24：ホーム（背景は画面いっぱい・左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり）・キャラの仕草・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
+/* camp.css — 集中ガード v25：ホーム（背景は画面いっぱい・左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり）・キャラの仕草・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
 
 :root {
   --topbar-h: 58px;           /* 実際の高さは app.js が入れる */
@@ -362,6 +362,23 @@ body.tab-now.home-live #notice-banner {
   touch-action: none;
 }
 
+/* v25：どんぐりが動く道筋（うっすら赤い円弧）。見えるどんぐりの範囲だけ（--path-span は app.js が入れる） */
+.nut-path {
+  --path-w: 7px;
+  position: absolute;
+  left: 50%;
+  bottom: var(--dial-cy);
+  width: calc(var(--dial-r) * 2 + var(--path-w));
+  height: calc(var(--dial-r) * 2 + var(--path-w));
+  translate: -50% 50%;
+  box-sizing: border-box;
+  border: var(--path-w) solid rgba(232, 96, 96, 0.2);
+  border-radius: 50%;
+  pointer-events: none;
+  -webkit-mask-image: conic-gradient(from calc(var(--path-span, 85deg) * -1 - 8deg), transparent 0deg, #000 8deg, #000 calc(var(--path-span, 85deg) * 2 + 8deg), transparent calc(var(--path-span, 85deg) * 2 + 16deg));
+  mask-image: conic-gradient(from calc(var(--path-span, 85deg) * -1 - 8deg), transparent 0deg, #000 8deg, #000 calc(var(--path-span, 85deg) * 2 + 8deg), transparent calc(var(--path-span, 85deg) * 2 + 16deg));
+}
+
 /* 弧の中心（金色のどんぐりのまん中）。幅＝弧の半径（app.js が測って並べる） */
 .nut-ring {
   position: absolute;
@@ -521,7 +538,7 @@ body.tab-now.home-live #notice-banner {
 .nut-orange { --c1: #ffd09a; --c2: #d9771f; }
 .nut-gold   { --c1: #fff0a0; --c2: #d49a17; }
 
-/* 「この作業終わり」：大きめの金色。弧のまん中に固定 */
+/* 金色のどんぐり（おはよう／この作業終わり／おやすみ）：大きめ。弧のまん中に固定 */
 .nut-main-wrap {
   position: absolute;
   left: 50%;
@@ -1174,6 +1191,8 @@ body.tab-now.home-live #notice-banner {
   :root {
     --nut: 70px;
     --nut-big: 96px;
+    /* v25：4つ並べても重ならないよう、弧を少し大きく */
+    --dial-r: calc(var(--nut-big) * 0.55 + var(--nut) * 0.5 + 44px);
   }
 }
 

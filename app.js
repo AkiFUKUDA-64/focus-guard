@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v24（ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v25（ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v24';
+  const APP_BUILD = 'v25';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -1708,7 +1708,7 @@
       state.blocks.filter((b) => isFixedStartUnsyncedTask(b)).map((b) => b.id).join(','),
       (state.locationState && state.locationState.current_place) || 'unknown',
       model.nextBlock ? model.nextBlock.id : 'none',
-      model.nowMin >= 22 * 60 ? 'late' : 'early'
+      model.nowMin >= 23 * 60 ? 'night' : (model.nowMin >= 22 * 60 ? 'late' : 'early')   // v25：23:00 で金色の「おやすみ」を出す
     ].join('|');
   }
 
@@ -1828,12 +1828,12 @@
   }
 
   // ホームのボタンが押せるか（保存中・前回の表示中は renderBusyButtons と同じく止める）
-  const homeEnabled = { main: false, pause: false, shift: false, sleep: false };
+  const homeEnabled = { main: false, pause: false, shift: false };
   let homeMainAction = null;
 
   function applyHomeButtonsDisabled() {
     const lock = state.busy;
-    [['main', 'home-btn-main'], ['pause', 'home-btn-pause'], ['shift', 'home-btn-shift'], ['sleep', 'home-btn-sleep']].forEach(([k, id]) => {
+    [['main', 'home-btn-main'], ['pause', 'home-btn-pause'], ['shift', 'home-btn-shift']].forEach(([k, id]) => {
       const b = $(id);
       if (b) b.disabled = lock || !homeEnabled[k];
     });
@@ -2002,13 +2002,12 @@
     const reasonNote = $('home-reason-note');
     if (reasonNote) reasonNote.addEventListener('click', () => openReasonModal(unreasoned[0].id));
 
-    // ---- 回るどんぐり：一時停止／おやすみ／音（再配置はさんぽ道の中） ----
+    // ---- 回るどんぐり：一時停止／音（おやすみは金色のどんぐり、再配置はさんぽ道の中） ----
     const det = state.detectionStatus;
     const used = det ? (det.pauseCountToday || 0) : 0;
     const max = det ? (det.pauseMaxPerDay || 3) : 3;
     const dayLive = Boolean(model.isToday && ds && ds.dayStarted && !ds.dayEnded);
     homeEnabled.pause = model.isToday && (paused || used < max);
-    homeEnabled.sleep = dayLive;
     updateSoundNut();
     $('home-pause-label').textContent = paused ? '解除' : (det && used >= max ? '一時停止(上限)' : '一時停止');
     $('home-btn-pause').setAttribute('aria-label', paused ? '一時停止を解除' : '一時停止30分' + (det ? '（今日 ' + used + '/' + max + '）' : ''));
@@ -2016,7 +2015,10 @@
       ? '<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/>'
       : '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>';
 
-    // ---- 下のまん中：この作業終わり／おはよう ----
+    // ---- 下のまん中（v25：金色のどんぐり1つ）：おはよう → この作業終わり → おやすみ ----
+    //   1日が始まる前：おはよう／作業が進行中：この作業終わり
+    //   進行中の作業がなく、23:00を過ぎた・または今日の予定がすべて終わった：おやすみ
+    //   昼間の空き時間（エアポケット）・おやすみ中・今日以外の日：出さない
     const wrap = document.querySelector('.nut-main-wrap');
     let label = '';
     let icon = '';
@@ -2029,6 +2031,10 @@
       label = 'この作業終わり';
       icon = '<path fill="currentColor" d="M9.5 16.2 5.3 12l-1.6 1.6 5.8 5.8L20.4 8.5 18.8 7Z"/>';
       homeMainAction = running.length === 1 ? () => doCompleteBlock(running[0]) : () => openFinishChooser();
+    } else if (dayLive && (model.nowMin >= 23 * 60 || homeAllDone())) {
+      label = 'おやすみ';
+      icon = '<path fill="currentColor" d="M20.5 15A8.6 8.6 0 0 1 9 3.5a8.6 8.6 0 1 0 11.5 11.5Z"/>';
+      homeMainAction = confirmSleep;
     }
     wrap.classList.toggle('hidden', !homeMainAction);
     homeEnabled.main = Boolean(homeMainAction);
@@ -2079,7 +2085,7 @@
   }
 
   // ---------- v24：下のどんぐり（金色の「この作業終わり」のまわりの弧の上を回る） ----------
-  // 並べる順。最初に見えるのは先頭の3つ（左・上・右）。1行足せばどんぐりが増える
+  // 並べる順。最初に見えるのは先頭の4つ（左から）。1行足せばどんぐりが増える（v25：おやすみは金色のどんぐりへ）
   //   id：ボタンの id（押したときの処理は、id で結びつけてあるか onClick に書く）
   //   label：名前　color：どんぐりの色（camp.css の .nut-○○）　icon：24×24 の SVG の中身　labelId：名前を書きかえるときの id
   const SOUND_ICON_ON = '<path fill="currentColor" d="M4 9h4l5-4.5v15L8 15H4V9Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
@@ -2089,11 +2095,11 @@
     { id: 'tab-timeline', label: 'さんぽ道', color: 'green', icon: '<ellipse cx="8" cy="16.5" rx="2.8" ry="3.6" fill="currentColor"/><ellipse cx="16" cy="9" rx="2.8" ry="3.6" fill="currentColor"/><circle cx="5.4" cy="11.6" r="1.2" fill="currentColor"/><circle cx="18.6" cy="4.2" r="1.2" fill="currentColor"/>' },
     { id: 'home-btn-settings', label: '設定', color: 'sky', icon: '<path fill="currentColor" fill-rule="evenodd" d="M10.6 2h2.8l.5 2.6c.7.2 1.3.5 1.9.9l2.3-1.4 2 2-1.4 2.3c.4.6.7 1.2.9 1.9l2.6.5v2.8l-2.6.5c-.2.7-.5 1.3-.9 1.9l1.4 2.3-2 2-2.3-1.4c-.6.4-1.2.7-1.9.9l-.5 2.6h-2.8l-.5-2.6c-.7-.2-1.3-.5-1.9-.9l-2.3 1.4-2-2 1.4-2.3c-.4-.6-.7-1.2-.9-1.9L2 13.4v-2.8l2.6-.5c.2-.7.5-1.3.9-1.9L4.1 5.9l2-2 2.3 1.4c.6-.4 1.2-.7 1.9-.9L10.6 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>' },
     { id: 'home-btn-pause', label: '一時停止', color: 'blue', labelId: 'home-pause-label', icon: '<g id="home-pause-ico"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></g>' },
-    { id: 'home-btn-sleep', label: 'おやすみ', color: 'pink', icon: '<path fill="currentColor" d="M20.5 15A8.6 8.6 0 0 1 9 3.5a8.6 8.6 0 1 0 11.5 11.5Z"/>' },
     { id: 'home-btn-sound', label: '音', color: 'orange', labelId: 'home-sound-label', icon: '<g id="home-sound-ico">' + SOUND_ICON_ON + '</g>', onClick: () => openSoundPanel() }
   ];
-  const NUT_STEP_DEG = 58;   // となりのどんぐりとの角度（左・上・右の3つが見える）
-  const nutRing = { pos: 1, anim: 0, drag: null, suppressClick: false };
+  const NUT_STEP_DEG = 50;   // となりのどんぐりとの角度
+  const NUT_VISIBLE = 4;     // 弧の上に一度に見える数（v25：4つ。左右対称に並ぶ）
+  const nutRing = { pos: 0, anim: 0, drag: null, suppressClick: false };
   const homeReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   function buildNutRing() {
@@ -2111,15 +2117,19 @@
       if (nut.onClick) item.querySelector('button').addEventListener('click', nut.onClick);
       el.appendChild(item);
     });
+    // 弧の道筋（うっすら赤い線）を、見えるどんぐりの範囲に合わせる
+    const dial = document.querySelector('.nut-dial');
+    if (dial) dial.style.setProperty('--path-span', (((NUT_VISIBLE - 1) / 2) * NUT_STEP_DEG + 10) + 'deg');
     bindNutDial();
     layoutNutRing();
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => layoutNutRing()).observe(el);
   }
 
   // i 番目のどんぐりが、まん中（上）からいくつ横にあるか（-n/2 〜 n/2。最後まで行くと最初に戻る）
+  //   pos が整数のとき、見える4つは -1.5・-0.5・0.5・1.5 の位置に来る
   function nutRel(i, pos) {
     const n = HOME_NUTS.length;
-    let r = (((i - pos) % n) + n) % n;
+    let r = (((i - pos - (NUT_VISIBLE - 1) / 2) % n) + n) % n;
     if (r > n / 2) r -= n;
     return r;
   }
@@ -2132,10 +2142,11 @@
       const rel = nutRel(i, nutRing.pos);
       const a = (rel * NUT_STEP_DEG * Math.PI) / 180;
       item.style.transform = 'translate(' + (Math.sin(a) * R).toFixed(1) + 'px, ' + (-Math.cos(a) * R).toFixed(1) + 'px)';
-      // 見えるのは左・上・右の3つだけ（回している途中だけ、入ってくる・出ていくものが少し見える）
-      const op = Math.max(0, Math.min(1, (1.5 - Math.abs(rel)) / 0.5));
+      // 見えるのは NUT_VISIBLE 個だけ（回している途中だけ、入ってくる・出ていくものが少し見える）
+      const half = NUT_VISIBLE / 2;
+      const op = Math.max(0, Math.min(1, (half - Math.abs(rel)) / 0.5));
       item.style.opacity = op >= 1 ? '' : op.toFixed(2);
-      const on = Math.abs(rel) <= 1.02;
+      const on = Math.abs(rel) <= half - 0.48;
       item.classList.toggle('is-off', !on);
       item.classList.toggle('is-gone', op <= 0);
       const btn = item.querySelector('button');
@@ -2297,6 +2308,21 @@
     renderBusyButtons();
   }
 
+  // 今日の予定がすべて終わったか（おやすみ待ち、または残っているブロックがない）
+  function homeAllDone() {
+    const ds = state.dayState;
+    if (ds && ds.awaitingSleep) return true;
+    return !state.blocks.some((b) => b.status === 'scheduled' || b.status === 'active');
+  }
+
+  // おやすみ（v25：金色のどんぐりから。押し間違いに備えて確かめる）
+  function confirmSleep() {
+    const ds = state.dayState;
+    const msg = (ds && ds.awaitingSleep) ? 'おやすみにしますか？（今日を終えます）' : 'まだ予定が残っています。今日を終えて、おやすみにしますか？';
+    if (!window.confirm(msg)) return;
+    doEndDay();
+  }
+
   function bindHomeButtons() {
     $('home-btn-main').addEventListener('click', () => { if (homeMainAction) homeMainAction(); });
     $('home-btn-pause').addEventListener('click', () => {
@@ -2307,12 +2333,6 @@
       // 押し間違いに備えて確かめる（v24：さんぽ道の中に移した）
       if (!window.confirm('残りのブロックを、いまの時刻から並べ直しますか？（再配置）')) return;
       doShiftDay();
-    });
-    $('home-btn-sleep').addEventListener('click', () => {
-      const ds = state.dayState;
-      const msg = (ds && ds.awaitingSleep) ? 'おやすみにしますか？（今日を終えます）' : 'まだ予定が残っています。今日を終えて、おやすみにしますか？';
-      if (!window.confirm(msg)) return;
-      doEndDay();
     });
     $('home-btn-settings').addEventListener('click', openMenuModal);
     $('home-place').addEventListener('click', openPlaceModal);
