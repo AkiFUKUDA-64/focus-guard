@@ -1,4 +1,4 @@
-/* camp.css — 集中ガード v22：ホーム（背景は画面いっぱい・すりガラスの帯・弧に並ぶ木の実の丸ボタン）・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
+/* camp.css — 集中ガード v23：ホーム（背景は画面いっぱい・すりガラスの帯・弧に並ぶ木の実の丸ボタン）・部屋のにぎやかし・ヒノアラシの炎・素材の取り込み画面 */
 
 :root {
   --topbar-h: 58px;           /* 実際の高さは app.js が入れる */
@@ -570,6 +570,25 @@ body.tab-now.home-live #notice-banner {
   inset: 0;
 }
 
+/* v23：時間帯で背景の絵が変わるとき、前の絵を上に残してふわっと消す */
+.bg-fade {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bg-fade.is-on {
+  opacity: 1;
+}
+
+.bg-fade.is-on.is-going {
+  opacity: 0;
+  transition: opacity 2.8s ease;
+}
+
 /* カーテンがそよぐ（取り込み画面で囲んだところだけ） */
 .bg-curtain {
   -webkit-mask-repeat: no-repeat;
@@ -622,7 +641,7 @@ body.tab-now.home-live #notice-banner {
   100% { transform: translate(-4px, -26px); opacity: 0; }
 }
 
-/* 時間帯ごとの光の色（背景の切り替えとは別に、上に薄く重ねる） */
+/* 時間帯ごとの光の色（背景の絵の切り替えに加えて、上に薄く重ねる） */
 .stage { --light-c: rgba(255, 249, 230, 0.4); --light-op: 0.8; }
 .stage[data-tod="morning"] { --light-c: rgba(255, 236, 190, 0.45); --light-op: 0.9; }
 .stage[data-tod="evening"] { --light-c: rgba(255, 176, 110, 0.4); --light-op: 0.8; }
@@ -639,6 +658,9 @@ body.tab-now.home-live #notice-banner {
 .stage[data-tod="morning"] .stage-tint { background-color: rgba(255, 210, 140, 0.1); }
 .stage[data-tod="evening"] .stage-tint { background-color: rgba(255, 120, 50, 0.15); }
 .stage[data-tod="night"] .stage-tint { background-color: rgba(25, 35, 110, 0.24); }
+/* v23：夕方・夜の絵が出ているときは、絵そのものが夕方・夜の色なので、重ねる色はキャラをなじませる程度に薄く */
+.stage[data-bg-matched][data-tod="evening"] .stage-tint { background-color: rgba(255, 120, 50, 0.06); }
+.stage[data-bg-matched][data-tod="night"] .stage-tint { background-color: rgba(25, 35, 110, 0.1); }
 
 /* 動きの大きさ（集中中は小さく・ゆっくり） */
 .stage { --sway: 1.1deg; --breath-y: 1.022; --anim-k: 1; --cur-amp: 0.8deg; }
@@ -772,11 +794,13 @@ body.tab-now.home-live #notice-banner {
 
 /* ---------- ヒノアラシの炎（色で見つけた炎の部分だけを3本に分けて揺らす。体と顔は動かさない。火の粉は出さない） ---------- */
 
-/* 火の大きさ：big＝応援・喜ぶ／normal／calm＝集中中／fading＝おやすみ */
-[data-fire] { --fire-s: 1; --fire-sy: 1.08; --fire-amp: 3deg; --fire-dur: 1.4s; --fire-op: 1; }
-[data-fire="big"] { --fire-s: 1.2; --fire-sy: 1.14; --fire-amp: 5deg; --fire-dur: 0.85s; --fire-op: 1; }
-[data-fire="calm"] { --fire-s: 0.82; --fire-sy: 1.04; --fire-amp: 1.6deg; --fire-dur: 2.4s; --fire-op: 0.95; }
-[data-fire="fading"] { --fire-s: 0.38; --fire-sy: 1.03; --fire-amp: 1deg; --fire-dur: 3.4s; --fire-op: 0.55; }
+/* 火の大きさ：big＝応援・喜ぶ／normal／calm＝集中中／fading＝おやすみ
+   v23：揺れは「少し動きがある」程度に小さく。根元は動かさない（stage.js が切り分け）。
+   big の値を変えたら stage.js の FLAME_WORST（揺れた炎が頭にかからないかの計算）も合わせる */
+[data-fire] { --fire-s: 1; --fire-sy: 1.025; --fire-amp: 1deg; --fire-dur: 1.8s; --fire-op: 1; }
+[data-fire="big"] { --fire-s: 1.05; --fire-sy: 1.04; --fire-amp: 1.6deg; --fire-dur: 1.2s; --fire-op: 1; }
+[data-fire="calm"] { --fire-s: 0.95; --fire-sy: 1.015; --fire-amp: 0.6deg; --fire-dur: 2.8s; --fire-op: 0.95; }
+[data-fire="fading"] { --fire-s: 0.38; --fire-sy: 1.01; --fire-amp: 0.4deg; --fire-dur: 3.6s; --fire-op: 0.55; }
 
 .stage-flames {
   position: absolute;
@@ -812,9 +836,9 @@ body.tab-now.home-live #notice-banner {
 
 @keyframes fg-flame {
   0%, 100% { transform: scale(var(--fire-s)) skewX(calc(var(--fire-amp) * -1)); }
-  30% { transform: scale(calc(var(--fire-s) * 0.97), calc(var(--fire-s) * var(--fire-sy))) skewX(calc(var(--fire-amp) * 0.5)); }
-  55% { transform: scale(calc(var(--fire-s) * 1.02), calc(var(--fire-s) * 0.95)) skewX(var(--fire-amp)); }
-  80% { transform: scale(var(--fire-s), calc(var(--fire-s) * 1.04)) skewX(calc(var(--fire-amp) * -0.3)); }
+  30% { transform: scale(calc(var(--fire-s) * 0.995), calc(var(--fire-s) * var(--fire-sy))) skewX(calc(var(--fire-amp) * 0.5)); }
+  55% { transform: scale(calc(var(--fire-s) * 1.005), calc(var(--fire-s) * (2 - var(--fire-sy)))) skewX(var(--fire-amp)); }
+  80% { transform: scale(var(--fire-s), calc(var(--fire-s) * (var(--fire-sy) + 1) / 2)) skewX(calc(var(--fire-amp) * -0.3)); }
 }
 
 /* 影の形のときは背中のとげを火として揺らす */
