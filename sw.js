@@ -1,19 +1,19 @@
-// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v21）
-// 画面のファイルは ?v=21 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
+// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v22）
+// 画面のファイルは ?v=22 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
 // 絵と音の素材はここに入れません（端末の IndexedDB にだけある）。
-const CACHE_NAME = 'focus-guard-shell-v21';
+const CACHE_NAME = 'focus-guard-shell-v22';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=21',
-  './camp.css?v=21',
-  './app.js?v=21',
-  './lines.js?v=21',
-  './stage.js?v=21',
-  './asset-import.js?v=21',
-  './asset-process.js?v=21',
-  './config.js?v=21',
+  './style.css?v=22',
+  './camp.css?v=22',
+  './app.js?v=22',
+  './lines.js?v=22',
+  './stage.js?v=22',
+  './asset-import.js?v=22',
+  './asset-process.js?v=22',
+  './config.js?v=22',
   './manifest.json',
   './icon.svg',
   './icon-192.png',

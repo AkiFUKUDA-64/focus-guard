@@ -1,4 +1,6 @@
-// stage.js — 集中ガード v21：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// stage.js — 集中ガード v22：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// ・v22：炎の見つけ方を直す（濃い暖色で、絵の外に面した一番大きなかたまりだけ。クリーム色・口・体の模様は入れない。輪郭線も一緒に切り出す）
+// ・v22：ミニキャラの目を色で自動で見つけてまばたき（印を保存していないとき）。ヒノアラシはいつも目を閉じているのでまばたきしない
 // ・v21：まばたき・呼吸・ヒノアラシの散歩・炎は色で見つけて炎だけ揺らす・窓の光・カーテン・ほこり・時間帯の光の色・集中中は控えめ
 // ・画像と音はリポジトリにも GitHub Pages にも置かない。スマホで一度選んだファイルを IndexedDB に保存して使う
 // ・コードが知っているのは「ファイル名」だけ（下の SLOTS）
@@ -11,7 +13,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v21';
+  const BUILD = 'v22';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -182,6 +184,7 @@
     fireMode: 'normal',   // big / normal / calm / fading
     calm: false,          // 集中中：動きを小さく・ゆっくり
     flameCache: new Map(),// 'slotKey|url|範囲' -> 炎の切り出し結果
+    eyeCache: new Map(),  // url -> 自動で見つけた目（ミニキャラ）
     bgDims: null,         // 背景の絵の大きさ（画面いっぱいに切り出す位置を計算する）
     resizeObs: null,
     todTimer: null,
@@ -428,7 +431,7 @@
     box.setAttribute('data-pose', key);
     const useKey = resolveSlot(key, fallbackKey);
     const img = box.querySelector('.stage-img');
-    applyLids(box, useKey);
+    applyLids(box, which === 'mini' ? useKey : null);
     if (!useKey) {
       box.classList.add('is-sil');
       img.removeAttribute('src');
@@ -447,6 +450,7 @@
         img.src = url;
         box.classList.remove('is-sil');
         if (which === 'hino') setupFlames(box, img, useKey, url, frames.length);
+        if (which === 'mini') setupEyes(box, img, useKey, url, frames.length);
       } else {
         box.classList.add('is-sil');
       }
@@ -455,7 +459,7 @@
     frames.slice(1).forEach((f) => urlFor(useKey + ':' + f));
   }
 
-  // まばたき：取り込み画面で印をつけた目の上に、まぶたの色を短く重ねる（印がなければしない）
+  // まばたき（ミニキャラだけ）：取り込み画面で印をつけた目の上に、まぶたの色を短く重ねる（印がなければ自動で見つけた目に。setupEyes）
   function applyLids(box, useKey) {
     const lids = box.querySelector('.stage-lids');
     const eyes = (useKey && stage.regions.eyes[useKey]) || [];
@@ -474,24 +478,17 @@
     return lid;
   }
 
-  // ---------- ヒノアラシの炎：色で炎（赤・オレンジ・黄）の部分だけを見つけて切り出し、3本に分けて別々に揺らす ----------
-
-  function hueOf(r, g, b, max, min) {
-    if (max === min) return 0;
-    let h;
-    if (max === r) h = ((g - b) / (max - min)) % 6;
-    else if (max === g) h = (b - r) / (max - min) + 2;
-    else h = (r - g) / (max - min) + 4;
-    h *= 60;
-    return h < 0 ? h + 360 : h;
-  }
-
-  // img: 読み込み済みの絵。limit: 探す範囲（楕円。なければ絵全体から一番大きな炎のかたまり）
-  function analyzeFlame(img, limit) {
+  // v22：ミニキャラの目を色で自動で見つける（印を保存していないとき）
+  // ・青い目（青〜水色の濃い色）のかたまりのうち、まわりが肌色に囲まれているものだけを目の候補にする
+  //   （服の青はまわりが肌色ではないので入らない。眉・口は青くないので入らない）
+  // ・候補から「大きさが近く、高さがそろい、左右に離れた2つ」を選ぶ（絵の上半分にあるもの）
+  // ・青のまわりの黒いふち・まつげまで広げて楕円にし、まぶたの色は目のすぐ下の肌の色から取る
+  // 見つからないときは null（取り込み画面で囲む）
+  function detectEyes(img) {
     const iw = img.naturalWidth;
     const ih = img.naturalHeight;
     if (!iw || !ih) return null;
-    const sc = Math.min(1, 240 / Math.max(iw, ih));
+    const sc = Math.min(1, 320 / Math.max(iw, ih));
     const w = Math.max(8, Math.round(iw * sc));
     const h = Math.max(8, Math.round(ih * sc));
     const cv = document.createElement('canvas');
@@ -506,8 +503,233 @@
       return null;
     }
     const N = w * h;
-    const strong = new Uint8Array(N);
-    const weak = new Uint8Array(N);
+    const blue = new Uint8Array(N);
+    const skin = new Uint8Array(N);
+    const dark = new Uint8Array(N);
+    let top = h, bottom = -1;
+    for (let i = 0; i < N; i++) {
+      const p = i * 4;
+      if (data[p + 3] < 160) continue;
+      const y = (i / w) | 0;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+      const r = data[p], g = data[p + 1], b = data[p + 2];
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const s = max ? (max - min) / max : 0;
+      const v = max / 255;
+      const hue = hueOf(r, g, b, max, min);
+      if (hue >= 175 && hue <= 265 && s >= 0.3 && v >= 0.25) blue[i] = 1;
+      else if ((hue <= 50 || hue >= 340) && s >= 0.04 && s <= 0.5 && v >= 0.68) skin[i] = 1;
+      if (v < 0.4) dark[i] = 1;
+    }
+    if (bottom < 0) return null;
+    const figH = bottom - top + 1;
+
+    // 青のかたまり（8方向）
+    const lab = new Int32Array(N).fill(-1);
+    const comps = [];
+    const stack = [];
+    for (let i = 0; i < N; i++) {
+      if (!blue[i] || lab[i] >= 0) continue;
+      const c = { n: 0, x0: w, y0: h, x1: -1, y1: -1 };
+      lab[i] = comps.length;
+      stack.push(i);
+      while (stack.length) {
+        const j = stack.pop();
+        const x = j % w, y = (j / w) | 0;
+        c.n++;
+        if (x < c.x0) c.x0 = x;
+        if (x > c.x1) c.x1 = x;
+        if (y < c.y0) c.y0 = y;
+        if (y > c.y1) c.y1 = y;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+            const k = ny * w + nx;
+            if (blue[k] && lab[k] < 0) { lab[k] = comps.length; stack.push(k); }
+          }
+        }
+      }
+      comps.push(c);
+    }
+    // 白いハイライトや黒目で分かれた近いかたまりはまとめる
+    const minN = Math.max(6, N * 0.00015);
+    let boxes = comps.filter((c) => c.n >= 3).map((c) => ({ n: c.n, x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1 }));
+    let merged = true;
+    while (merged) {
+      merged = false;
+      for (let a = 0; a < boxes.length && !merged; a++) {
+        for (let b = a + 1; b < boxes.length && !merged; b++) {
+          const A = boxes[a], B = boxes[b];
+          const pad = Math.max(1, Math.round(0.25 * Math.min(Math.max(A.x1 - A.x0, A.y1 - A.y0), Math.max(B.x1 - B.x0, B.y1 - B.y0))));
+          if (A.x0 - pad <= B.x1 && B.x0 - pad <= A.x1 && A.y0 - pad <= B.y1 && B.y0 - pad <= A.y1) {
+            boxes[a] = { n: A.n + B.n, x0: Math.min(A.x0, B.x0), y0: Math.min(A.y0, B.y0), x1: Math.max(A.x1, B.x1), y1: Math.max(A.y1, B.y1) };
+            boxes.splice(b, 1);
+            merged = true;
+          }
+        }
+      }
+    }
+
+    // 目の候補：ほどよい大きさ・ほぼ丸〜縦長・絵の上の方・まわりが肌色
+    const cands = [];
+    boxes.forEach((B) => {
+      if (B.n < minN) return;
+      const bw = B.x1 - B.x0 + 1, bh = B.y1 - B.y0 + 1;
+      if (bw > w * 0.35 || bh > figH * 0.35) return;
+      const ratio = bh / bw;
+      if (ratio < 0.5 || ratio > 3) return;
+      // 塗りの割合（服のような細い線・ふちだけのものは除く）
+      if (B.n < bw * bh * 0.3) return;
+      const ecx = (B.x0 + B.x1) / 2, ecy = (B.y0 + B.y1) / 2;
+      if (ecy > top + figH * 0.62) return;
+      // まわり（大きさの1.0〜1.9倍の輪）を見て、肌色の割合を数える。黒いふち・まつげは数えない
+      let skinN = 0, other = 0;
+      for (let t = 0; t < 48; t++) {
+        const ang = (t / 48) * Math.PI * 2;
+        for (const k of [1.45, 1.9]) {
+          const x = Math.round(ecx + Math.cos(ang) * (bw / 2) * k);
+          const y = Math.round(ecy + Math.sin(ang) * (bh / 2) * k);
+          if (x < 0 || y < 0 || x >= w || y >= h) { other++; continue; }
+          const q = y * w + x;
+          if (skin[q]) skinN++;
+          else if (!dark[q]) other++;
+        }
+      }
+      const frac = skinN / Math.max(1, skinN + other);
+      if (frac < 0.45) return;
+      cands.push({ B: B, bw: bw, bh: bh, cx: ecx, cy: ecy, frac: frac });
+    });
+    if (cands.length < 2) return null;
+
+    // 2つ組：大きさが近い・高さがそろう・左右に離れている
+    let best = null;
+    for (let a = 0; a < cands.length; a++) {
+      for (let b = a + 1; b < cands.length; b++) {
+        const A = cands[a], B = cands[b];
+        const sizeR = Math.max(A.B.n, B.B.n) / Math.min(A.B.n, B.B.n);
+        if (sizeR > 2.2) continue;
+        const mh = (A.bh + B.bh) / 2, mw = (A.bw + B.bw) / 2;
+        if (Math.abs(A.cy - B.cy) > mh * 0.5) continue;
+        const dx = Math.abs(A.cx - B.cx);
+        if (dx < mw * 1.3 || dx > mw * 8) continue;
+        const score = (A.B.n + B.B.n) * (A.frac + B.frac) / sizeR;
+        if (!best || score > best.score) best = { score: score, pair: [A, B] };
+      }
+    }
+    if (!best) return null;
+
+    // 黒いふちの分だけ広げる（上下左右のまん中の線で、青のすぐ外に続く黒を数える。斜めに伸びるまつげの先までは広げない＝眉にかからない）
+    const out = best.pair.sort((p, q) => p.cx - q.cx).map((E) => {
+      const B = E.B;
+      const cap = Math.max(1, Math.round(Math.max(E.bw, E.bh) * 0.25));
+      const mx = Math.round(E.cx), my = Math.round(E.cy);
+      const walk = (x, y, dx, dy) => {
+        let n = 0;
+        // 青のふちの1マス外から（にじみの1マスは飛ばしてよい）
+        for (let t = 1; t <= cap + 1; t++) {
+          const px = x + dx * t, py = y + dy * t;
+          if (px < 0 || py < 0 || px >= w || py >= h) break;
+          if (dark[py * w + px]) n = t;
+          else if (t > 1 || n) break;
+        }
+        return Math.min(n, cap);
+      };
+      const x0 = B.x0 - walk(B.x0, my, -1, 0);
+      const x1 = B.x1 + walk(B.x1, my, 1, 0);
+      const y0 = B.y0 - walk(mx, B.y0, 0, -1);
+      const y1 = B.y1 + walk(mx, B.y1, 0, 1);
+      // まぶたの色：目のすぐ下の肌の色のまん中の値
+      const rs = [], gs = [], bs = [];
+      const sy0 = y1 + 1, sy1 = Math.min(h - 1, y1 + Math.max(2, Math.round((y1 - y0) * 0.4)));
+      for (let y = sy0; y <= sy1; y++) {
+        for (let x = Math.round(x0 + (x1 - x0) * 0.2); x <= Math.round(x1 - (x1 - x0) * 0.2); x++) {
+          const q = y * w + x;
+          if (!skin[q]) continue;
+          rs.push(data[q * 4]); gs.push(data[q * 4 + 1]); bs.push(data[q * 4 + 2]);
+        }
+      }
+      const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+      const color = rs.length ? 'rgb(' + med(rs) + ', ' + med(gs) + ', ' + med(bs) + ')' : '#f3d6c4';
+      const r3 = (v) => Math.round(v * 1000) / 1000;
+      return {
+        cx: r3((x0 + x1 + 1) / 2 / w),
+        cy: r3((y0 + y1 + 1) / 2 / h),
+        rx: r3((x1 - x0 + 1) / 2 / w),
+        ry: r3((y1 - y0 + 1) / 2 / h),
+        color: color,
+        auto: true
+      };
+    });
+    return out;
+  }
+
+  // ミニキャラ：印を保存していれば印を、なければ自動で見つけた目を使う（コマ送りの絵はしない）
+  function setupEyes(box, img, useKey, url, frameCount) {
+    const lids = box.querySelector('.stage-lids');
+    if (frameCount > 1 || (stage.regions.eyes[useKey] || []).length) return;
+    const done = (eyes) => {
+      if (box.getAttribute('data-use') !== useKey) return;
+      lids.innerHTML = '';
+      (eyes || []).forEach((e) => lids.appendChild(makeLid(e)));
+    };
+    if (stage.eyeCache.has(url)) {
+      done(stage.eyeCache.get(url));
+      return;
+    }
+    waitImage(img).then(() => {
+      const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 30));
+      later(() => {
+        let res = null;
+        try { res = detectEyes(img); } catch (e) { res = null; }
+        stage.eyeCache.set(url, res);
+        done(res);
+      });
+    });
+  }
+
+  // ---------- ヒノアラシの炎：色で炎（赤・オレンジ・黄）の部分だけを見つけて切り出し、3本に分けて別々に揺らす ----------
+
+  function hueOf(r, g, b, max, min) {
+    if (max === min) return 0;
+    let h;
+    if (max === r) h = ((g - b) / (max - min)) % 6;
+    else if (max === g) h = (b - r) / (max - min) + 2;
+    else h = (r - g) / (max - min) + 4;
+    h *= 60;
+    return h < 0 ? h + 360 : h;
+  }
+
+  // v22：炎だけを確実に切り出す
+  // 1) 色：赤〜オレンジ〜黄の「濃い」色だけ（彩度の低いクリーム色＝顔・お腹・腕・足は入れない）
+  // 2) つながり：その色のかたまりのうち、絵の外（透明な背景）に面しているものだけ。
+  //    口の中や背中の丸い模様のように、体の内側にある赤い部分は外に面していないので入れない
+  // 3) 一番大きなかたまり（背中から外へ広がる炎）と、それと同じくらい大きく外に面した近くのかたまりだけを残す
+  // 4) 炎の中の穴（淡い芯など）を埋め、炎のふちの輪郭線とにじみ（背景側だけ）も炎に含める（残ると二重に見えるため）
+  // img: 読み込み済みの絵。limit: 探す範囲（楕円。任意）
+  function analyzeFlame(img, limit) {
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    if (!iw || !ih) return null;
+    const sc = Math.min(1, 360 / Math.max(iw, ih));
+    const w = Math.max(8, Math.round(iw * sc));
+    const h = Math.max(8, Math.round(ih * sc));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(img, 0, 0, w, h);
+    let data;
+    try {
+      data = cx.getImageData(0, 0, w, h).data;
+    } catch (e) {
+      return null;
+    }
+    const N = w * h;
+    const alpha = new Uint8Array(N);
+    const warm = new Uint8Array(N);
+    const pale = new Uint8Array(N);   // 淡い黄色（炎の芯にも、顔やお腹のクリーム色にもある色。炎に囲まれたところだけ炎にする）
     const inLimit = (x, y) => {
       if (!limit) return true;
       const dx = ((x + 0.5) / w - limit.cx) / (limit.rx * 1.1);
@@ -518,103 +740,144 @@
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
         const o = i * 4;
-        if (data[o + 3] < 128 || !inLimit(x, y)) continue;
+        alpha[i] = data[o + 3];
+        if (data[o + 3] < 160 || !inLimit(x, y)) continue;
         const r = data[o], g = data[o + 1], b = data[o + 2];
         const max = Math.max(r, g, b);
         const min = Math.min(r, g, b);
         const v = max / 255;
         const s = max ? (max - min) / max : 0;
         const hue = hueOf(r, g, b, max, min);
-        // 赤〜オレンジ〜黄（濃い色）
-        if ((hue <= 58 || hue >= 340) && s >= 0.45 && v >= 0.55 && r >= 140 && r >= b) strong[i] = 1;
-        // 炎の芯の淡い黄色（濃い炎につながっているときだけ使う）
-        else if (hue >= 15 && hue <= 70 && s >= 0.12 && v >= 0.82) weak[i] = 1;
+        if ((hue <= 60 || hue >= 340) && s >= 0.55 && v >= 0.45 && r === max) warm[i] = 1;
+        else if (hue >= 30 && hue <= 70 && s >= 0.1 && v >= 0.82) pale[i] = 1;
       }
     }
-    // 濃い炎のかたまりを探す
+
+    // 8方向のとなり
+    const nbr = (p, fn) => {
+      const px = p % w, py = (p / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = py + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const xx = px + dx;
+          if (xx < 0 || xx >= w) continue;
+          fn(yy * w + xx);
+        }
+      }
+    };
+    // 何かからの距離（マス目の数・8方向）
+    const queue = new Int32Array(N);
+    const distFrom = (isSrc, cap) => {
+      const d = new Uint16Array(N).fill(65535);
+      let qh = 0, qt = 0;
+      for (let i = 0; i < N; i++) if (isSrc(i)) { d[i] = 0; queue[qt++] = i; }
+      while (qh < qt) {
+        const p = queue[qh++];
+        if (d[p] >= cap) continue;
+        nbr(p, (q) => { if (d[q] > d[p] + 1) { d[q] = d[p] + 1; queue[qt++] = q; } });
+      }
+      return d;
+    };
+
+    // 透明な背景（絵の外）からの距離
+    const distOut = distFrom((i) => alpha[i] < 128, 64);
+    const reach = Math.max(2, Math.round(Math.max(w, h) * 0.012)); // 輪郭線の太さぶん
+
+    // 濃い暖色のかたまり
     const comp = new Int32Array(N).fill(-1);
     const comps = [];
-    const queue = new Int32Array(N);
     for (let i = 0; i < N; i++) {
-      if (!strong[i] || comp[i] >= 0) continue;
+      if (!warm[i] || comp[i] >= 0) continue;
       const id = comps.length;
       let qh = 0, qt = 0;
       queue[qt++] = i;
       comp[i] = id;
-      let size = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+      const c = { size: 0, x0: w, x1: 0, y0: h, y1: 0, edge: 0 };
       while (qh < qt) {
         const p = queue[qh++];
-        size++;
+        c.size++;
         const px = p % w, py = (p / w) | 0;
-        if (px < x0) x0 = px;
-        if (px > x1) x1 = px;
-        if (py < y0) y0 = py;
-        if (py > y1) y1 = py;
-        const nb = [px > 0 ? p - 1 : -1, px < w - 1 ? p + 1 : -1, py > 0 ? p - w : -1, py < h - 1 ? p + w : -1];
+        if (px < c.x0) c.x0 = px;
+        if (px > c.x1) c.x1 = px;
+        if (py < c.y0) c.y0 = py;
+        if (py > c.y1) c.y1 = py;
+        if (distOut[p] <= reach + 1) c.edge++;
+        nbr(p, (q) => { if (warm[q] && comp[q] < 0) { comp[q] = id; queue[qt++] = q; } });
+      }
+      comps.push(c);
+    }
+    // 外に面しているかたまりだけが炎の候補（体の内側の赤は外に面していない）
+    const outer = comps.filter((c) => c.edge >= Math.max(3, c.size * 0.04));
+    if (!outer.length) return null;
+    const main = outer.reduce((a, b) => (b.size > a.size ? b : a));
+    if (main.size < Math.max(30, N * 0.002)) return null;
+    const padX = (main.x1 - main.x0 + 1) * 0.3;
+    const padY = (main.y1 - main.y0 + 1) * 0.3;
+    const keep = comps.map((c) => c === main || (outer.indexOf(c) >= 0 && c.size >= main.size * 0.15 &&
+      c.x1 >= main.x0 - padX && c.x0 <= main.x1 + padX && c.y1 >= main.y0 - padY && c.y0 <= main.y1 + padY));
+    const F = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (comp[i] >= 0 && keep[comp[i]]) F[i] = 1;
+
+    // 炎の中の穴を埋める（絵のふちから炎以外をたどって行けないところ＝炎に囲まれたところ）
+    {
+      const seen = new Uint8Array(N);
+      let qh = 0, qt = 0;
+      for (let x = 0; x < w; x++) { [x, (h - 1) * w + x].forEach((p) => { if (!F[p] && !seen[p]) { seen[p] = 1; queue[qt++] = p; } }); }
+      for (let y = 0; y < h; y++) { [y * w, y * w + w - 1].forEach((p) => { if (!F[p] && !seen[p]) { seen[p] = 1; queue[qt++] = p; } }); }
+      while (qh < qt) {
+        const p = queue[qh++];
+        const px = p % w, py = (p / w) | 0;
+        const n4 = [px > 0 ? p - 1 : -1, px < w - 1 ? p + 1 : -1, py > 0 ? p - w : -1, py < h - 1 ? p + w : -1];
         for (let k = 0; k < 4; k++) {
-          const q = nb[k];
-          if (q >= 0 && strong[q] && comp[q] < 0) { comp[q] = id; queue[qt++] = q; }
+          const q = n4[k];
+          if (q >= 0 && !F[q] && !seen[q]) { seen[q] = 1; queue[qt++] = q; }
         }
       }
-      comps.push({ size: size, x0: x0, x1: x1, y0: y0, y1: y1 });
+      for (let i = 0; i < N; i++) if (!F[i] && !seen[i]) F[i] = 1;
     }
-    if (!comps.length) return null;
-    const biggest = comps.reduce((a, b) => (b.size > a.size ? b : a));
-    if (biggest.size < Math.max(10, N * 0.0015)) return null;
-    // 一番大きなかたまりと、そのすぐ近くのかたまり（分かれた炎の先）を炎とみなす
-    const padX = (biggest.x1 - biggest.x0 + 1) * 0.25;
-    const padY = (biggest.y1 - biggest.y0 + 1) * 0.25;
-    const keep = comps.map((c) => c === biggest || (c.size >= 6 && c.x1 >= biggest.x0 - padX && c.x0 <= biggest.x1 + padX && c.y1 >= biggest.y0 - padY && c.y0 <= biggest.y1 + padY));
-    const mask = new Uint8Array(N);
-    let qh = 0, qt = 0;
-    for (let i = 0; i < N; i++) {
-      if (comp[i] >= 0 && keep[comp[i]]) { mask[i] = 1; queue[qt++] = i; }
-    }
-    // 淡い黄色の芯を、濃い炎から広げて足す（離れたお腹のクリーム色などは足さない）
-    const gx0 = Math.max(0, biggest.x0 - padX), gx1 = Math.min(w - 1, biggest.x1 + padX);
-    const gy0 = Math.max(0, biggest.y0 - padY), gy1 = Math.min(h - 1, biggest.y1 + padY);
-    while (qh < qt) {
-      const p = queue[qh++];
-      const px = p % w, py = (p / w) | 0;
-      const nb = [px > 0 ? p - 1 : -1, px < w - 1 ? p + 1 : -1, py > 0 ? p - w : -1, py < h - 1 ? p + w : -1];
-      for (let k = 0; k < 4; k++) {
-        const q = nb[k];
-        if (q < 0 || mask[q] || !weak[q]) continue;
-        const qx = q % w, qy = (q / w) | 0;
-        if (qx < gx0 || qx > gx1 || qy < gy0 || qy > gy1) continue;
-        mask[q] = 1;
-        queue[qt++] = q;
-      }
-    }
-    // ふちを少し広げてぼかす（切り口が見えないように）
-    let a = new Float32Array(N);
-    for (let i = 0; i < N; i++) a[i] = mask[i];
-    for (let pass = 0; pass < 2; pass++) {
-      const b2 = new Float32Array(N);
+
+    // 炎の淡い芯：淡い黄色のうち、同じ行の左右と、同じ列の上に炎があるところだけ（顔・お腹のクリーム色は炎に囲まれていない）
+    {
+      const leftF = new Int32Array(N).fill(-1), rightF = new Int32Array(N).fill(-1), upF = new Int32Array(N).fill(-1);
       for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          let sum = 0, n = 0, mx = 0;
-          for (let dy = -1; dy <= 1; dy++) {
-            const yy = y + dy;
-            if (yy < 0 || yy >= h) continue;
-            for (let dx = -1; dx <= 1; dx++) {
-              const xx = x + dx;
-              if (xx < 0 || xx >= w) continue;
-              const val = a[yy * w + xx];
-              sum += val;
-              n++;
-              if (val > mx) mx = val;
-            }
-          }
-          // 1回目は広げる（最大値寄り）、2回目はならす
-          b2[y * w + x] = pass === 0 ? Math.max(sum / n, mx * 0.85) : sum / n;
-        }
+        let last = -1;
+        for (let x = 0; x < w; x++) { const i = y * w + x; if (F[i]) last = x; leftF[i] = last; }
+        last = -1;
+        for (let x = w - 1; x >= 0; x--) { const i = y * w + x; if (F[i]) last = x; rightF[i] = last; }
       }
-      a = b2;
+      for (let x = 0; x < w; x++) {
+        let last = -1;
+        for (let y = 0; y < h; y++) { const i = y * w + x; if (F[i]) last = y; upF[i] = last; }
+      }
+      const span = Math.max(w, h) * 0.25;
+      const core = (i) => {
+        const x = i % w, y = (i / w) | 0;
+        return pale[i] && leftF[i] >= 0 && rightF[i] >= 0 && upF[i] >= 0 &&
+          x - leftF[i] <= span && rightF[i] - x <= span && y - upF[i] <= span;
+      };
+      // 炎につながっている芯だけを広げて足す
+      let qh = 0, qt = 0;
+      for (let i = 0; i < N; i++) if (F[i]) queue[qt++] = i;
+      while (qh < qt) {
+        const p = queue[qh++];
+        nbr(p, (q) => { if (!F[q] && core(q)) { F[q] = 1; queue[qt++] = q; } });
+      }
     }
+
+    // 炎のふちの輪郭線とにじみ：炎のすぐそばで、しかも背景のすぐそばのところだけ（体の側は入れない）
+    const distF = distFrom((i) => F[i] === 1, reach + 1);
+    const R = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      if (F[i]) { R[i] = 1; continue; }
+      // 背景側（透明なところも含む）は炎のまわり reach マスまで炎に含める：縮めた絵では消えている薄いにじみも残さない
+      if (distF[i] <= reach && distOut[i] <= reach) R[i] = 1;
+    }
+
     let x0 = w, x1 = 0, y0 = h, y1 = 0;
     for (let i = 0; i < N; i++) {
-      if (a[i] < 0.2) continue;
+      if (!R[i]) continue;
       const px = i % w, py = (i / w) | 0;
       if (px < x0) x0 = px;
       if (px > x1) x1 = px;
@@ -623,8 +886,8 @@
     }
     if (x1 < x0) return null;
 
-    // 3本に分ける（重なりをなめらかに。合わせると元の炎になる）
-    const K = (x1 - x0) >= 18 ? 3 : 1;
+    // 3本に分ける（重なりはなめらかに。3本を合わせるとちょうど元の炎）
+    const K = (x1 - x0) >= 24 ? 3 : 1;
     const centers = [];
     for (let k = 0; k < K; k++) centers.push(x0 + ((k + 0.5) * (x1 - x0 + 1)) / K);
     const weightAt = (k, x) => {
@@ -652,29 +915,19 @@
     };
     const bands = [];
     for (let k = 0; k < K; k++) {
-      // 根元：その帯の炎のいちばん下
+      // 根元：その帯の炎のいちばん下（体とつながっているところ）
       let base = y0;
       const bx0 = Math.max(0, Math.floor(centers[k] - (x1 - x0 + 1) / (2 * K)));
       const bx1 = Math.min(w - 1, Math.ceil(centers[k] + (x1 - x0 + 1) / (2 * K)));
       for (let y = y0; y <= y1; y++) {
-        for (let x = bx0; x <= bx1; x++) if (a[y * w + x] >= 0.5) { base = y; break; }
+        for (let x = bx0; x <= bx1; x++) if (F[y * w + x]) { base = y; break; }
       }
-      bands.push({ mask: toUrl((i) => a[i] * weightAt(k, i % w)), ox: centers[k] / w, oy: (base + 1) / h });
+      bands.push({ mask: toUrl((i) => R[i] * weightAt(k, i % w)), ox: centers[k] / w, oy: (base + 1) / h });
     }
-    // 元の絵からくり抜くところ：炎のふちのにじみ（アンチエイリアス）が残らないよう 2px 広げる
-    let hole = mask;
-    for (let pass = 0; pass < 2; pass++) {
-      const nx = new Uint8Array(N);
-      for (let i = 0; i < N; i++) {
-        if (hole[i]) { nx[i] = 1; continue; }
-        const px = i % w, py = (i / w) | 0;
-        if ((px > 0 && hole[i - 1]) || (px < w - 1 && hole[i + 1]) || (py > 0 && hole[i - w]) || (py < h - 1 && hole[i + w])) nx[i] = 1;
-      }
-      hole = nx;
-    }
+    // 元の絵からは R をちょうどくり抜く（重ねるとぴったり元の絵になる。二重に見えない）
     return {
-      base: toUrl((i) => 1 - Math.max(hole[i], a[i])),
-      show: toUrl((i) => a[i] * 0.8),
+      base: toUrl((i) => 1 - R[i]),
+      show: toUrl((i) => R[i] * 0.85),
       bands: bands,
       box: { x0: x0 / w, x1: (x1 + 1) / w, y0: y0 / h, y1: (y1 + 1) / h }
     };
@@ -845,6 +1098,7 @@
     stage.urls.clear();
     stage.dims.clear();
     stage.flameCache.clear();
+    stage.eyeCache.clear();
     stage.index = null;
     if (stage.el) {
       const bgImg = stage.el.querySelector('.bg-img');
@@ -983,6 +1237,7 @@
     analyzeFlame: analyzeFlame,
     applyFlame: applyFlame,
     makeLid: makeLid,
+    detectEyes: detectEyes,
     openImport: openImport,
     closeImport: closeImport,
     reload: reloadAssets

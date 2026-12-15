@@ -1,4 +1,5 @@
-// asset-import.js — 集中ガード v21：素材の取り込み画面（メニューから開いたときだけ読み込む）
+// asset-import.js — 集中ガード v22：素材の取り込み画面（メニューから開いたときだけ読み込む）
+// ・v22：ミニキャラの目は自動で見つける（見つからないときだけ囲む）。囲む画面が全体水色になる不具合を直す。ヒノアラシの「目」はなくす（いつも目を閉じている）
 // ・v21：ヒノアラシの炎は色で自動で見つける（囲むのはうまくいかないときだけ）。目（まばたき）・背景の窓とカーテンも指で囲んで決められる
 // ・選んだファイルはこの端末の IndexedDB にだけ保存する。どこにも送らない
 // ・ファイル名で行き先を決める（stage.js の SLOTS）。1つずつ選ぶこともできる
@@ -542,10 +543,8 @@
           b.addEventListener('click', () => openRegionEditor(slot, have[0], rkind));
           acts.appendChild(b);
         };
-        if (have.length && kind === 'hino') {
-          regionBtn('炎', 'fire');
-          regionBtn('目', 'eyes');
-        }
+        // ヒノアラシはいつも目を閉じているので、目（まばたき）は決めない
+        if (have.length && kind === 'hino') regionBtn('炎', 'fire');
         if (have.length && kind === 'mini') regionBtn('目', 'eyes');
         if (have.length && kind === 'bg') regionBtn('窓・カーテン', 'room');
         if (have.length) {
@@ -572,7 +571,7 @@
 
   // ---------- v21：絵の中の場所を決める（炎・目・窓とカーテン） ----------
   // fire：炎は色で自動で見つける。うまくいかないときだけ、炎のまわりを囲んで探す範囲を絞る（絵ごと）
-  // eyes：目を1つずつ囲む（2つまで）。まばたきのまぶたの色は目の下の色から取る（絵ごと）
+  // eyes：ミニキャラの目は自動で見つける。見つからないときだけ1つずつ囲む（2つまで）。まぶたの色は目の下の色から取る（絵ごと）
   // room：背景の窓（1つ）とカーテン（2つまで）。背景3枚で共通
 
   const FIRE_MODES = [
@@ -589,7 +588,7 @@
     },
     eyes: {
       title: '目（まばたき）',
-      help: '目を1つずつ、指で小さく囲んでください（2つまで）。囲んだところに、ときどきまぶたを重ねてまばたきします。まぶたの色は目のすぐ下の色から取ります。'
+      help: '青い目を2つ自動で見つけて、ときどきまぶたを重ねてまばたきします（青い丸が見つけた目）。うまく見つからないときだけ、目を1つずつ指で小さく囲んでください（2つまで）。まぶたの色は目のすぐ下の色から取ります。'
     },
     room: {
       title: '窓とカーテン（背景3枚で共通）',
@@ -638,6 +637,8 @@
     // いま囲んでいる楕円：fire は {limit}、eyes は [..]、room は {window, curtains}
     let limit = kind === 'fire' ? saved : null;
     let eyes = kind === 'eyes' ? (saved || []).slice() : [];
+    let eyesManual = kind === 'eyes' && eyes.length > 0; // false：自動で見つけた目を使う
+    let autoEyes = null;
     let win = kind === 'room' && saved ? saved.window || null : null;
     let curtains = kind === 'room' && saved ? (saved.curtains || []).slice() : [];
     let roomMode = 'window';
@@ -668,8 +669,9 @@
     img.src = url;
     img.draggable = false;
     pad.appendChild(img);
-    const detect = el('div', 'flame-detect');
-    pad.appendChild(detect);
+    // 炎のときだけ、見つけた炎を水色で重ねる（ほかで出すと絵全体が水色になる）
+    const detect = kind === 'fire' ? el('div', 'flame-detect') : null;
+    if (detect) pad.appendChild(detect);
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
     svg.setAttribute('class', 'fire-draw');
@@ -700,11 +702,16 @@
           await A.setRegion('fire', regionKey, limit);
           status.textContent = limit ? '保存しました（囲んだ中から炎を探します）。' : '保存しました（炎は自動で見つけます）。';
         } else if (kind === 'eyes') {
-          await waitImg(img);
-          const withColor = eyes.map((e) => Object.assign({}, e, { color: sampleBelow(img, e) }));
-          eyes = withColor;
-          await A.setRegion('eyes', regionKey, withColor.length ? withColor : null);
-          status.textContent = withColor.length ? '保存しました。ホームでまばたきします。' : '目の印を消しました（まばたきしません）。';
+          if (eyesManual && eyes.length) {
+            await waitImg(img);
+            const withColor = eyes.map((e) => Object.assign({}, e, { color: sampleBelow(img, e) }));
+            eyes = withColor;
+            await A.setRegion('eyes', regionKey, withColor);
+            status.textContent = '保存しました（囲んだ目でまばたきします）。';
+          } else {
+            await A.setRegion('eyes', regionKey, null);
+            status.textContent = eyes.length ? '保存しました（自動で見つけた目でまばたきします）。' : '保存しました。目が見つからないので、まばたきはしません。';
+          }
           refreshPreview();
         } else {
           const val = (win || curtains.length) ? { window: win, curtains: curtains } : null;
@@ -715,14 +722,16 @@
         status.textContent = '保存できませんでした：' + ((e && e.message) || e);
       }
     });
-    mk(kind === 'fire' ? '囲みを消す（自動にもどす）' : 'やり直す', 'btn-outline', () => {
+    mk(kind === 'fire' || kind === 'eyes' ? '囲みを消す（自動にもどす）' : 'やり直す', 'btn-outline', () => {
       if (kind === 'fire') limit = null;
-      else if (kind === 'eyes') eyes = [];
+      else if (kind === 'eyes') { eyesManual = false; eyes = (autoEyes || []).slice(); }
       else if (roomMode === 'window') win = null;
       else curtains = [];
       drawShapes([]);
       refreshPreview();
-      status.textContent = kind === 'fire' ? '自動で見つけた炎です。よければ「保存」を押してください。' : 'もう一度囲んでください。';
+      if (kind === 'fire') status.textContent = '自動で見つけた炎です。よければ「保存」を押してください。';
+      else if (kind === 'eyes') status.textContent = eyesStatus();
+      else status.textContent = 'もう一度囲んでください。';
     });
     mk('戻る', 'btn-outline', () => {
       URL.revokeObjectURL(url);
@@ -806,10 +815,26 @@
       }
     }
 
+    function eyesStatus() {
+      if (eyesManual) return eyes.length ? '囲んで決めた目です（青い丸）。自動にもどすときは「囲みを消す」。' : '目を1つずつ指で小さく囲んでください（2つまで）。';
+      return eyes.length ? '自動で見つけた目です（青い丸）。よければ「保存」を押してください。' : '目が見つかりませんでした。目を1つずつ指で小さく囲んでください（2つまで）。';
+    }
+
     drawShapes([]);
     refreshPreview();
+    if (kind === 'eyes') {
+      waitImg(img).then(() => {
+        try { autoEyes = S && S.detectEyes ? S.detectEyes(img) : null; } catch (e) { autoEyes = null; }
+        if (!eyesManual) {
+          eyes = (autoEyes || []).slice();
+          drawShapes([]);
+          refreshPreview();
+        }
+        status.textContent = eyesStatus();
+      });
+    }
     if (kind === 'fire') status.textContent = limit ? '囲んだ中から炎を探しています（水色のところ）。' : '自動で見つけた炎です（水色のところ）。よければ「保存」を押してください。';
-    else if (kind === 'eyes') status.textContent = eyes.length ? '保存してある目の印です。変えるときは「やり直す」。' : 'まだ目の印がありません。';
+    else if (kind === 'eyes') status.textContent = eyesManual ? eyesStatus() : '目を探しています…';
     else status.textContent = (win || curtains.length) ? '保存してある窓とカーテンです。' : 'まだ窓とカーテンの印がありません。';
 
     // 指（またはマウス）でなぞる → 囲んだ範囲にぴったりの楕円にする
@@ -852,7 +877,8 @@
         limit = e;
         status.textContent = '囲んだ中から炎を探しました（水色のところ）。よければ「保存」を押してください。';
       } else if (kind === 'eyes') {
-        if (eyes.length >= 2) eyes = [];
+        if (!eyesManual || eyes.length >= 2) eyes = [];
+        eyesManual = true;
         eyes.push(e);
         status.textContent = eyes.length < 2 ? 'もう片方の目も囲めます。終わったら「保存」。' : '「保存」を押すと、まぶたの色を取ってまばたきします。';
       } else if (roomMode === 'window') {
