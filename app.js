@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v28（研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v29（研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v28';
+  const APP_BUILD = 'v29';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -2692,14 +2692,26 @@
     return { x, y, ang: Math.atan2(dy, dx) };
   }
 
-  // 足あと（左右ひと組）。ang は進む向き
+  // 足あと（左右ひと組）。ang は進む向き（道に沿って下＝次の予定の方へ）。
+  // 形は「つま先側（前）」が上（-y）：前は幅の広い足の裏と指3つ、後ろに小さなかかと。rotate で上を進む向きに合わせる
+  // v29：前は小さな丸1つ（指先）＋後ろに大きな楕円だったので、小さな丸がかかとに見えて向きが逆に見えた
   function footprintSvg(p, side) {
     const deg = (p.ang * 180) / Math.PI + 90;
     const off = side * 5;
     const ox = Math.cos(p.ang + Math.PI / 2) * off;
     const oy = Math.sin(p.ang + Math.PI / 2) * off;
-    return '<g transform="translate(' + (p.x + ox).toFixed(1) + ' ' + (p.y + oy).toFixed(1) + ') rotate(' + deg.toFixed(0) + ')">' +
-      '<ellipse cx="0" cy="1.5" rx="3" ry="4.4"/><circle cx="0" cy="-4.6" r="1.9"/></g>';
+    return '<g class="walk-foot" transform="translate(' + (p.x + ox).toFixed(1) + ' ' + (p.y + oy).toFixed(1) + ') rotate(' + deg.toFixed(0) + ')">' +
+      '<ellipse cx="0" cy="-1.2" rx="3.1" ry="3.4"/><ellipse cx="0" cy="4.3" rx="2.1" ry="2.3"/>' +
+      '<circle cx="-2.1" cy="-5.6" r="1.05"/><circle cx="0" cy="-6.3" r="1.1"/><circle cx="2.1" cy="-5.6" r="1.05"/></g>';
+  }
+
+  // v29：道の左はしから、家のどんぐり（とその名札）の右はし＋すき間までの幅（px）。どんぐりが見えないときは決まった値
+  function walkHomeGutter(field, W) {
+    const home = document.querySelector('.walk-home');
+    const fr = field.getBoundingClientRect();
+    const hr = home ? home.getBoundingClientRect() : null;
+    const g = hr && hr.width > 0 ? hr.right + 8 - fr.left : 14 + 58 + 8 - Math.max(0, fr.left);
+    return Math.max(0, Math.min(W * 0.3, Math.round(g)));
   }
 
   function renderWalk(model) {
@@ -2715,9 +2727,13 @@
     const W = Math.max(240, field.clientWidth || 360);
     const n = blocks.length;
     const H = WALK_TOP + (n - 1) * WALK_ROW + WALK_BOTTOM;
-    const pts = [{ x: W * 0.5, y: 0 }];
-    blocks.forEach((b, i) => pts.push({ x: W * walkX(i), y: WALK_TOP + i * WALK_ROW }));
-    pts.push({ x: W * walkX(n), y: H });
+    // v29：左下の「家」のどんぐりは画面に固定なので、スクロールするとどの予定の札もその下を通る。
+    // 道の左はしに、どんぐりの幅の分（G）だけ札も立ち寄り場所も置かない帯を取り、道と札はその右に並べる
+    const G = walkHomeGutter(field, W);
+    const X = (f) => G + (W - G) * f;
+    const pts = [{ x: X(0.5), y: 0 }];
+    blocks.forEach((b, i) => pts.push({ x: X(walkX(i)), y: WALK_TOP + i * WALK_ROW }));
+    pts.push({ x: X(walkX(n)), y: H });
     const segs = walkSegments(pts);
     const d = 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1) +
       segs.map((s) => ' C' + [s[1], s[2], s[3]].map((p) => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ')).join('');
@@ -2754,7 +2770,7 @@
       const now = runIds.has(b.id);
       const cls = done ? 'is-done' : (now ? 'is-now' : 'is-todo');
       const color = WALK_COLORS[b.mode] || WALK_COLORS.focus;
-      const right = p.x < W / 2;   // 道の広い側に名前を出す
+      const right = p.x < X(0.5);   // 道の広い側に名前を出す
       const end = blockEndMin(b);
       const stateText = done ? '済み' : (now ? 'いまここ' : '');
       const icon = done
@@ -2765,7 +2781,7 @@
           ' style="left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;--stop:' + color + ';"' +
           ' aria-label="' + escHtml(fmtMin(b.startMinutes) + '〜' + fmtMin(end) + ' ' + b.title + (stateText ? '（' + stateText + '）' : '')) + '">' +
           '<span class="walk-dot"><svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg></span>' +
-          '<span class="walk-card" style="max-width:' + Math.round((right ? W - p.x : p.x) - 34) + 'px;">' +
+          '<span class="walk-card" style="max-width:' + Math.round((right ? W - p.x : p.x - G) - 34) + 'px;">' +
             '<span class="walk-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(end) + (now ? '<span class="walk-now-tag">いまここ</span>' : '') + '</span>' +
             '<span class="walk-title">' + escHtml(b.title) + '</span>' +
           '</span>' +
@@ -2774,7 +2790,7 @@
 
     if (hereIdx >= 0) {
       const p = pts[hereIdx + 1];
-      const onLeft = p.x < W / 2;    // 名前と反対の側に立つ（名前は道の広い側）
+      const onLeft = p.x < X(0.5);   // 名前と反対の側に立つ（名前は道の広い側）
       html += '<div class="walk-mini' + (onLeft ? ' stand-left' : ' stand-right') + (runIds.size ? '' : ' is-waiting') + '"' +
         ' style="left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;" aria-hidden="true">' +
         ((window.FGStage && window.FGStage.miniSilhouette) || '') + '</div>';
