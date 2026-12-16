@@ -47,3 +47,4 @@
 - 変更後は単体テストを通す。実行: リポジトリ直下で `python3 -m pytest test_scheduler.py focus_guard/test_rescheduler.py`。
 - PWA変更時は、ローカルの静的サーバで画面を開き、コンソールエラーがないこと・変更した操作が動くことを確認する。スマホ実機での見え方は本人待ちとして残す。`sw.js` のキャッシュ名（CACHE_NAME）と `config.js` の APP_VERSION を揃えて上げる（上げないと公開後に修正が反映されない）。
 - 実機確認が必要な項目は手順を明記して本人待ちに残す。報告には触ったファイル・差分・検証結果・残件を含め、秘密値は含めない。
+- 実装直前インタビュー→SPEC.md（新規ファイル3つ以上か作業半日超のときのみ）: 雛形は `~/workspace/ai-system/spec_interview_template.md`（議題#063）。
