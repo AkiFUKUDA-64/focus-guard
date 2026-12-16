@@ -1,4 +1,6 @@
 // lab.js — 集中ガード v27：研究所（ホームの紫のどんぐりを押したときだけ読み込む。ホームとさんぽ道では読まない）
+// ・v30：カメラ台：タップで部屋がカメラ台へ寄ってぼけ、前に「写真」（音の出ない写真・photo.js）と「動画（教科書）」（ダッシュボードの読み取り画面）のどんぐり。
+//   教科書の読み取りの進み具合（tb_list）を、ひもに吊るした写真で並べる（読むだけ。動画の撮影・送信はダッシュボードのまま）
 // ・v29：承認ポストの件数は旗をやめて、通知バッジのような赤丸（白い数字）。なぞった線のいちばん右上の点に重ねる
 // ・v28：承認ポストの件数の旗を小さくして、ポストのタップ場所の右肩にくっつける（どの絵でも離れない・絵や画面の端からはみ出さない）
 // ・部屋は本人が取り込んだ絵1枚（取り込み枠「研究所」＝ lab_room。絵は端末の IndexedDB にだけある）。なければアプリで描いた仮の部屋
@@ -28,7 +30,7 @@
   // 9つの機械。open/tab：ダッシュボードの☰メニューの画面（作り直すまで）
   const MACHINES = [
     { key: 'post', name: '承認ポスト', sub: 'あなた待ち' },
-    { key: 'camera', name: 'カメラ台', sub: 'カメラ・動画', open: 'camera' },
+    { key: 'camera', name: 'カメラ台', sub: 'カメラ・動画', open: 'camera' },   // v30：タップでカメラ台へ寄る（open は「動画」のどんぐりで使う）
     { key: 'sorter', name: '仕分け箱', sub: '振り分け', open: '振り分け' },
     { key: 'meeting', name: '会議テーブル', sub: '会議', open: '会議' },
     { key: 'gear', name: '歯車マシン', sub: '自動化', open: '自動化', tab: 'list' },
@@ -89,6 +91,10 @@
     pending: [],          // 10秒待ちの送信 { item, label, timer, until }
     inflight: {},
     wasEmpty: null,
+    camOpen: false,       // v30：カメラ台
+    tb: null,             // v30：教科書の読み取り（tb_list の結果）
+    tbErr: '',
+    tbLoading: false,
     loadSeq: 0
   };
 
@@ -481,6 +487,7 @@
         '</div>' +
       '</div>' +
       '<div id="lab-post" class="lab-post hidden" role="dialog" aria-label="承認ポスト"></div>' +
+      '<div id="lab-cam" class="lab-post lab-cam hidden" role="dialog" aria-label="カメラ台"></div>' +
       '<div id="lab-sheet" class="lab-sheet hidden" role="dialog" aria-modal="true" aria-label="一括管理にログイン">' +
         '<div class="lab-sheet-card">' +
           '<p class="lab-sheet-title">一括管理にログイン</p>' +
@@ -510,7 +517,7 @@
     let rt = null;
     window.addEventListener('resize', () => {
       clearTimeout(rt);
-      rt = setTimeout(() => { if (lab.visible) { lab.centered = false; layout(); if (lab.postOpen) zoomToPost(false); } }, 120);
+      rt = setTimeout(() => { if (lab.visible) { lab.centered = false; layout(); if (lab.postOpen) zoomToPost(false); if (lab.camOpen) zoomToCam(false); } }, 120);
     });
     document.addEventListener('keydown', onKey);
     window.addEventListener('beforeunload', (ev) => { if (lab.pending.length) { ev.preventDefault(); ev.returnValue = ''; } });
@@ -674,7 +681,7 @@
   function updatePanHints() {
     const view = $('lab-view');
     if (!view || !lab.root) return;
-    const off = lab.editing || lab.postOpen;
+    const off = lab.editing || lab.postOpen || lab.camOpen;
     const can = {
       l: !off && view.scrollLeft > 4,
       r: !off && view.scrollLeft < view.scrollWidth - view.clientWidth - 4,
@@ -690,7 +697,7 @@
   // ---------- 機械をタップ ----------
 
   function onHit(ev) {
-    if (lab.editing || lab.postOpen) return;
+    if (lab.editing || lab.postOpen || lab.camOpen) return;
     const t = ev.target.closest && ev.target.closest('.lab-hit');
     if (!t) return;
     const m = MACHINE_BY_KEY.get(t.getAttribute('data-key'));
@@ -700,6 +707,7 @@
     t.classList.add('is-tap');
     setTimeout(() => t.classList.remove('is-tap'), 500);
     if (m.key === 'post') openPost();
+    else if (m.key === 'camera') openCam();
     else openMachine(m);
   }
 
@@ -708,6 +716,7 @@
   function startEdit() {
     if (!lab.art.real) return;
     if (lab.postOpen) closePost();
+    if (lab.camOpen) closeCam();
     lab.editing = true;
     lab.editKey = (MACHINES.find((m) => !regionOf(m.key)) || MACHINES[0]).key;
     $('lab-edit').classList.remove('hidden');
@@ -878,6 +887,7 @@
       localStorage.setItem(SESSION_KEY, JSON.stringify({ key: d.key, exp: d.exp }));
       closeLogin();
       load();
+      if (lab.camOpen) { lab.needLogin = false; loadTb(); }
     }).catch((e) => {
       loginMsg('error', e.auth || e.message === 'login failed'
         ? 'ログインできませんでした。許可されたアカウントか確かめて、少し時間をおいてもう一度どうぞ。'
@@ -918,11 +928,21 @@
   // 部屋の絵をポストへ寄せる（少しぼかすのは CSS の .is-zoom）
   function zoomToPost(animate) {
     const pts = regionOf('post');
+    if (!pts) { lab.zoom = null; return; }
+    zoomToBox(bboxOf(pts), postBox() || bboxOf(pts), animate);   // v28：寄るときも件数の印まで画面に入れる（貼り紙・小包の位置は lab.zoom のポストの囲みで決める）
+  }
+
+  // v30：カメラ台へ寄せる
+  function zoomToCam(animate) {
+    const pts = regionOf('camera');
+    if (!pts) return;
+    zoomToBox(bboxOf(pts), bboxOf(pts), animate);
+  }
+
+  // b：機械の囲み（lab.zoom に残す）　fb：画面に入れる範囲
+  function zoomToBox(b, fb, animate) {
     const view = $('lab-view');
     const scene = $('lab-scene');
-    if (!pts) { lab.zoom = null; return; }
-    const b = bboxOf(pts);
-    const fb = postBox() || b;   // v28：寄るときも旗まで画面に入れる（貼り紙・小包の位置は lab.zoom のポストの囲みで決める）
     const W = lab.art.w * lab.scale, H = lab.art.h * lab.scale;
     const vw = view.clientWidth, vh = view.clientHeight;
     const cx = (fb.x + fb.w / 2) * W, cy = (fb.y + fb.h / 2) * H;
@@ -1360,6 +1380,12 @@
 
   function onKey(ev) {
     if (!lab.visible || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (lab.camOpen && ev.key === 'Escape' && $('lab-sheet').classList.contains('hidden')) {
+      ev.preventDefault();
+      if ($('cam-sheet') && !$('cam-sheet').classList.contains('hidden')) closeCamSheet();
+      else closeCam();
+      return;
+    }
     if (!lab.postOpen) return;
     if (!$('lab-sheet').classList.contains('hidden')) return;
     const k = ev.key;
@@ -1370,6 +1396,266 @@
       else if (k === 'ArrowUp') { ev.preventDefault(); flyOut('later'); }
     } else if (k === 'Escape') { ev.preventDefault(); closePost(); }
     if (k === 'z' || k === 'Z') { ev.preventDefault(); undoLast(); }
+  }
+
+  // ---------- v30：カメラ台（写真・動画（教科書）・読み取りの進み具合を吊るした写真で） ----------
+
+  const PHOTO_ICO = '<path fill="currentColor" fill-rule="evenodd" d="M8.6 4.5h6.8l1.5 2.2h2.6A2.5 2.5 0 0 1 22 9.2v8.3a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5V9.2a2.5 2.5 0 0 1 2.5-2.5h2.6l1.5-2.2ZM12 9a4.2 4.2 0 1 0 0 8.4A4.2 4.2 0 0 0 12 9Zm0 2a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4Z"/>';
+  const VIDEO_ICO = '<path fill="currentColor" d="M3.5 6.5h11A2 2 0 0 1 16.5 8.5v1.6l4-2.5v8.8l-4-2.5v1.6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z"/><path fill="#fff" opacity=".85" d="M5 9.2h4.2v1.3H5zM5 11.6h6.5v1.3H5z"/>';
+  const TB_JOBS = 3;        // 吊るす読み取りの数（新しい順）
+  const TB_MAX = 40;        // 1つの読み取りの写真は最大40枚（ダッシュボードと同じ）
+  const TB_STAGE_CLASS = { '送信中': 'wait', '書き起こし中': 'wait', '書き起こし済み': 'done', '失敗': 'err' };
+
+  function openCam() {
+    lab.camOpen = true;
+    lab.root.classList.add('is-post');
+    zoomToCam(true);
+    updatePanHints();
+    renderCam();
+    const cam = $('lab-cam');
+    cam.classList.remove('hidden');
+    requestAnimationFrame(() => cam.classList.add('is-in'));
+    loadTb();
+  }
+
+  function closeCam() {
+    lab.camOpen = false;
+    lab.root.classList.remove('is-post');
+    closeCamSheet();
+    const cam = $('lab-cam');
+    cam.classList.remove('is-in');
+    cam.classList.add('hidden');
+    cam.innerHTML = '';
+    $('lab-scene').style.transform = '';
+    $('lab-view').classList.remove('is-zoom');
+    updatePanHints();
+  }
+
+  // 教科書の読み取りの一覧（ダッシュボードの「最近の読み取り」と同じ tb_list。読むだけ）
+  function loadTb() {
+    if (!session()) { lab.needLogin = true; renderStatus(); if (lab.camOpen) renderCam(); return Promise.resolve(); }
+    if (lab.tbLoading) return Promise.resolve();
+    lab.tbLoading = true;
+    if (lab.camOpen) renderCam();
+    return api('tb_list', {}).then((r) => {
+      lab.tb = r && Array.isArray(r.jobs) ? r : { jobs: [] };
+      lab.tbErr = '';
+    }, (err) => {
+      if (err.auth) { lab.needLogin = true; renderStatus(); }
+      else lab.tbErr = '読み取りの進み具合を読めませんでした: ' + err.message;
+    }).then(() => {
+      lab.tbLoading = false;
+      if (lab.camOpen) renderCam();
+    });
+  }
+
+  function tbFails(j) {
+    if (j.failedDetail && j.failedDetail.length) return j.failedDetail;
+    return (j.failedPages || []).map((n) => ({ n: n }));
+  }
+
+  // 1枚ずつの様子：blank＝送信中（白紙）・dev＝書き起こし中（--dev の割合で浮き出る）・done＝済み（くっきり）・fail＝書き起こせなかった（赤いクリップ）
+  // tb_list は1枚ごとの「済んだ」は返さない（数だけ）ので、書き起こし中は済んだ割合で全体をだんだん浮き出させる
+  function tbPhotos(j) {
+    const total = Math.min(TB_MAX, Math.max(Number(j.expected) || 0, Number(j.received) || 0));
+    const fails = new Map(tbFails(j).map((f) => [Number(f.n), f]));
+    const received = Number(j.received) || 0, ok = Number(j.ok) || 0;
+    const dev = Math.max(0, Math.min(1, ok / Math.max(1, received - fails.size)));
+    const out = [];
+    for (let n = 1; n <= total; n++) {
+      let st;
+      if (j.stage === '送信中') st = 'blank';
+      else if (fails.has(n)) st = 'fail';
+      else if (j.stage === '書き起こし済み') st = 'done';
+      else if (n > received) st = 'blank';
+      else st = 'dev';
+      out.push({ n: n, st: st, dev: st === 'done' ? 1 : st === 'dev' ? dev : 0, fail: fails.get(n) || null });
+    }
+    return out;
+  }
+
+  function tbHm(iso) {
+    const m = String(iso || '').match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
+    return m ? (+m[1]) + '/' + (+m[2]) + ' ' + m[3] : '';
+  }
+
+  function renderCam() {
+    const cam = $('lab-cam');
+    if (!cam || !lab.camOpen) return;
+    let html = '<div class="post-head"><b>カメラ台</b><span class="post-count">教科書の読み取り</span>' +
+      '<button type="button" id="cam-reload" class="post-reload" aria-label="読み直す"' + (lab.needLogin ? ' disabled' : '') + '>' + (lab.tbLoading ? '…' : '↻') + '</button></div>';
+    html += '<div id="cam-rail" class="cam-rail">';
+    if (lab.needLogin) {
+      html += '<div class="cam-note">読み取りの進み具合は、一括管理にログインすると出ます。<button type="button" id="cam-login" class="btn btn-sm btn-primary">ログイン</button></div>';
+    } else if (!lab.tb) {
+      html += '<div class="cam-note">' + (lab.tbErr ? esc(lab.tbErr) : '読み取りの進み具合を読んでいます…') + '</div>';
+    } else if (!lab.tb.jobs.length) {
+      html += '<div class="cam-note">まだ教科書の読み取りはありません。「動画（教科書）」から撮れます</div>';
+    } else {
+      lab.tb.jobs.slice(0, TB_JOBS).forEach((j) => {
+        const nums = j.stage === '送信中' ? '届いた ' + (j.received || 0) + ' / ' + (j.expected || 0)
+          : '書き起こし ' + (j.ok || 0) + ' / ' + (j.received || 0) + (j.failed ? '・失敗 ' + j.failed : '');
+        html += '<section class="cam-job"><p class="cam-job-head"><b>' + esc(j.subject) + '</b>' +
+          '<span class="cam-badge is-' + (TB_STAGE_CLASS[j.stage] || 'wait') + '">' + esc(j.stage) + '</span>' +
+          '<small>' + esc(tbHm(j.createdAt)) + '　' + esc(nums) + '</small></p>' +
+          (j.error ? '<p class="cam-job-err">' + esc(j.error) + '</p>' : '') +
+          '<div class="cam-string"><div class="cam-photos">' +
+          tbPhotos(j).map((p) => {
+            const rot = ((hashNum(String(j.id) + p.n) % 7) - 3) * 1.4;
+            return '<button type="button" class="cam-ph is-' + p.st + '" data-job="' + esc(j.id) + '" data-n="' + p.n + '" style="--dev:' + p.dev.toFixed(2) + ';--r:' + rot.toFixed(1) + 'deg"' +
+              ' aria-label="' + esc(j.subject + ' ' + p.n + '枚目（' + ({ blank: '送信中', dev: '書き起こし中', done: '書き起こし済み', fail: '書き起こせませんでした' })[p.st] + '）') + '">' +
+              '<span class="cam-pin" aria-hidden="true"></span>' +
+              '<span class="cam-ph-paper" aria-hidden="true"><span class="cam-ph-img" data-job="' + esc(j.id) + '" data-n="' + p.n + '"></span></span>' +
+              (p.st === 'fail' ? '<span class="cam-clip" aria-hidden="true"></span><span class="cam-fail">' + p.n + '枚目</span>' : '<span class="cam-ph-n">' + p.n + '</span>') +
+              '</button>';
+          }).join('') +
+          '</div></div></section>';
+      });
+      html += '<p class="cam-checked">' + esc(lab.tb.checkedAt || '') + ' 時点・写真をタップで「診断を見る」など</p>';
+    }
+    html += '</div>';
+    html += '<div class="cam-front">' + nutHtml('cam-photo', 'teal', PHOTO_ICO, '写真') + nutHtml('cam-video', 'blue', VIDEO_ICO, '動画（教科書）') + '</div>';
+    html += '<p id="cam-msg" class="post-msg hidden" role="status" aria-live="polite"></p>';
+    html += '<div class="lab-nuts post-nuts">' + nutHtml('cam-home', 'pink', HOME_ICO, '家') + nutHtml('cam-back', 'purple', LAB_ICO, '研究所') + '</div>';
+    html += '<div id="cam-sheet" class="lab-sheet hidden" role="dialog" aria-modal="true" aria-label="読み取りの写真"></div>';
+    const keep = $('cam-rail') ? $('cam-rail').scrollTop : 0;
+    cam.innerHTML = html;
+    $('cam-rail').scrollTop = keep;
+
+    $('cam-home').addEventListener('click', () => { closeCam(); if (lab.opts.goHome) lab.opts.goHome(); });
+    $('cam-back').addEventListener('click', closeCam);
+    $('cam-reload').addEventListener('click', () => loadTb());
+    if ($('cam-login')) $('cam-login').addEventListener('click', openLogin);
+    // 写真：音の出ない写真の画面（ホームの「写真」どんぐりと同じ）。押したらすぐ開く
+    $('cam-photo').addEventListener('click', () => { if (lab.opts.openPhoto) lab.opts.openPhoto(); });
+    // 動画（教科書）：撮る前に科目を選ぶ今の流れのまま、ダッシュボードの教科書の読み取りで（カメラの欄を開く）
+    $('cam-video').addEventListener('click', () => openMachine(MACHINE_BY_KEY.get('camera')));
+    cam.querySelectorAll('.cam-ph').forEach((b) => b.addEventListener('click', () => openCamSheet(b.dataset.job, Number(b.dataset.n))));
+    fillTbThumbs(cam);
+  }
+
+  function camNote(text, cls) {
+    const m = $('cam-msg');
+    if (!m) return;
+    m.className = 'post-msg ' + (cls || '');
+    m.textContent = text || '';
+    m.classList.toggle('hidden', !text);
+    clearTimeout(camNote.t);
+    if (text) camNote.t = setTimeout(() => { if ($('cam-msg')) $('cam-msg').classList.add('hidden'); }, 6000);
+  }
+
+  // 写真の中身：この端末から送った写真は、ダッシュボードが残した小さい控え（同じ github.io の IndexedDB「ikkatsu-textbook」）を使う。
+  // 控えのない写真は、書き起こせなかったものだけ tb_thumb で聞く（ダッシュボードと同じ）。ほかは紙に字の線を描いておく
+  let thumbDb = null;
+  function tbThumbDb() {
+    if (thumbDb) return thumbDb;
+    thumbDb = new Promise((res) => {
+      try {
+        const rq = indexedDB.open('ikkatsu-textbook', 1);
+        rq.onupgradeneeded = () => { rq.result.createObjectStore('thumbs'); };   // ダッシュボードと同じ形
+        rq.onsuccess = () => res(rq.result);
+        rq.onerror = rq.onblocked = () => res(null);
+      } catch (e) { res(null); }
+    });
+    return thumbDb;
+  }
+  function tbThumbLocal(job, n) {
+    return tbThumbDb().then((d) => new Promise((res) => {
+      if (!d) return res(null);
+      try {
+        const g = d.transaction('thumbs', 'readonly').objectStore('thumbs').get(String(job) + '|' + n);
+        g.onsuccess = () => res(g.result && g.result.url ? g.result.url : null);
+        g.onerror = () => res(null);
+      } catch (e) { res(null); }
+    }));
+  }
+  const tbAsked = {};
+  function fillTbThumbs(box) {
+    box.querySelectorAll('.cam-ph-img').forEach((el) => {
+      const job = el.dataset.job, n = Number(el.dataset.n);
+      const failed = Boolean(el.closest('.cam-ph.is-fail'));
+      tbThumbLocal(job, n).then((u) => {
+        if (u || !failed) return u;
+        const k = job + '|' + n;
+        if (!tbAsked[k]) tbAsked[k] = api('tb_thumb', { jobId: job, n: n }).then((r) => (r && r.ok && /^data:image\//.test(r.image || '') ? r.image : null), () => null);
+        return tbAsked[k];
+      }).then((u) => {
+        if (!u || !el.isConnected || !/^(data:image\/|blob:)/.test(u)) return;
+        el.style.backgroundImage = 'url("' + u.replace(/"/g, '%22') + '")';
+        el.classList.add('has-img');
+      });
+    });
+  }
+
+  // 吊るした写真をタップ：その写真の様子と「もう一度読ませる」（失敗したものだけ）・「診断を見る」・ページ数の入れ直しと撮り直し（ダッシュボード）
+  function openCamSheet(jobId, n) {
+    const j = lab.tb && lab.tb.jobs.find((x) => String(x.id) === String(jobId));
+    if (!j) return;
+    const p = tbPhotos(j).find((x) => x.n === n);
+    if (!p) return;
+    const stText = { blank: '送信中（まだ届いていないか、届いたばかり）', dev: '書き起こし中', done: '書き起こし済み', fail: '書き起こせませんでした' }[p.st];
+    const box = $('cam-sheet');
+    box.innerHTML = '<div class="lab-sheet-card cam-sheet-card">' +
+      '<p class="lab-sheet-title">' + esc(j.subject) + '　' + n + '枚目' + (p.fail && p.fail.pageNumber ? '（p.' + esc(p.fail.pageNumber) + '）' : '') + '</p>' +
+      '<p class="lab-sheet-text">' + esc(stText) + (p.fail && p.fail.error ? '：' + esc(p.fail.error) : '') + '<br><small>「○枚目」は動画から切り出した順番です（教科書のページ番号ではありません）</small></p>' +
+      '<div class="cam-sheet-btns">' +
+        (p.st === 'fail' ? '<button type="button" id="cam-retry" class="btn btn-sm btn-primary">もう一度読ませる</button>' : '') +
+        '<button type="button" id="cam-diag" class="btn btn-sm btn-outline">診断を見る</button>' +
+        '<button type="button" id="cam-dash" class="btn btn-sm btn-outline">ページ数の入れ直し・撮り直し（ダッシュボード）</button>' +
+      '</div>' +
+      '<div id="cam-diag-body" class="cam-diag hidden"></div>' +
+      '<p id="cam-sheet-msg" class="lab-sheet-msg"></p>' +
+      '<button type="button" id="cam-sheet-close" class="btn btn-sm btn-outline">とじる</button></div>';
+    box.classList.remove('hidden');
+    const msg = (t, c) => { const m = $('cam-sheet-msg'); if (m) { m.className = 'lab-sheet-msg ' + (c || ''); m.textContent = t || ''; } };
+    $('cam-sheet-close').addEventListener('click', closeCamSheet);
+    box.addEventListener('click', (ev) => { if (ev.target === box) closeCamSheet(); });
+    $('cam-dash').addEventListener('click', () => openMachine(MACHINE_BY_KEY.get('camera')));
+    $('cam-diag').addEventListener('click', () => {
+      const b = $('cam-diag'), body = $('cam-diag-body');
+      if (!body.classList.contains('hidden')) { body.classList.add('hidden'); b.textContent = '診断を見る'; return; }
+      b.disabled = true;
+      body.classList.remove('hidden');
+      body.textContent = '読んでいます…';
+      api('tb_diag', { jobId: j.id }).then((r) => {
+        b.disabled = false;
+        b.textContent = '診断を閉じる';
+        if (!r || !r.ok) throw new Error((r && r.error) || '読めませんでした');
+        if (!r.text) { body.textContent = '診断の記録はありません'; return; }
+        body.innerHTML = '<textarea class="cam-diag-text" readonly></textarea><button type="button" class="btn btn-sm btn-outline" id="cam-diag-copy">数値をコピー</button>';
+        body.querySelector('textarea').value = r.text;
+        $('cam-diag-copy').addEventListener('click', () => {
+          const ta = body.querySelector('textarea');
+          const ok = () => { $('cam-diag-copy').textContent = 'コピーしました'; };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(ok, () => ta.select());
+          else { ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} }
+        });
+      }).catch((err) => {
+        b.disabled = false;
+        b.textContent = '診断を見る';
+        if (err.auth) { lab.needLogin = true; renderStatus(); }
+        body.textContent = '診断を読めませんでした: ' + err.message;
+      });
+    });
+    if ($('cam-retry')) $('cam-retry').addEventListener('click', () => {
+      const b = $('cam-retry');
+      b.disabled = true;
+      msg('頼んでいます…');
+      api('tb_retry', { jobId: j.id, n: n }).then((r) => {
+        if (!r || !r.ok) throw new Error((r && r.error) || 'できませんでした');
+        msg('もう一度読ませます。数分のうちに書き起こします', 'ok');
+        setTimeout(() => { if (lab.camOpen) loadTb(); }, 1500);
+      }).catch((err) => {
+        b.disabled = false;
+        if (err.auth) { lab.needLogin = true; renderStatus(); }
+        msg('できませんでした: ' + err.message, 'error');
+      });
+    });
+  }
+
+  function closeCamSheet() {
+    const box = $('cam-sheet');
+    if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
   }
 
   // ---------- 外から使う口（app.js） ----------
@@ -1398,6 +1684,7 @@
     if (!lab.visible) return;
     lab.visible = false;
     if (lab.postOpen) closePost();
+    if (lab.camOpen) closeCam();
     if (lab.editing) endEdit();
     closeLogin();
   }
