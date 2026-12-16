@@ -122,6 +122,9 @@
   animation: lab-flag 2.4s ease-in-out infinite;
 }
 
+/* v28：絵の右端で布を左へ向けたとき（竿の側を支点に） */
+.lab-flag-cloth.is-left { transform-origin: 100% 50%; }
+
 @keyframes lab-flag {
   0%, 100% { transform: skewY(0deg) scaleX(1); }
   50% { transform: skewY(-4deg) scaleX(0.94); }

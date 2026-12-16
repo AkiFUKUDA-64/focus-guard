@@ -1,4 +1,5 @@
 // lab.js — 集中ガード v27：研究所（ホームの紫のどんぐりを押したときだけ読み込む。ホームとさんぽ道では読まない）
+// ・v28：承認ポストの件数の旗を小さくして、ポストのタップ場所の右肩にくっつける（どの絵でも離れない・絵や画面の端からはみ出さない）
 // ・部屋は本人が取り込んだ絵1枚（取り込み枠「研究所」＝ lab_room。絵は端末の IndexedDB にだけある）。なければアプリで描いた仮の部屋
 // ・機械は9つ。タップ場所は、絵の上を指でなぞって囲んで登録する（IndexedDB の meta 'lab'。絵の中の割合 0〜1 の多角形）。
 //   取り込んだ絵で1つも登録がないときは、開くと登録の画面になる。あとから右上の「場所を直す」で直せる
@@ -244,6 +245,8 @@
       syncBundle();
       renderStatus();
       drawFlag();
+      // v28：開いて最初に件数が届いたときだけ、立った旗まで画面に入るよう少しずらす（そのあとは自分で動かした位置を保つ）
+      if (lab.fitFlag && !lab.postOpen && !lab.editing && lab.visible) { lab.fitFlag = false; const v = $('lab-view'); scrollToPost(v.scrollLeft, v.scrollTop); updatePanHints(); }
       // 便箋を開いている間は描き直さない（指で動かしている途中の便箋が消えないように）。閉じたときに描き直す
       if (lab.postOpen && !lab.letterOpen) renderPost();
     });
@@ -553,7 +556,23 @@
     });
   }
 
-  // 旗：ポストの右上に、あなた待ちの件数
+  // 旗：ポストのタップ場所の右肩（右上の角の少し内側）に、小さく立てる（本物のポストの旗の位置）。
+  // ポストの囲みにくっつけるので、どの絵でもポストから離れない。絵の端からはみ出すときは布を内側へ向け、上は絵の中に収める
+  // 返す値は絵の中の位置（px）。layout と zoomToPost が「ポスト＋旗」が画面に入るように使う
+  function flagGeom(pts) {
+    const b = bboxOf(pts);
+    const W = lab.art.w, H = lab.art.h;
+    const bx = b.x * W, by = b.y * H, bw = b.w * W, bh = b.h * H;
+    const u = Math.max(H * 0.016, Math.min(H * 0.034, bh * 0.13, bw * 0.28));
+    const px = bx + bw - Math.min(bw * 0.12, u * 0.7);          // 竿：右の縁の少し内側
+    const foot = by + Math.min(bh * 0.14, u * 0.9);              // 竿の根元：上の縁の少し下（ポストに刺さって見える）
+    const cw = u * 1.7, ch = u * 1.05, pad = u * 0.25;
+    const poleTop = Math.max(pad + u * 0.15, foot - u * 1.9);
+    const left = px + cw > W - pad;                              // 右へ出すと絵からはみ出す → 布を左（ポストの上）へ
+    const x0 = left ? px - cw : px, x1 = left ? px : px + cw;
+    return { u: u, px: px, foot: foot, poleTop: poleTop, cw: cw, ch: ch, left: left, box: { x0: Math.min(x0, px) - u * 0.2, y0: poleTop - u * 0.2, x1: Math.max(x1, px) + u * 0.2, y1: foot } };
+  }
+
   function drawFlag() {
     const g = $('lab-flag');
     if (!g) return;
@@ -561,19 +580,30 @@
     const pts = regionOf('post');
     const n = waitingCount();
     if (!pts || !n || lab.editing) return;
-    const b = bboxOf(pts);
-    const H = lab.art.h, W = lab.art.w;
-    const u = H * 0.05;
-    const px = (b.x + b.w * 0.18) * W;
-    const top = b.y * H;
-    const poleTop = Math.max(u * 0.4, top - u * 2.2);
+    const f = flagGeom(pts);
+    const u = f.u, px = f.px, top = f.poleTop + u * 0.06, dir = f.left ? -1 : 1;
+    const tip = px + dir * f.cw, notch = px + dir * (f.cw - u * 0.32);
+    const label = n > 99 ? '99+' : String(n);
+    const fs = u * (label.length >= 3 ? 0.5 : label.length === 2 ? 0.62 : 0.72);
     g.innerHTML =
       '<g class="lab-flagwave">' +
-        '<line x1="' + px + '" y1="' + top + '" x2="' + px + '" y2="' + poleTop + '" stroke="#4a3a2a" stroke-width="' + (u * 0.12) + '" stroke-linecap="round"/>' +
-        '<circle cx="' + px + '" cy="' + poleTop + '" r="' + (u * 0.13) + '" fill="#f2c14e"/>' +
-        '<path class="lab-flag-cloth" d="M' + px + ' ' + (poleTop + u * 0.1) + 'h' + (u * 1.9) + 'l' + (-u * 0.35) + ' ' + (u * 0.5) + 'l' + (u * 0.35) + ' ' + (u * 0.5) + 'h' + (-u * 1.9) + 'z" fill="#e5484d" stroke="#fff" stroke-width="' + (u * 0.06) + '"/>' +
-        '<text x="' + (px + u * 0.82) + '" y="' + (poleTop + u * 0.78) + '" text-anchor="middle" font-size="' + (u * 0.72) + '" font-weight="900" fill="#fff">' + (n > 99 ? '99+' : n) + '</text>' +
+        '<line x1="' + px + '" y1="' + f.foot + '" x2="' + px + '" y2="' + f.poleTop + '" stroke="#4a3a2a" stroke-width="' + (u * 0.12) + '" stroke-linecap="round"/>' +
+        '<circle cx="' + px + '" cy="' + f.poleTop + '" r="' + (u * 0.12) + '" fill="#f2c14e"/>' +
+        '<path class="lab-flag-cloth' + (f.left ? ' is-left' : '') + '" d="M' + px + ' ' + top + 'L' + tip + ' ' + top + 'L' + notch + ' ' + (top + f.ch / 2) + 'L' + tip + ' ' + (top + f.ch) + 'L' + px + ' ' + (top + f.ch) + 'Z" fill="#e5484d" stroke="#fff" stroke-width="' + (u * 0.06) + '" stroke-linejoin="round"/>' +
+        '<text x="' + (px + dir * (f.cw - u * 0.32) / 2) + '" y="' + (top + f.ch / 2) + '" text-anchor="middle" dominant-baseline="central" font-size="' + fs + '" font-weight="900" fill="#fff">' + label + '</text>' +
       '</g>';
+  }
+
+  // ポストの囲み（旗を立てているときは旗も含める）の外枠。絵の中の割合 0〜1
+  function postBox() {
+    const pts = regionOf('post');
+    if (!pts) return null;
+    const b = bboxOf(pts);
+    if (!waitingCount() || lab.editing) return b;
+    const fb = flagGeom(pts).box, W = lab.art.w, H = lab.art.h;
+    const x0 = Math.max(0, Math.min(b.x, fb.x0 / W)), y0 = Math.max(0, Math.min(b.y, fb.y0 / H));
+    const x1 = Math.min(1, Math.max(b.x + b.w, fb.x1 / W)), y1 = Math.min(1, Math.max(b.y + b.h, fb.y1 / H));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
   function renderStatus() {
@@ -612,22 +642,28 @@
     view.classList.toggle('is-editing', lab.editing);
     if (!lab.editing && !lab.centered) {
       // まん中を出す。承認ポストがはみ出すときは、ポストが見えるところまでずらす
-      let sl = Math.max(0, (W * s - vw) / 2);
-      let st = Math.max(0, (H * s - vh) / 2);
-      const pts = regionOf('post');
-      if (pts) {
-        const b = bboxOf(pts);
-        const l = b.x * W * s, r = (b.x + b.w) * W * s, t = b.y * H * s, btm = (b.y + b.h) * H * s;
-        if (r > sl + vw - 12) sl = r - vw + 12;
-        if (l < sl + 12) sl = l - 12;
-        if (btm > st + vh - 12) st = btm - vh + 12;
-        if (t < st + 12) st = t - 12;
-      }
-      view.scrollLeft = Math.max(0, Math.min(W * s - vw, sl));
-      view.scrollTop = Math.max(0, Math.min(H * s - vh, st));
+      scrollToPost(Math.max(0, (W * s - vw) / 2), Math.max(0, (H * s - vh) / 2));
       lab.centered = true;
     }
     updatePanHints();
+  }
+
+  // 今の位置（sl, st）から、承認ポスト（旗も入れて）がはみ出す分だけずらす
+  function scrollToPost(sl, st) {
+    const view = $('lab-view');
+    if (!view) return;
+    const vw = view.clientWidth || window.innerWidth, vh = view.clientHeight || window.innerHeight;
+    const W = lab.art.w * lab.scale, H = lab.art.h * lab.scale;
+    const b = postBox();   // v28：旗も画面に入れる
+    if (b) {
+      const l = b.x * W, r = (b.x + b.w) * W, t = b.y * H, btm = (b.y + b.h) * H;
+      if (r > sl + vw - 12) sl = r - vw + 12;
+      if (l < sl + 12) sl = l - 12;
+      if (btm > st + vh - 12) st = btm - vh + 12;
+      if (t < st + 12) st = t - 12;
+    }
+    view.scrollLeft = Math.max(0, Math.min(W - vw, sl));
+    view.scrollTop = Math.max(0, Math.min(H - vh, st));
   }
 
   // 横・縦に動かせる向きに、うすい矢印を出す
@@ -882,10 +918,11 @@
     const scene = $('lab-scene');
     if (!pts) { lab.zoom = null; return; }
     const b = bboxOf(pts);
+    const fb = postBox() || b;   // v28：寄るときも旗まで画面に入れる（貼り紙・小包の位置は lab.zoom のポストの囲みで決める）
     const W = lab.art.w * lab.scale, H = lab.art.h * lab.scale;
     const vw = view.clientWidth, vh = view.clientHeight;
-    const cx = (b.x + b.w / 2) * W, cy = (b.y + b.h / 2) * H;
-    const bh = Math.max(1, b.h * H), bw = Math.max(1, b.w * W);
+    const cx = (fb.x + fb.w / 2) * W, cy = (fb.y + fb.h / 2) * H;
+    const bh = Math.max(1, fb.h * H), bw = Math.max(1, fb.w * W);
     const s = Math.max(1.2, Math.min(2.6, (vh * 0.6) / bh, (vw * 0.9) / bw));
     // 見た目の左上（ox, oy）。ポストを画面のまん中より少し上に。絵が画面からはみ出さない（下や横に何もない帯を作らない）ように止める
     let ox = vw / 2 - s * cx;
@@ -1339,8 +1376,10 @@
     if (lab.visible) return;
     lab.visible = true;
     lab.centered = false;
+    lab.fitFlag = true;
     loadArt().then(() => {
       renderArt();
+      lab.centered = false;   // v28：仮の部屋で決めた位置ではなく、取り込んだ絵で決め直す
       layout();
       if (lab.art.real && registeredCount() === 0) startEdit();
     });
