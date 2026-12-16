@@ -1536,12 +1536,16 @@ body.tl-walk .today-jump {
 
 .walk-time {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;            /* v29：札がせまいときは「いまここ」を次の行へ（時刻や札を途中で折らない） */
+  gap: 2px 6px;
   align-items: center;
   font-size: 12px;
   font-weight: 700;
   opacity: 0.75;
+  white-space: nowrap;
 }
+
+.label-left .walk-time { justify-content: flex-end; }
 
 .walk-title {
   font-size: 14px;

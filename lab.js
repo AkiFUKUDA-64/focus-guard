@@ -1,4 +1,5 @@
 // lab.js — 集中ガード v27：研究所（ホームの紫のどんぐりを押したときだけ読み込む。ホームとさんぽ道では読まない）
+// ・v29：承認ポストの件数は旗をやめて、通知バッジのような赤丸（白い数字）。なぞった線のいちばん右上の点に重ねる
 // ・v28：承認ポストの件数の旗を小さくして、ポストのタップ場所の右肩にくっつける（どの絵でも離れない・絵や画面の端からはみ出さない）
 // ・部屋は本人が取り込んだ絵1枚（取り込み枠「研究所」＝ lab_room。絵は端末の IndexedDB にだけある）。なければアプリで描いた仮の部屋
 // ・機械は9つ。タップ場所は、絵の上を指でなぞって囲んで登録する（IndexedDB の meta 'lab'。絵の中の割合 0〜1 の多角形）。
@@ -245,7 +246,7 @@
       syncBundle();
       renderStatus();
       drawFlag();
-      // v28：開いて最初に件数が届いたときだけ、立った旗まで画面に入るよう少しずらす（そのあとは自分で動かした位置を保つ）
+      // v28：開いて最初に件数が届いたときだけ、件数の印まで画面に入るよう少しずらす（そのあとは自分で動かした位置を保つ）
       if (lab.fitFlag && !lab.postOpen && !lab.editing && lab.visible) { lab.fitFlag = false; const v = $('lab-view'); scrollToPost(v.scrollLeft, v.scrollTop); updatePanHints(); }
       // 便箋を開いている間は描き直さない（指で動かしている途中の便箋が消えないように）。閉じたときに描き直す
       if (lab.postOpen && !lab.letterOpen) renderPost();
@@ -459,7 +460,7 @@
       '<div id="lab-view" class="lab-view">' +
         '<div id="lab-scene" class="lab-scene">' +
           '<svg id="lab-svg" class="lab-svg" xmlns="' + NS + '" preserveAspectRatio="none" role="group" aria-label="研究所の部屋">' +
-            '<g id="lab-art"></g><g id="lab-hits"></g><g id="lab-flag"></g><g id="lab-draw"></g>' +
+            '<g id="lab-art"></g><g id="lab-hits"></g><g id="lab-badge"></g><g id="lab-draw"></g>' +
           '</svg>' +
         '</div>' +
       '</div>' +
@@ -556,51 +557,53 @@
     });
   }
 
-  // 旗：ポストのタップ場所の右肩（右上の角の少し内側）に、小さく立てる（本物のポストの旗の位置）。
-  // ポストの囲みにくっつけるので、どの絵でもポストから離れない。絵の端からはみ出すときは布を内側へ向け、上は絵の中に収める
-  // 返す値は絵の中の位置（px）。layout と zoomToPost が「ポスト＋旗」が画面に入るように使う
-  function flagGeom(pts) {
-    const b = bboxOf(pts);
+  // v29：件数はスマホの通知バッジのような赤丸（白い数字）。ポストのタップ場所の右上の角に重ねる（中心は角の少し内側）。0件なら出さない。
+  // 角は囲みの外枠（四角）の角ではなく、なぞった線の上でいちばん右上の点を使う（丸いポストや大きめに囲んだときも、外枠の角は何もない所になるため）。
+  // 大きさは画面の上でだいたい同じ（絵の拡大率で割る）。ただしポストより大きくしない。絵の端からははみ出さない
+  const BADGE_SCREEN_R = 12;   // 画面の上での半径（px）
+  function badgeGeom(pts) {
     const W = lab.art.w, H = lab.art.h;
-    const bx = b.x * W, by = b.y * H, bw = b.w * W, bh = b.h * H;
-    const u = Math.max(H * 0.016, Math.min(H * 0.034, bh * 0.13, bw * 0.28));
-    const px = bx + bw - Math.min(bw * 0.12, u * 0.7);          // 竿：右の縁の少し内側
-    const foot = by + Math.min(bh * 0.14, u * 0.9);              // 竿の根元：上の縁の少し下（ポストに刺さって見える）
-    const cw = u * 1.7, ch = u * 1.05, pad = u * 0.25;
-    const poleTop = Math.max(pad + u * 0.15, foot - u * 1.9);
-    const left = px + cw > W - pad;                              // 右へ出すと絵からはみ出す → 布を左（ポストの上）へ
-    const x0 = left ? px - cw : px, x1 = left ? px : px + cw;
-    return { u: u, px: px, foot: foot, poleTop: poleTop, cw: cw, ch: ch, left: left, box: { x0: Math.min(x0, px) - u * 0.2, y0: poleTop - u * 0.2, x1: Math.max(x1, px) + u * 0.2, y1: foot } };
+    const P = pts.map(([x, y]) => [x * W, y * H]);
+    let corner = P[0];
+    P.forEach((p) => { if (p[0] - p[1] > corner[0] - corner[1]) corner = p; });   // 右上（右へ・上へ）にいちばん出ている点
+    const gx = P.reduce((t, p) => t + p[0], 0) / P.length, gy = P.reduce((t, p) => t + p[1], 0) / P.length;
+    const b = bboxOf(pts);
+    const r = Math.max(4, Math.min(BADGE_SCREEN_R / (lab.scale || 1), b.w * W * 0.3, b.h * H * 0.3));
+    const label = String(waitingCount() > 99 ? '99+' : waitingCount());
+    const fs = r * (label.length >= 3 ? 0.95 : 1.15);
+    const halfW = Math.max(r, label.length * fs * 0.32 + r * 0.45);   // 2けた以上は横長の丸
+    // 角から、なぞった形のまん中へ少し寄せる（中心が角の少し内側）
+    const dx = gx - corner[0], dy = gy - corner[1], d = Math.hypot(dx, dy) || 1;
+    const pull = Math.min(d * 0.5, r * 0.55);
+    const pad = r * 0.2;
+    const cx = Math.min(W - halfW - pad, Math.max(halfW + pad, corner[0] + dx / d * pull));
+    const cy = Math.min(H - r - pad, Math.max(r + pad, corner[1] + dy / d * pull));
+    return { cx: cx, cy: cy, r: r, halfW: halfW, fs: fs, label: label, box: { x0: cx - halfW - pad, y0: cy - r - pad, x1: cx + halfW + pad, y1: cy + r + pad } };
   }
 
   function drawFlag() {
-    const g = $('lab-flag');
+    const g = $('lab-badge');
     if (!g) return;
     g.innerHTML = '';
     const pts = regionOf('post');
     const n = waitingCount();
     if (!pts || !n || lab.editing) return;
-    const f = flagGeom(pts);
-    const u = f.u, px = f.px, top = f.poleTop + u * 0.06, dir = f.left ? -1 : 1;
-    const tip = px + dir * f.cw, notch = px + dir * (f.cw - u * 0.32);
-    const label = n > 99 ? '99+' : String(n);
-    const fs = u * (label.length >= 3 ? 0.5 : label.length === 2 ? 0.62 : 0.72);
+    const f = badgeGeom(pts);
+    const r = f.r;
     g.innerHTML =
-      '<g class="lab-flagwave">' +
-        '<line x1="' + px + '" y1="' + f.foot + '" x2="' + px + '" y2="' + f.poleTop + '" stroke="#4a3a2a" stroke-width="' + (u * 0.12) + '" stroke-linecap="round"/>' +
-        '<circle cx="' + px + '" cy="' + f.poleTop + '" r="' + (u * 0.12) + '" fill="#f2c14e"/>' +
-        '<path class="lab-flag-cloth' + (f.left ? ' is-left' : '') + '" d="M' + px + ' ' + top + 'L' + tip + ' ' + top + 'L' + notch + ' ' + (top + f.ch / 2) + 'L' + tip + ' ' + (top + f.ch) + 'L' + px + ' ' + (top + f.ch) + 'Z" fill="#e5484d" stroke="#fff" stroke-width="' + (u * 0.06) + '" stroke-linejoin="round"/>' +
-        '<text x="' + (px + dir * (f.cw - u * 0.32) / 2) + '" y="' + (top + f.ch / 2) + '" text-anchor="middle" dominant-baseline="central" font-size="' + fs + '" font-weight="900" fill="#fff">' + label + '</text>' +
+      '<g class="lab-badge-dot">' +
+        '<rect x="' + (f.cx - f.halfW) + '" y="' + (f.cy - r) + '" width="' + (f.halfW * 2) + '" height="' + (r * 2) + '" rx="' + r + '" fill="#e5484d" stroke="#fff" stroke-width="' + (r * 0.16) + '"/>' +
+        '<text x="' + f.cx + '" y="' + f.cy + '" text-anchor="middle" dominant-baseline="central" font-size="' + f.fs + '" font-weight="800" fill="#fff">' + f.label + '</text>' +
       '</g>';
   }
 
-  // ポストの囲み（旗を立てているときは旗も含める）の外枠。絵の中の割合 0〜1
+  // ポストの囲み（赤丸を出しているときは赤丸も含める）の外枠。絵の中の割合 0〜1
   function postBox() {
     const pts = regionOf('post');
     if (!pts) return null;
     const b = bboxOf(pts);
     if (!waitingCount() || lab.editing) return b;
-    const fb = flagGeom(pts).box, W = lab.art.w, H = lab.art.h;
+    const fb = badgeGeom(pts).box, W = lab.art.w, H = lab.art.h;
     const x0 = Math.max(0, Math.min(b.x, fb.x0 / W)), y0 = Math.max(0, Math.min(b.y, fb.y0 / H));
     const x1 = Math.min(1, Math.max(b.x + b.w, fb.x1 / W)), y1 = Math.min(1, Math.max(b.y + b.h, fb.y1 / H));
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
@@ -645,6 +648,7 @@
       scrollToPost(Math.max(0, (W * s - vw) / 2), Math.max(0, (H * s - vh) / 2));
       lab.centered = true;
     }
+    drawFlag();   // v29：赤丸の大きさは拡大率で決まるので、並べ直したら描き直す
     updatePanHints();
   }
 
