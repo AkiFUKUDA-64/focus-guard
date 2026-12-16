@@ -1,4 +1,5 @@
 // stage.js — 集中ガード v27：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// ・v30：音を出さない間（setQuiet）。写真の画面を開いている間はヒノアラシも鳴かない
 // ・v27：研究所の部屋の絵（lab_room）の取り込み枠と、絵の1コマ目を渡す口（figure）
 // ・v26：右上の時計（取り込んだ時計盤＋アプリで描く針。日本時間で1分ごと。時計盤がなければシンプルな丸い文字盤）
 // ・v24：ポーズの切り替え（状態・できごと・気まぐれ）・ときどきの仕草（跳ねる・首をかしげる・きょろきょろ・伸び）・ミニキャラも歩く・タップで反応・鳴き声（音量）
@@ -17,7 +18,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v29';
+  const BUILD = 'v30';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -1361,7 +1362,15 @@
   }
 
   // force：試しに鳴らす（オフでも鳴らす）。鳴らせたら true
+  // v30：音を出してはいけない間（写真の画面を開いている間など）。理由ごとに入れて、どれか1つでもあれば鳴らさない
+  const quietReasons = new Set();
+  function setQuiet(reason, on) {
+    if (on) quietReasons.add(reason);
+    else quietReasons.delete(reason);
+  }
+
   function playVoice(force) {
+    if (quietReasons.size) return Promise.resolve(false);
     const st = soundSettings();
     if ((!st.on && !force) || st.vol <= 0 || !hasVoice()) return Promise.resolve(false);
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -1726,6 +1735,8 @@
     gesture: gesture,
     tap: onTap,
     sound: { get: soundSettings, set: setSoundSettings, play: playVoice, hasVoice: hasVoice },
+    // v30：写真の画面を開いている間は鳴らさない
+    setQuiet: setQuiet,
     say: say,
     setFire: setFire,
     getFire: () => stage.fireMode,

@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v29（研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v30（ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v29';
+  const APP_BUILD = 'v30';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -1961,7 +1961,7 @@
   function openLab() {
     const panel = $('panel-lab');
     loadLabModule()
-      .then((lab) => { if (state.activeTab === 'lab') lab.open(panel, { goHome: () => $('tab-now').click() }); })
+      .then((lab) => { if (state.activeTab === 'lab') lab.open(panel, { goHome: () => $('tab-now').click(), openPhoto: openPhoto }); })
       .catch((err) => {
         panel.innerHTML = '';
         const p = document.createElement('p');
@@ -1970,6 +1970,31 @@
         panel.appendChild(p);
       });
   }
+
+  // v30：音の出ない写真（photo.js）。押したときだけ読み込む。ホームの「写真」どんぐりと、研究所のカメラ台から開く
+  let photoLoader = null;
+  function loadPhotoModule() {
+    if (window.FGPhoto) return Promise.resolve(window.FGPhoto);
+    if (photoLoader) return photoLoader;
+    photoLoader = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = './photo.js?v=' + APP_BUILD.replace(/^v/, '');
+      s.onload = () => (window.FGPhoto ? resolve(window.FGPhoto) : reject(new Error('写真の画面を読み込めませんでした')));
+      s.onerror = () => reject(new Error('写真の画面を読み込めませんでした（通信を確かめてください）'));
+      document.head.appendChild(s);
+    }).catch((err) => {
+      photoLoader = null;
+      throw err;
+    });
+    return photoLoader;
+  }
+
+  function openPhoto(opts) {
+    return loadPhotoModule()
+      .then((ph) => ph.open(opts))
+      .catch((err) => showToast(err.message || String(err), { isError: true }));
+  }
+  window.FGOpenPhoto = openPhoto;
 
   // v21：研究所のどんぐりの赤い点（承認待ちの件数）。いまは件数の情報が集中ガードにないので出さない
   function labPendingCount() {
@@ -2138,12 +2163,15 @@
   //   label：名前　color：どんぐりの色（camp.css の .nut-○○）　icon：24×24 の SVG の中身　labelId：名前を書きかえるときの id
   const SOUND_ICON_ON = '<path fill="currentColor" d="M4 9h4l5-4.5v15L8 15H4V9Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
   const SOUND_ICON_OFF = '<path fill="currentColor" d="M4 9h4l5-4.5v15L8 15H4V9Z"/><path d="m16 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+  const PHOTO_ICON = '<path fill="currentColor" fill-rule="evenodd" d="M8.6 4.5h6.8l1.5 2.2h2.6A2.5 2.5 0 0 1 22 9.2v8.3a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5V9.2a2.5 2.5 0 0 1 2.5-2.5h2.6l1.5-2.2ZM12 9a4.2 4.2 0 1 0 0 8.4A4.2 4.2 0 0 0 12 9Zm0 2a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4Z"/>';
   const HOME_NUTS = [
     { id: 'tab-lab', label: '研究所', color: 'purple', icon: '<path d="M9 3h6v2h-1v4.6l5.4 9A2.2 2.2 0 0 1 17.5 22h-11a2.2 2.2 0 0 1-1.9-3.4l5.4-9V5H9V3Zm-1.5 15h9l-2.6-4.4h-3.8L7.5 18Z" fill="currentColor"/>' },
     { id: 'tab-timeline', label: 'さんぽ道', color: 'green', icon: '<ellipse cx="8" cy="16.5" rx="2.8" ry="3.6" fill="currentColor"/><ellipse cx="16" cy="9" rx="2.8" ry="3.6" fill="currentColor"/><circle cx="5.4" cy="11.6" r="1.2" fill="currentColor"/><circle cx="18.6" cy="4.2" r="1.2" fill="currentColor"/>' },
     { id: 'home-btn-settings', label: '設定', color: 'sky', icon: '<path fill="currentColor" fill-rule="evenodd" d="M10.6 2h2.8l.5 2.6c.7.2 1.3.5 1.9.9l2.3-1.4 2 2-1.4 2.3c.4.6.7 1.2.9 1.9l2.6.5v2.8l-2.6.5c-.2.7-.5 1.3-.9 1.9l1.4 2.3-2 2-2.3-1.4c-.6.4-1.2.7-1.9.9l-.5 2.6h-2.8l-.5-2.6c-.7-.2-1.3-.5-1.9-.9l-2.3 1.4-2-2 1.4-2.3c-.4-.6-.7-1.2-.9-1.9L2 13.4v-2.8l2.6-.5c.2-.7.5-1.3.9-1.9L4.1 5.9l2-2 2.3 1.4c.6-.4 1.2-.7 1.9-.9L10.6 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>' },
     { id: 'home-btn-pause', label: '一時停止', color: 'blue', labelId: 'home-pause-label', icon: '<g id="home-pause-ico"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></g>' },
-    { id: 'home-btn-sound', label: '音', color: 'orange', labelId: 'home-sound-label', icon: '<g id="home-sound-ico">' + SOUND_ICON_ON + '</g>', onClick: () => openSoundPanel() }
+    { id: 'home-btn-sound', label: '音', color: 'orange', labelId: 'home-sound-label', icon: '<g id="home-sound-ico">' + SOUND_ICON_ON + '</g>', onClick: () => openSoundPanel() },
+    // v30：音の出ない写真（押したらすぐ撮影画面。研究所のカメラ台の「写真」と同じ画面）
+    { id: 'home-btn-photo', label: '写真', color: 'teal', icon: PHOTO_ICON, onClick: () => openPhoto() }
   ];
   const NUT_STEP_DEG = 50;   // となりのどんぐりとの角度
   const NUT_VISIBLE = 4;     // 弧の上に一度に見える数（v25：4つ。左右対称に並ぶ）
