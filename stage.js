@@ -1,4 +1,5 @@
-// stage.js — 集中ガード v26：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// stage.js — 集中ガード v27：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// ・v27：研究所の部屋の絵（lab_room）の取り込み枠と、絵の1コマ目を渡す口（figure）
 // ・v26：右上の時計（取り込んだ時計盤＋アプリで描く針。日本時間で1分ごと。時計盤がなければシンプルな丸い文字盤）
 // ・v24：ポーズの切り替え（状態・できごと・気まぐれ）・ときどきの仕草（跳ねる・首をかしげる・きょろきょろ・伸び）・ミニキャラも歩く・タップで反応・鳴き声（音量）
 // ・v23：背景の絵を時間帯（草津の日の出・日の入り）で切り替え（ふわっと重ねる）。炎の根元は動かさず先だけ小さく揺らす。ミニキャラの目は白目・まぶたまで目全体
@@ -16,7 +17,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v26';
+  const BUILD = 'v27';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -38,7 +39,9 @@
     { key: 'hino_tap', kind: 'hino', label: 'タップ反応', file: 'hino_タップ', alias: ['hino_tap'], frames: 4 },
     { key: 'hino_voice', kind: 'voice', label: '鳴き声', file: 'hino_鳴き声', alias: ['hino_voice'], frames: 8 },
     // v26：右上の時計の文字盤（針のない版。正方形。黒い背景は取り込むときに透明にする）
-    { key: 'clock_face', kind: 'clock', label: '時計盤（針なし）', file: 'clock_face', alias: ['時計盤'], frames: 1 }
+    { key: 'clock_face', kind: 'clock', label: '時計盤（針なし）', file: 'clock_face', alias: ['時計盤'], frames: 1 },
+    // v27：研究所の部屋の絵（1枚。機械のタップ場所は研究所の画面で指でなぞって登録する。中身は lab.js）
+    { key: 'lab_room', kind: 'lab', label: '研究所', file: 'lab_room', alias: ['研究所'], frames: 1 }
   ];
   const SLOT_BY_KEY = new Map(SLOTS.map((s) => [s.key, s]));
 
@@ -1645,7 +1648,7 @@
     if (importLoader) return importLoader;
     importLoader = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = './asset-import.js?v=' + BUILD;
+      s.src = './asset-import.js?v=' + BUILD.replace(/^v/, '');   // v27：sw.js の SHELL_ASSETS（?v=27）とそろえる
       s.onload = () => (window.FGAssetImport ? resolve(window.FGAssetImport) : reject(new Error('取り込み画面を読み込めませんでした')));
       s.onerror = () => reject(new Error('取り込み画面を読み込めませんでした（通信を確かめてください）'));
       document.head.appendChild(s);
@@ -1686,6 +1689,14 @@
   document.addEventListener('visibilitychange', updateFrameTimer);
   if (reducedMotion && reducedMotion.addEventListener) reducedMotion.addEventListener('change', updateFrameTimer);
 
+  // v27：素材の1コマ目の絵（研究所の部屋・喜ぶミニキャラ。なければ null）
+  function figure(key) {
+    return loadIndex().then(() => {
+      const frames = framesOf(key);
+      return frames.length ? urlFor(key + ':' + frames[0]) : null;
+    }).catch(() => null);
+  }
+
   // v26：さんぽ道に立たせるミニキャラ（待機ポーズの1コマ目。なければ null → 影の形）
   function miniFigure() {
     return loadIndex().then(() => {
@@ -1703,6 +1714,8 @@
     clock: { update: updateClock, applyFace: applyClockFace, now: jstNow },
     // v26：さんぽ道のミニキャラ
     miniFigure: miniFigure,
+    // v27：研究所（部屋の絵・空になったときのミニキャラ）
+    figure: figure,
     miniSilhouette: SIL_MINI,
     setVisible: setVisible,
     setScene: setScene,
