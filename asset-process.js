@@ -185,7 +185,8 @@
     };
   }
 
-  async function processBackground(blob) {
+  // v27：研究所の部屋（keepWhole）は切り出さずに全体を使うので、16:9 のお知らせを出さない
+  async function processBackground(blob, keepWhole) {
     const src = await decode(blob);
     const s = srcSize(src);
     const k = Math.min(1, BG_LONG_SIDE / Math.max(s.w, s.h));
@@ -194,7 +195,7 @@
     const outBlob = await toBlob(out, 'image/jpeg', BG_QUALITY);
     const ratio = s.w / s.h;
     let note = s.w + '×' + s.h + ' → ' + out.width + '×' + out.height;
-    if (Math.abs(ratio - 16 / 9) > 0.08) note += '（16:9 ではないので中央を切り出して使います）';
+    if (!keepWhole && Math.abs(ratio - 16 / 9) > 0.08) note += '（16:9 ではないので中央を切り出して使います）';
     return { blob: outBlob, w: out.width, h: out.height, note: note };
   }
 
@@ -285,6 +286,7 @@
 
   function process(kind, blob) {
     if (kind === 'clock') return processClock(blob);
+    if (kind === 'lab') return processBackground(blob, true);
     return kind === 'bg' ? processBackground(blob) : processChar(blob);
   }
 

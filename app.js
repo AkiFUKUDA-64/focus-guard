@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v26（さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v27（研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v26';
+  const APP_BUILD = 'v27';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -1737,6 +1737,9 @@
       document.body.classList.toggle('tab-' + key, on);
     });
     if (window.FGStage) window.FGStage.setVisible(state.activeTab === 'now');
+    // v27：研究所は開いたときだけ lab.js・lab.css を読む（ホームとさんぽ道では読まない）
+    if (state.activeTab === 'lab') openLab();
+    else if (window.FGLab) window.FGLab.setVisible(false);
 
     // v26：さんぽ道は道を出す。「編集」を押したときだけ今までの時間割（ドラッグ）を出す
     const walk = state.activeTab === 'timeline' && !state.editMode;
@@ -1928,6 +1931,44 @@
       // v24：キャラもポーズや仕草で反応する
       if (window.FGStage && window.FGStage.react) window.FGStage.react(ev.kind);
     }
+  }
+
+  // v27：研究所（lab.js・lab.css）を読み込んで出す。読めなければ研究所の枠に理由を出す
+  let labLoader = null;
+  function loadLabModule() {
+    if (window.FGLab) return Promise.resolve(window.FGLab);
+    if (labLoader) return labLoader;
+    labLoader = new Promise((resolve, reject) => {
+      if (!document.getElementById('lab-css')) {
+        const link = document.createElement('link');
+        link.id = 'lab-css';
+        link.rel = 'stylesheet';
+        link.href = './lab.css?v=' + APP_BUILD.replace(/^v/, '');
+        document.head.appendChild(link);
+      }
+      const s = document.createElement('script');
+      s.src = './lab.js?v=' + APP_BUILD.replace(/^v/, '');
+      s.onload = () => (window.FGLab ? resolve(window.FGLab) : reject(new Error('研究所を読み込めませんでした')));
+      s.onerror = () => reject(new Error('研究所を読み込めませんでした（通信を確かめてください）'));
+      document.head.appendChild(s);
+    }).catch((err) => {
+      labLoader = null;
+      throw err;
+    });
+    return labLoader;
+  }
+
+  function openLab() {
+    const panel = $('panel-lab');
+    loadLabModule()
+      .then((lab) => { if (state.activeTab === 'lab') lab.open(panel, { goHome: () => $('tab-now').click() }); })
+      .catch((err) => {
+        panel.innerHTML = '';
+        const p = document.createElement('p');
+        p.className = 'lab-loading form-error';
+        p.textContent = err.message || String(err);
+        panel.appendChild(p);
+      });
   }
 
   // v21：研究所のどんぐりの赤い点（承認待ちの件数）。いまは件数の情報が集中ガードにないので出さない
