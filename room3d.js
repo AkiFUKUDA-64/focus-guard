@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v37';
+const BUILD = 'v38';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -85,19 +85,32 @@ function charLocal(lx, lz) {
 const BED = {
   x0: 1.8, x1: 4.0,             // 足側の端・頭側の端（ワールドの x）
   depth: 1.0,                   // 奥行き（壁から手前へ）
-  frameTop: 0.42, mattressTop: 0.58, blanketTop: 0.8,   // blanketTop：体の上の毛布のいちばん上
-  blanketEnd: 3.45,             // 毛布の端（胸のあたり。ここから頭側はキャラの上半身が見える）
-  hips: [3.15, 0.66, -1.05],    // 寝たときの腰の位置（毛布の下）
-  recline: { bedtime: 0.42, sleep: 0.22, before: 0.22, wake: 1.3 },   // 上半身の起こし方（ラジアン。0 で平ら）
-  dragon: [3.27, 0.86, -0.98],  // 布団の上（キャラの体の上・胸のあたり）で丸くなる
-  table: { x: 4.32, z: -1.22, h: 0.56, w: 0.44, d: 0.42 },
+  frameTop: 0.42, mattressTop: 0.58,
+  // v38：体はマットレスに少し沈む（腰の骨から背中まで backDepth、おなかまで frontDepth）。浮かないように hips の高さで合わせる
+  hips: [3.1, 0.66, -1.05],     // 寝たときの腰の骨の位置
+  backDepth: 0.1, frontDepth: 0.12,
+  recline: { bedtime: 0.5, sleep: 0.06, before: 0.06, wake: 1.3 },   // 上半身の起こし方（ラジアン。0 で平ら）
+  // 掛け布団：脚は x0 から腰まで。体の上は腰から上半身にそって、腰から頭までの長さの blanketUp 倍まで（寝る前は胸、眠ると肩まで）
+  // 体の大きさがちがうモデル（仮のキャラ・.vrm・Blender の後）でも同じところまで掛かる
+  blanketUp: { bedtime: 0.67, sleep: 0.88, before: 0.88, wake: 0.3 },
+  blanketThick: 0.08,           // 体の上の掛け布団の厚み
+  blanketHalfW: 0.3,            // 体の上のふくらみの半分の幅（奥行きの向き）
+  legTop: 0.74,                 // 脚の上の掛け布団のいちばん上
+  // 背もたれの枕（本を読むとき、上半身の角度にそって背中の下に入る。眠ると平らになってマットレスに沈む）
+  backrest: { from: 0.18, len: 0.62, thick: 0.16 },
+  pillow: { x: 3.7, top: 0.635 },   // 頭の枕（眠るとき）
+  dragonAlong: -0.04,           // ドラゴン：腰から上半身にそって（m。マイナスは脚の側）＝おなかのあたりの布団の上
+  // 手前の小さな丸い机（ベッドの頭の側・カメラの側）。ランプと、おやすみのあとは本を置く
+  table: { x: 3.82, z: -0.2, h: 0.52, r: 0.19 },
   shelf: { x: 3.55, y: 1.24, w: 0.72 },
   sideWallX: 4.72
 };
-// ベッドのカメラ：目の高さに近い所から、ベッドが画面の下半分いっぱいに入るまで寄せる（床は映さない）
+// ベッドのカメラ
 const BEDCAM = {
-  landscape: { pos: [3.15, 1.0, 0.8], look: [3.15, 0.86, -1.05], fov: 40 },
-  portrait: { pos: [3.66, 0.98, 0.05], look: [3.66, 0.84, -1.05], width: 1.1 },   // width：見る点の深さで横に見える幅（m）
+  // v38：少し引いて、ベッド全体と手前の机が入る（床も少し見える）。
+  // 縦画面：右のボタン列（画面の右端）より左に、ベッドの頭・顔・机・ランプが来る（少し上から見下ろす）
+  landscape: { pos: [2.95, 1.7, 2.1], look: [2.95, 0.6, -0.75], fov: 40 },
+  portrait: { pos: [3.3, 2.5, 3.5], look: [3.15, 0.2, -0.8], width: 3.28 },   // width：見る点の深さで横に見える幅（m）
   moveSec: 3.4                  // 机とベッドの間をカメラが移る秒数
 };
 const BED_PHASES = ['bedtime', 'sleep', 'before'];
@@ -394,7 +407,7 @@ function buildRoom() {
   buildTimer();
   buildBed();
   buildShelf();
-  buildSideTable();
+  buildBedTable();
   buildMorningLight();
   buildDragon();
 }
@@ -589,37 +602,91 @@ function buildBed() {
   g.add(mesh(new T.BoxGeometry(len + 0.06, B.frameTop, 0.05), wood, midX, B.frameTop / 2, zFront - 0.02));
   g.add(mesh(new T.BoxGeometry(len + 0.06, 0.03, 0.06), woodDark, midX, B.frameTop + 0.005, zFront - 0.02));
   [B.x0, B.x1].forEach((x) => g.add(mesh(new T.BoxGeometry(0.07, B.frameTop, 0.07), woodDark, x, B.frameTop / 2, zFront - 0.03)));
+  g.add(mesh(new T.BoxGeometry(0.07, 0.62, B.depth + 0.04), wood, B.x0 - 0.035, 0.31, zMid));   // 足側の板
   const head = mesh(new T.BoxGeometry(0.07, 1.0, B.depth + 0.04), wood, B.x1 + 0.035, 0.5, zMid);
   g.add(head);
   g.add(mesh(new T.CylinderGeometry(0.04, 0.04, B.depth + 0.08, 12), woodDark, B.x1 + 0.035, 1.0, zMid).rotateX(Math.PI / 2));
   // 敷き布団（マットレス）
   g.add(mesh(new T.BoxGeometry(len, B.mattressTop - B.frameTop, B.depth - 0.02), std(0xe4dccb, { roughness: 0.95 }), midX, (B.frameTop + B.mattressTop) / 2, zMid));
-  // 枕
-  const pillow = mesh(new T.SphereGeometry(0.2, 20, 12), std(0xf2ece0, { roughness: 0.95 }), B.x1 - 0.24, B.mattressTop + 0.04, zMid);
-  pillow.scale.set(1, 0.3, 1.4);
+  // 頭の枕（平たい）
+  const pillow = mesh(new T.SphereGeometry(0.2, 20, 12), std(0xf2ece0, { roughness: 0.95 }), B.pillow.x, B.mattressTop, zMid);
+  pillow.scale.set(1, (B.pillow.top - B.mattressTop) / 0.2, 1.35);
   g.add(pillow);
-  // ヘッドボードに立てかけた2つ目の枕（本を読むときに頭と背中を預ける）
-  const prop = mesh(new T.SphereGeometry(0.2, 20, 12), std(0xe9e0cf, { roughness: 0.95 }), B.x1 - 0.07, B.mattressTop + 0.2, zMid);
-  prop.scale.set(0.4, 0.95, 1.2);
-  prop.rotation.z = 0.35;
-  g.add(prop);
-  // 毛布（厚手。足側から胸のあたりまで。体のふくらみと、手前に垂れた部分・端の折り返し）
+  // 背もたれの枕（上半身の角度にそって動く。fitBedding）
+  const rest = mesh(new T.SphereGeometry(0.5, 24, 14), std(0xe9e0cf, { roughness: 0.95 }), 0, 0, zMid);   // ふっくらした楕円の枕
+  rest.scale.set(B.backrest.len, B.backrest.thick, B.depth * 0.5);
+  g.add(rest);
+  // 掛け布団（厚手）：脚の上（ふくらみ・手前に垂れた部分）と、体の上（上半身にそって動く）・端の折り返し
   const blanket = std(0x6a2f3a, { roughness: 1 });
-  const bLen = B.blanketEnd - B.x0 + 0.04;
-  const bMid = B.x0 - 0.04 + bLen / 2;
-  const slabTop = B.blanketTop - 0.08;
-  g.add(mesh(new T.BoxGeometry(bLen, slabTop - B.mattressTop + 0.01, B.depth + 0.02), blanket, bMid, (slabTop + B.mattressTop) / 2, zMid));
-  g.add(mesh(new T.BoxGeometry(bLen, slabTop - 0.3, 0.05), blanket, bMid, (slabTop + 0.3) / 2, zFront + 0.02));
-  const bump = mesh(new T.CapsuleGeometry(0.15, bLen - 0.42, 6, 16), blanket, bMid + 0.05, B.blanketTop - 0.065, B.hips[2]);
+  const zb = B.hips[2];
+  const legs = new T.Group();
+  const legLen = B.hips[0] - B.x0 + 0.02;
+  // 平らな部分：マットレス全体を足から布団の端まで覆う（長さは fitBedding）
+  const base = mesh(new T.BoxGeometry(1, B.legTop - 0.06 - B.mattressTop, B.depth + 0.02), blanket, 0, (B.legTop - 0.06 + B.mattressTop) / 2, zMid);
+  g.add(base);
+  const bump = mesh(new T.CapsuleGeometry(0.15, legLen - 0.3, 6, 16), blanket, B.x0 + legLen / 2 + 0.05, B.legTop - 0.063, zb);
   bump.rotation.z = Math.PI / 2;
   bump.scale.set(0.42, 1, 1);
-  g.add(bump);
-  const fold = mesh(new T.CylinderGeometry(0.03, 0.03, B.depth + 0.04, 14), std(0x8a4a52, { roughness: 1 }), B.blanketEnd, B.blanketTop - 0.06, zMid);
+  legs.add(bump);
+  g.add(legs);
+  const drape = mesh(new T.BoxGeometry(1, 0.4, 0.05), blanket, 0, 0, zFront + 0.02);   // 手前に垂れた部分（長さは fitBedding）
+  g.add(drape);
+  const torso = new T.Group();   // 原点＝腰。上半身にそって +x
+  // 体の上のふくらみ（横に寝かせたカプセル。長さ・高さは fitBedding）
+  const top = mesh(new T.CapsuleGeometry(0.5, 3, 8, 20), blanket, 0, 0, 0);
+  top.rotation.z = -Math.PI / 2;
+  torso.add(top);
+  const fold = mesh(new T.CylinderGeometry(0.03, 0.03, B.blanketHalfW * 1.4, 14), std(0x8a4a52, { roughness: 1 }), 1, 0, 0);
   fold.rotation.x = Math.PI / 2;
   fold.scale.set(1.5, 1, 0.6);   // 平たい折り返し
-  g.add(fold);
+  torso.add(fold);
+  g.add(torso);
   R.scene.add(g);
   R.parts.bed = g;
+  R.parts.bedding = { rest: rest, base: base, drape: drape, torso: torso, top: top, fold: fold, up: B.blanketUp.sleep * 0.48, zMid: zMid, zFront: zFront };
+}
+
+// v38：掛け布団・背もたれの枕・ドラゴンを、いまの上半身の角度（R.bedRecline）に合わせる
+function fitBedding(dt) {
+  const T = R.T;
+  const B = BED;
+  const P = R.parts.bedding;
+  if (!P) return;
+  const d = phaseNow();
+  const key = R.seq && R.seq.name === 'wake' ? 'wake' : (B.blanketUp[d.phase] != null ? d.phase : 'sleep');
+  const want = B.blanketUp[key] * (R.bodyLen || 0.48);
+  P.up += (want - P.up) * Math.min(1, (dt || 1) * 1.6);
+  const th = R.charAt === 'bed' ? R.bedRecline : B.recline.sleep;
+  const c = Math.cos(th), sn = Math.sin(th);
+  const hx = B.hips[0], hy = B.hips[1];
+  const at = (along, normal) => [hx + along * c - normal * sn, hy + along * sn + normal * c];
+  // 背もたれの枕：背中の線（腰から -backDepth）の下に、上半身の角度で
+  const br = B.backrest;
+  const [rx, ry] = at(br.from + br.len / 2, -B.backDepth - br.thick / 2);
+  P.rest.position.set(rx, ry, P.zMid);
+  P.rest.rotation.set(0, 0, th);
+  // 体の上のふくらみ：腰（少し脚の側から）から上半身にそって P.up まで。いちばん高いところはおなか（+frontDepth）の上に blanketThick
+  P.torso.position.set(hx, hy, B.hips[2]);
+  P.torso.rotation.set(0, 0, th);
+  const from = -0.2, rise = B.frontDepth + B.blanketThick;
+  const span = Math.max(0.05, P.up - from);
+  P.top.scale.set(rise / 0.5, span / 4, B.blanketHalfW / 0.5);   // カプセルの全長は 4（半径 0.5 ×2 ＋ 長さ 3）
+  P.top.position.set((from + P.up) / 2, 0, 0);
+  P.fold.position.set(P.up - span / 8, rise * 0.72, 0);   // 端の折り返し（丸くなり始めるところ）
+  // 平らな部分と手前に垂れた部分：足から布団の端まで
+  const endX = Math.max(at(P.up, 0)[0], hx);
+  const dl = endX - B.x0 + 0.02;
+  P.base.scale.x = dl;
+  P.base.position.x = B.x0 - 0.01 + dl / 2;
+  P.drape.scale.x = dl;
+  P.drape.position.set(B.x0 - 0.01 + dl / 2, (B.legTop - 0.06 + 0.3) / 2 + 0.02, P.zFront + 0.02);
+  P.drape.scale.y = (B.legTop - 0.06 - 0.3) / 0.4;
+  // ドラゴン：おなかのあたりの布団の上
+  const D = R.parts.dragon;
+  if (D && D.at === 'bed') {
+    const [dx, dy] = at(B.dragonAlong, B.frontDepth + B.blanketThick);
+    D.group.position.set(dx, Math.max(dy, B.legTop) - 0.005, B.hips[2] + 0.05);
+  }
 }
 
 // ヘッドボードの上の小さな壁棚（浮かぶ結晶のパズル・小さな真鍮の計器・観葉植物）
@@ -653,31 +720,39 @@ function buildShelf() {
   R.parts.shelf = { group: g, crystal: crystal, needle: gn };
 }
 
-// 右端のサイドテーブル（小さなランプと本の山）
-function buildSideTable() {
+// v38：ベッドの手前（頭の側）の小さな丸い机。ランプと、おやすみのあとは読んでいた本を置く
+function buildBedTable() {
   const T = R.T;
   const S = BED.table;
   const g = new T.Group();
   g.position.set(S.x, 0, S.z);
-  const wood = std(COLORS.woodDark, { roughness: 0.6 });
-  g.add(mesh(new T.BoxGeometry(S.w, 0.04, S.d), wood, 0, S.h - 0.02, 0));
-  g.add(mesh(new T.BoxGeometry(S.w - 0.04, S.h - 0.1, S.d - 0.04), std(COLORS.wood, { roughness: 0.6 }), 0, (S.h - 0.1) / 2 + 0.04, 0));
-  // 本の山
-  const books = [[0x4a3a6a, 0.2, 0.15, 0.03], [0x2f5a4f, 0.18, 0.14, 0.035], [0x7a4a2a, 0.17, 0.13, 0.028]];
-  let y = S.h;
-  books.forEach(([c, w, d, h], i) => {
-    const b = mesh(new T.BoxGeometry(w, h, d), std(c, { roughness: 0.8 }), 0.05, y + h / 2, 0.08 - i * 0.004);
-    b.rotation.y = (i - 1) * 0.12;
-    g.add(b);
-    y += h;
+  const wood = std(COLORS.wood, { roughness: 0.6 });
+  const woodDark = std(COLORS.woodDark, { roughness: 0.6 });
+  g.add(mesh(new T.CylinderGeometry(S.r, S.r, 0.03, 32), wood, 0, S.h - 0.015, 0));
+  g.add(mesh(new T.CylinderGeometry(S.r * 1.02, S.r * 1.02, 0.008, 32), brassMat(), 0, S.h - 0.032, 0));   // 真鍮のふち
+  g.add(mesh(new T.CylinderGeometry(0.025, 0.035, S.h - 0.04, 12), woodDark, 0, (S.h - 0.04) / 2 + 0.02, 0));
+  [0, 1, 2].forEach((i) => {
+    const a = i * Math.PI * 2 / 3;
+    const foot = mesh(new T.BoxGeometry(0.16, 0.025, 0.03), woodDark, Math.cos(a) * 0.07, 0.0125, Math.sin(a) * 0.07);
+    foot.rotation.y = -a;
+    g.add(foot);
   });
+  // 読んでいた本（おやすみのあと、閉じて机の上に置く）
+  const book = new T.Group();
+  book.add(mesh(new T.BoxGeometry(0.15, 0.024, 0.11), std(0x5a2a2a, { roughness: 0.7 }), 0, 0.012, 0));
+  book.add(mesh(new T.BoxGeometry(0.142, 0.018, 0.104), std(0xf1e6cf, { roughness: 0.9 }), 0.004, 0.012, 0));
+  book.position.set(-0.05, S.h, 0.07);
+  book.rotation.y = 0.5;
+  book.visible = false;
+  g.add(book);
   R.scene.add(g);
-  // 小さなランプ（机のランプを小さくしたもの・暖かいオレンジ）
+  // 小さなランプ（机のランプを小さくしたもの・真鍮とガラス玉・暖かいオレンジ）。ガラスの玉はベッドの方（奥）へ
   const L = makeLamp(0.72);
-  L.group.position.set(S.x - 0.1, S.h, S.z - 0.08);
-  L.group.rotation.y = Math.PI;   // ガラスの球をベッドの方へ
+  L.group.position.set(S.x + 0.06, S.h, S.z - 0.05);
+  L.group.rotation.y = Math.PI * 0.6;
   L.light.distance = 2.4;
   R.parts.bedLamp = L;
+  R.parts.tableBook = book;
   R.bedLampOn = 0;
 }
 
@@ -770,8 +845,8 @@ function placeDragon(at) {
   if (!D) return;
   D.at = at;
   if (at === 'bed') {
-    D.group.position.set(BED.dragon[0], BED.dragon[1] - 0.045, BED.dragon[2]);
     D.group.rotation.set(0, -0.5, 0);
+    fitBedding(1);
   } else {
     const [x, z] = charLocal(LAYOUT.cushion[0], LAYOUT.cushion[2]);
     D.group.position.set(x, LAYOUT.deskTop + 0.045, z);
@@ -1254,6 +1329,9 @@ function placeChar(force) {
     const hips = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode('hips') : R.phRig.bone('hips');
     if (hips) {
       const hp = hips.getWorldPosition(new T.Vector3());
+      // 腰から頭までの長さ（掛け布団をどこまで掛けるかの物差し）。ベッドに置いたときに測る
+      const headB = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode('head') : R.phRig.bone('head');
+      if (headB && (force || R.placedAt !== 'bed' || !R.bodyLen)) R.bodyLen = Math.max(0.3, Math.min(0.9, headB.getWorldPosition(new T.Vector3()).distanceTo(hp)));
       root.position.add(new T.Vector3(BED.hips[0], BED.hips[1], BED.hips[2]).sub(hp));
     }
   } else if (force || R.placedAt !== 'desk') {
@@ -1292,7 +1370,7 @@ function updateScene(t, dt) {
   }
   if (!R.seq) {
     if (wantBed && R.view === 'desk') {
-      // 23時過ぎか全部済んだ：寝間着に着替えてベッドへ（カメラがゆっくり移る）
+      // 22時過ぎ（v38）か全部済んだ：寝間着に着替えてベッドへ（カメラがゆっくり移る）
       R.seq = { name: 'tobed', u: 0 };
       setView('bed', false);
     } else if (!wantBed && R.view === 'bed') {
@@ -1327,6 +1405,9 @@ function updateScene(t, dt) {
     R.bedRecline += (target - R.bedRecline) * Math.min(1, dt * 1.6);
     if (Math.abs(R.bedRecline - before) > 1e-4 || R.placedAt !== 'bed') placeChar(false);
   }
+  fitBedding(dt);
+  // おやすみのあと（と朝）は、読んでいた本を手前の机に置く
+  R.parts.tableBook.visible = R.charAt === 'bed' && (d.phase === 'sleep' || d.phase === 'before');
   // 服（読むのは1つだけ。変わったときだけ読み直す）
   if (R.vrmKeys && !R.vrmLoading) {
     const key = resolveKey(outfitId());
@@ -1428,11 +1509,34 @@ function sceneState() {
     view: R.view, charAt: R.charAt, seq: R.seq ? { name: R.seq.name, u: +R.seq.u.toFixed(2), swapped: Boolean(R.seq.swapped) } : null,
     camBlend: +R.camBlend.toFixed(3), moving: Boolean(R.camAnim), recline: +R.bedRecline.toFixed(3),
     outfit: { want: outfitId(), key: R.wantKey, loaded: R.loadedKey, loading: Boolean(R.vrmLoading), vrmCount: R.scene ? R.scene.children.filter((o) => o.userData && o.userData.fgVrm).length : 0 },
-    dragon: D ? { at: D.at, awake: +D.awake.toFixed(2) } : null,
+    dragon: D ? { at: D.at, awake: +D.awake.toFixed(2), pos: D.group.position.toArray().map((x) => +x.toFixed(2)) } : null,
+    tableBook: Boolean(R.parts.tableBook && R.parts.tableBook.visible), blanketUp: R.parts.bedding ? +(R.parts.bedding.up / (R.bodyLen || 0.48)).toFixed(2) : 0, bodyLen: +(R.bodyLen || 0).toFixed(3),
     bedLamp: +R.bedLampOn.toFixed(2), deskLamp: R.parts.lampLight ? +R.parts.lampLight.intensity.toFixed(2) : 0,
     morning: R.parts.morning ? +R.parts.morning.level.toFixed(2) : 0, tod: R.tod, win: R.winSrc,
-    body: bodyAt()
+    body: bodyAt(), screen: bedScreen()
   };
+}
+
+// 確認用：ベッドの大事なところが画面のどこに映るか（CSS ピクセル）
+function bedScreen() {
+  if (!R.T || !R.camera || !R.renderer) return null;
+  const T = R.T;
+  const B = BED, S = BED.table;
+  const zBack = LAYOUT.wallZ, zFront = zBack + B.depth;
+  const el = R.renderer.domElement;
+  const w = el.clientWidth, h = el.clientHeight;
+  const pr = (p) => { const v = new T.Vector3(p[0], p[1], p[2]).project(R.camera); return [Math.round((v.x + 1) / 2 * w), Math.round((1 - v.y) / 2 * h)]; };
+  const out = {
+    footFront: pr([B.x0 - 0.07, B.legTop, zFront]), footFloor: pr([B.x0 - 0.07, 0, zFront]),
+    headTop: pr([B.x1 + 0.07, 1.04, (zBack + zFront) / 2]), headFloor: pr([B.x1 + 0.07, 0, zFront]),
+    tableL: pr([S.x - S.r, S.h, S.z + S.r]), tableR: pr([S.x + S.r, S.h, S.z + S.r]), tableFloor: pr([S.x, 0, S.z + S.r]),
+    lampTop: pr([S.x + 0.06, S.h + 0.45, S.z - 0.05]), size: [w, h]
+  };
+  const D = R.parts.dragon;
+  if (D) out.dragon = pr(D.group.position.toArray());
+  const b = bodyAt();
+  if (b && b.head) out.head = pr(b.head);
+  return out;
 }
 
 // 確認用：頭と腰のワールド位置（ベッドで頭が右・枕の上にあるか）
