@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v36（机の場面の段階2の残り：キャラの吹き出し（状態が変わったときと集中中以外のタップ）・取り込んだ曲を小さく流す（roomsound.js）・ホログラムのチャイム・授業中と大学・図書館では鳴らさない。キャラは左利き（書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）。同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり）。v35: 新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v37（段階3 夜と朝：ベッドの場面（仮の形）・机とベッドの間のカメラの移動・寝る前は本を読み、おやすみで本を閉じてランプを消して眠る・朝は左から光・おはようで起きて着替えて机へ・ドラゴン（仮）・着替え（普段着7着を1週間で回す・寝間着3着・設定の「着替え」・服の .vrm の取り込み。wardrobe.js）・窓の朝昼夕夜の絵・同時に動いている作業ごとに机のタイマー装置を1台ずつ並べ、装置の輪を長押しでその作業を終わる（v36 の半透明の札はやめた）。v36: 机の場面の段階2の残り：キャラの吹き出し（状態が変わったときと集中中以外のタップ）・取り込んだ曲を小さく流す（roomsound.js）・ホログラムのチャイム・授業中と大学・図書館では鳴らさない。キャラは左利き（書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）。同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり）。v35: 新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v36';
+  const APP_BUILD = 'v37';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -2573,7 +2573,8 @@
   // v36：集中中以外にキャラ（机の場面）をタップしたら一言。集中中はちらっと見るだけ（room3d.js が fgroom-tap を出す）
   window.addEventListener('fgroom-tap', (e) => {
     const ph = e.detail && e.detail.phase;
-    if (ph === 'work' || ph === 'other' || roomPreview.key) return;
+    // v37：眠っているとき（おやすみ中・おはようの前）もしゃべらない
+    if (ph === 'work' || ph === 'other' || ph === 'sleep' || ph === 'before' || roomPreview.key) return;
     speak('tap', {});
   });
 
@@ -2666,13 +2667,24 @@
     setNutBadge('room-btn-lab', labPendingCount() > 0);
     applyHomeButtonsDisabled();
     // 机の場面へ：いまの状態（work 作業中／free 空き時間／before 始まる前／sleep おやすみ中／other 今日以外）
+    // v37：bedtime 寝る前（作業がなく、23時を過ぎたか今日の作業が全部済んだ。ベッドで本を読む。右上は「おやすみ」）。
+    //       before と sleep と bedtime はベッドの場面（作業中＝active のブロックがあるあいだは移らない）
     const ds = state.dayState;
     let phase = 'free';
     if (!model.isToday) phase = 'other';
     else if (ds && ds.dayEnded) phase = 'sleep';
     else if (beforeStart) phase = 'before';
     else if (running.length > 0) phase = 'work';
+    else if (isBedtime(model)) phase = 'bedtime';
     const d = { phase: phase, paused: paused };
+    // v37：着替え（普段着はその日の1着。寝間着はベッドへ行った晩に1着使う。朝は前の晩の寝間着のまま）
+    const W = window.FGWardrobe;
+    if (W) {
+      d.outfitDay = W.dayOutfit(state.date);
+      if (phase === 'bedtime' || phase === 'sleep') d.outfitNight = W.nightOutfit(state.date, true);
+      else if (phase === 'before') d.outfitNight = W.morningOutfit(state.date);
+      else d.outfitNight = W.nightOutfit(state.date, false);
+    }
     // v33：空き時間の長さ（次の予定まで。10分以下なら短い動きだけ）
     if (phase === 'free' && model.nextBlock) d.freeMin = Math.max(0, (blockStartMs(state.date, model.nextBlock.startMinutes) - model.nowMs) / 60000);
     // v33：作業が始まった・終わったときの動き（開いた直後と、ほかの日を見ているときは出さない）
@@ -2695,6 +2707,13 @@
       d.taskKey = state.date + ':' + b.id;   // v33：PC か書く作業かを作業ごとにランダムで決める札
       d.endMs = model.nowMs + remainingSecForBlock(b, model.nowMs) * 1000;
       d.totalSec = Math.max(60, (Number(b.durationMinutes) || 0) * 60);
+      // v37：同時に動いている作業ごとに机のタイマー装置を1台ずつ（残り時間・名前・長押しで終わる作業）
+      d.blocks = running.map((x) => ({
+        id: x.id,
+        title: x.title,
+        endMs: model.nowMs + remainingSecForBlock(x, model.nowMs) * 1000,
+        totalSec: Math.max(60, (Number(x.durationMinutes) || 0) * 60)
+      }));
     }
     renderRoomCards(phase === 'work' && !roomPreview.key ? running : [], model);
     room.last = d;
@@ -2702,32 +2721,31 @@
     else loadRoomModule().then((R) => R.update(room.last)).catch(() => {});
   }
 
-  // ---------- v36：同時に動いている作業ごとのホログラムの札 ----------
-  // ・作業ごとに1枚。長押し（LONG_PRESS_MS）でその作業だけ終わり。ふつうのタップでは終わらない（「長押しで終わり」と出すだけ）
-  // ・置き場所は、顔・PC のホログラムの画面とキーボード・机のタイマー・画面のボタンにかぶらないところ（縦画面は下の机の上が先）
+  // ---------- v36→v37：同時に動いている作業ごとの机のタイマー装置（ホログラムの機械） ----------
+  // ・作業ごとに1台（3D は room3d.js）。その装置の丸いところ（ホログラムの輪）を長押し（LONG_PRESS_MS）でその作業だけ終わり。
+  //   ふつうのタップでは終わらない（「長押しで終わり」と出すだけ）
+  // ・ここで作るのは、装置の輪に重ねた見えない押し場所だけ（v36 の半透明の札はやめた）。押しているあいだだけ輪がたまる
   const LONG_PRESS_MS = 900;
   const cards = { ids: '', timer: 0, press: null };
 
   function renderRoomCards(running, model) {
     const box = $('room-cards');
     if (!box) return;
-    const ids = running.map((b) => b.id + ':' + b.title + ':' + b.startMinutes + ':' + b.durationMinutes).join('|');
+    const ids = running.map((b) => b.id + ':' + b.title).join('|');
     if (ids !== cards.ids) {
       cards.ids = ids;
       cancelCardPress();
       box.innerHTML = running.map((b) =>
-        '<button type="button" class="room-card" data-card-id="' + b.id + '" aria-label="' + escHtml(b.title) + '（長押しでこの作業を終わる）">' +
-          '<span class="room-card-ring" aria-hidden="true"></span>' +
-          '<span class="room-card-title">' + escHtml(b.title) + '</span>' +
-          '<span class="room-card-sub">〜' + fmtMin(b.startMinutes + b.durationMinutes) + '・長押しで終わり</span>' +
+        '<button type="button" class="room-holo" data-card-id="' + b.id + '" aria-label="' + escHtml(b.title) + '（〜' + fmtMin(b.startMinutes + b.durationMinutes) + '。長押しでこの作業を終わる）">' +
+          '<span class="room-holo-ring" aria-hidden="true"></span>' +
         '</button>'
       ).join('');
-      box.querySelectorAll('.room-card').forEach(bindCardPress);
+      box.querySelectorAll('.room-holo').forEach(bindCardPress);
     }
     layoutRoomCards();
-    // 道具（キーボードなど）は出たり動いたりするので、出ているあいだは少しずつ置き直す
+    // 装置が出てくるまで（始まりの動き）・画面の大きさが変わったときに合わせて、少しずつ置き直す
     clearInterval(cards.timer);
-    cards.timer = running.length ? setInterval(layoutRoomCards, 700) : 0;
+    cards.timer = running.length ? setInterval(layoutRoomCards, 300) : 0;
   }
 
   function bindCardPress(el) {
@@ -2786,81 +2804,40 @@
     doCompleteBlock(blk);
   }
 
-  function rectsOverlap(a, b, pad) {
-    pad = pad || 0;
-    return a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
-  }
-
+  // 押し場所を各装置のホログラムの輪に重ねる（装置がまだ出ていない作業の押し場所は隠す）
   function layoutRoomCards() {
     const box = $('room-cards');
     if (!box) return;
-    const els = Array.from(box.querySelectorAll('.room-card'));
+    const els = Array.from(box.querySelectorAll('.room-holo'));
     if (!els.length) {
       clearInterval(cards.timer);
       cards.timer = 0;
       return;
     }
     if (box.offsetParent === null) return;   // 見えていない
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-    const portrait = H >= W;
-    const gap = 8;
-    // 縦画面は下の机の上に横一列（右の丸ボタンより下なので画面の幅いっぱいまで使う）
-    const cw = portrait ? Math.max(96, Math.min(150, Math.floor((W - 16 - gap * (Math.min(3, els.length) - 1)) / Math.min(3, els.length)))) : 150;
-    box.style.setProperty('--card-w', cw + 'px');
-    const sizes = els.map((el) => ({ w: el.offsetWidth || cw, h: el.offsetHeight || 58 }));
-    const ch = Math.max.apply(null, sizes.map((x) => x.h));
-    const ui = ['room-clock', 'room-sound', 'room-btn-pause', 'room-btn-main'].map((id) => $(id)).filter((e) => e && e.offsetParent !== null).map((e) => e.getBoundingClientRect());
-    const side = document.querySelector('.room-side');
-    const sideRect = side ? side.getBoundingClientRect() : { left: W, right: W, top: 0, bottom: 0 };
-    const avoid = (window.FGRoom && window.FGRoom.avoidRects ? window.FGRoom.avoidRects() : []).concat(ui);
-    const rightEdge = Math.min(W - 8, sideRect.left - 6);
-    const sound = $('room-sound') ? $('room-sound').getBoundingClientRect() : { top: H - 50 };
-    // 置き方の候補：横に並べる（下の机の上 → 上）・縦に積む（左 → 右）。かぶりが一番少ないものを使う
-    const rowAt = (y, x0, maxW) => {
-      const out = [];
-      let x = x0, yy = y;
-      sizes.forEach(() => {
-        if (x + cw > x0 + maxW && x > x0) { x = x0; yy -= ch + gap; }
-        out.push({ left: x, top: yy, right: x + cw, bottom: yy + ch });
-        x += cw + gap;
-      });
-      return out;
-    };
-    const colAt = (x, yTop) => sizes.map((s0, i) => ({ left: x, top: yTop + i * (ch + gap), right: x + cw, bottom: yTop + i * (ch + gap) + ch }));
-    const bottomY = Math.round(sound.top - 12 - ch);
-    // 下の段が右の丸ボタンより下なら、右端まで使ってよい
-    const lowRight = bottomY > sideRect.bottom + 6 ? W - 8 : rightEdge;
-    const rowW = Math.min(lowRight - 8, els.length * (cw + gap) - gap);
-    const center0 = Math.max(8, Math.round((lowRight + 8) / 2 - rowW / 2));
-    const clock = $('room-clock') ? $('room-clock').getBoundingClientRect() : { bottom: 110 };
-    const cands = [];
-    for (let dy = 0; dy <= (portrait ? 160 : 80); dy += 40) {
-      const r0 = bottomY - dy > sideRect.bottom + 6 ? lowRight : rightEdge;
-      cands.push(rowAt(bottomY - dy, center0, r0 - center0));
-      cands.push(rowAt(bottomY - dy, 8, r0 - 8));
-    }
-    cands.push(colAt(8, Math.round(clock.bottom + 12)));
-    cands.push(colAt(8, Math.round(sound.top - 12 - els.length * (ch + gap))));
-    cands.push(colAt(Math.round(rightEdge - cw), Math.round(clock.bottom + 12)));
-    cands.push(rowAt(Math.round(clock.bottom + 12), Math.round(W * 0.3), rightEdge - Math.round(W * 0.3)));
-    let best = null;
-    cands.forEach((rs) => {
-      if (rs.some((r) => r.left < 0 || r.top < 0 || r.right > W || r.bottom > H)) return;
-      let cost = 0;
-      rs.forEach((r) => avoid.forEach((a) => {
-        if (rectsOverlap(r, a, 4)) cost += (Math.min(r.right, a.right) - Math.max(r.left, a.left) + 8) * (Math.min(r.bottom, a.bottom) - Math.max(r.top, a.top) + 8) * (a.name === 'face' ? 10 : 1);
-      }));
-      if (!best || cost < best.cost) best = { cost: cost, rs: rs };
+    const targets = window.FGRoom && window.FGRoom.timerTargets ? window.FGRoom.timerTargets() : [];
+    els.forEach((el) => {
+      const id = Number(el.getAttribute('data-card-id'));
+      const t = targets.find((x) => x.id === id);
+      el.classList.toggle('hidden', !t);
+      if (!t) return;
+      const r = Math.max(22, Math.round(t.r));
+      el.style.left = Math.round(t.x - r) + 'px';
+      el.style.top = Math.round(t.y - r) + 'px';
+      el.style.width = el.style.height = (r * 2) + 'px';
     });
-    if (!best) return;
-    els.forEach((el, i) => {
-      el.style.left = Math.round(best.rs[i].left) + 'px';
-      el.style.top = Math.round(best.rs[i].top) + 'px';
-    });
-    box.setAttribute('data-overlap', String(Math.round(best.cost)));
   }
   window.addEventListener('resize', () => setTimeout(layoutRoomCards, 100));
+
+  // v37：寝る前（ベッドへ移る）：今日の1日が始まっていて終わっていない・作業中のブロック（active）がない・
+  // 23時を過ぎたか、今日の作業が全部済んだ（右上が「おやすみ」になるのと同じ決まり）
+  function isBedtime(model) {
+    const ds = state.dayState;
+    if (!model.isToday || !ds || !ds.dayStarted || ds.dayEnded) return false;
+    if (model.runningBlocks.length > 0) return false;
+    if (state.blocks.some((b) => b.status === 'active')) return false;
+    return model.nowMin >= 23 * 60 || homeAllDone();
+  }
 
   function toggleRoomSound() {
     const S = window.FGStage && window.FGStage.sound;
@@ -2874,6 +2851,73 @@
   // 設定の「画面」：キャラ（.vrm）の取り込み・状態の確認
   function fmtBytes(n) {
     return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+  }
+
+  // ---------- v37：設定の「着替え」（手で選んだ服はその日だけ。服の .vrm の取り込み） ----------
+  const wardrobeUi = { target: null };
+
+  function refreshWardrobe() {
+    const W = window.FGWardrobe;
+    if (!W || !$('wardrobe-list')) return;
+    const date = state.date || todayStr();
+    const man = W.manual(date);
+    const autoDay = W.autoDay(date);
+    const autoNight = W.autoNight(date);
+    const opts = (ids, auto, cur) => '<option value="">自動（' + escHtml(W.label(auto)) + '）</option>' +
+      ids.map((id) => '<option value="' + id + '"' + (cur === id ? ' selected' : '') + '>' + escHtml(W.label(id)) + '</option>').join('');
+    $('wardrobe-day').innerHTML = opts(W.DAY, autoDay, man.day || '');
+    $('wardrobe-night').innerHTML = opts(W.NIGHT, autoNight, man.night || '');
+    $('wardrobe-now').textContent = '今日の服：' + W.label(W.dayOutfit(date)) + (man.day ? '（手で選んだ）' : '') + '・今夜の寝間着：' + W.label(W.nightOutfit(date, false)) + (man.night ? '（手で選んだ）' : '');
+    loadRoomModule()
+      .then((R) => R.outfitInfo())
+      .then((list) => {
+        $('wardrobe-list').innerHTML = list.map((o) =>
+          '<div class="wardrobe-row">' +
+            '<span class="wardrobe-name">' + escHtml(W.label(o.id)) + '</span>' +
+            '<span class="wardrobe-state dim-text-xs">' + (o.has ? '取り込み済み（' + fmtBytes(o.size) + '）' : 'なし') + '</span>' +
+            '<button type="button" class="btn btn-xs btn-outline" data-outfit-import="' + o.id + '">取り込む</button>' +
+            (o.has ? '<button type="button" class="btn btn-xs btn-outline" data-outfit-remove="' + o.id + '">外す</button>' : '') +
+          '</div>'
+        ).join('');
+        $('wardrobe-list').querySelectorAll('[data-outfit-import]').forEach((b) => b.addEventListener('click', () => {
+          wardrobeUi.target = b.getAttribute('data-outfit-import');
+          $('wardrobe-file').click();
+        }));
+        $('wardrobe-list').querySelectorAll('[data-outfit-remove]').forEach((b) => b.addEventListener('click', () => {
+          const id = b.getAttribute('data-outfit-remove');
+          if (!window.confirm(W.label(id) + ' の .vrm をこの端末から消しますか？')) return;
+          loadRoomModule().then((R) => R.removeOutfit(id)).then(() => { showToast(W.label(id) + ' を外しました'); refreshWardrobe(); })
+            .catch((err) => showToast(err.message || String(err), { isError: true }));
+        }));
+      })
+      .catch((err) => { $('wardrobe-list').textContent = err.message || String(err); });
+  }
+
+  function bindWardrobe() {
+    const W = () => window.FGWardrobe;
+    $('wardrobe-day').addEventListener('change', (e) => {
+      if (!W()) return;
+      W().setManual(state.date || todayStr(), 'day', e.target.value || null);
+      refreshWardrobe();
+      renderAll();
+    });
+    $('wardrobe-night').addEventListener('change', (e) => {
+      if (!W()) return;
+      W().setManual(state.date || todayStr(), 'night', e.target.value || null);
+      refreshWardrobe();
+      renderAll();
+    });
+    $('wardrobe-file').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      const id = wardrobeUi.target;
+      if (!file || !id) return;
+      showToast(W().label(id) + ' を取り込み中…（' + fmtBytes(file.size) + '）');
+      loadRoomModule()
+        .then((R) => R.importOutfit(id, file))
+        .then(() => { showToast(W().label(id) + ' を取り込みました'); refreshWardrobe(); })
+        .catch((err) => { showToast(err.message || String(err), { isError: true }); refreshWardrobe(); });
+    });
   }
 
   // v36：設定の音量と、いま鳴らさない理由
@@ -2900,6 +2944,7 @@
   }
 
   function bindRoomSettings() {
+    bindWardrobe();
     $('room-vol').addEventListener('input', (e) => {
       const S = window.FGStage && window.FGStage.sound;
       if (!S) return;
@@ -2946,8 +2991,10 @@
     ['paused', '作業中・一時停止中', { phase: 'work', title: '数学Ⅱ 演習', remainSec: 18 * 60, totalSec: 50 * 60, paused: true }],
     ['free-short', '空き時間（10分以下）', { phase: 'free', freeMin: 5 }],
     ['free', '空き時間（長い）', { phase: 'free', freeMin: 60 }],
-    ['before', 'おはようの前', { phase: 'before' }],
-    ['sleep', 'おやすみ中', { phase: 'sleep' }]
+    // v37：夜から朝まで（寝る前 → おやすみ中 → おはようの前 → 空き時間を押すと起きて机へ）
+    ['bedtime', '寝る前（ベッドで本を読む）', { phase: 'bedtime' }],
+    ['sleep', 'おやすみ中', { phase: 'sleep' }],
+    ['before', 'おはようの前', { phase: 'before' }]
   ];
   // 動きを1回だけ試す（押すとこの画面を閉じて動く）
   const ROOM_PREVIEW_EVENTS = [
@@ -4523,6 +4570,7 @@
     updateMenuModalFields();
     refreshRoomSettings();
     refreshRoomSoundSettings();
+    refreshWardrobe();
     $('menu-modal').classList.remove('hidden');
   }
 
