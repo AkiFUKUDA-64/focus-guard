@@ -1,24 +1,25 @@
-// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v32）
-// 画面のファイルは ?v=32 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
+// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v33）
+// 画面のファイルは ?v=33 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
 // 絵と音の素材はここに入れません（端末の IndexedDB にだけある）。
-const CACHE_NAME = 'focus-guard-shell-v32';
+const CACHE_NAME = 'focus-guard-shell-v33';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=32',
-  './camp.css?v=32',
-  './app.js?v=32',
-  './lines.js?v=32',
-  './stage.js?v=32',
-  './asset-import.js?v=32',
-  './asset-process.js?v=32',
-  './lab.js?v=32',
-  './lab.css?v=32',
-  './photo.js?v=32',
-  './room3d.js?v=32',
-  './room.css?v=32',
-  './config.js?v=32',
+  './style.css?v=33',
+  './camp.css?v=33',
+  './app.js?v=33',
+  './lines.js?v=33',
+  './stage.js?v=33',
+  './asset-import.js?v=33',
+  './asset-process.js?v=33',
+  './lab.js?v=33',
+  './lab.css?v=33',
+  './photo.js?v=33',
+  './room3d.js?v=33',
+  './room.css?v=33',
+  './motion3d.js?v=33',
+  './config.js?v=33',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
