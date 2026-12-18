@@ -1,4 +1,4 @@
-// motion3d.js — 集中ガード v33（v34 でキーボードを手の高さへ・v36 で左利き：書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）：机の場面の「動き」（第9版 段階2）
+// motion3d.js — 集中ガード v33（v34 でキーボードを手の高さへ・v36 で左利き：書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首・v37 でベッドの形：本を読む・眠る・起きて伸び）：机とベッドの場面の「動き」（第9版 段階2・3）
 // room3d.js から読む ES module。キャラの体は VRM の人型の骨の名前（hips・spine・chest・neck・head・
 // leftUpperArm・leftLowerArm・leftHand など）で動かす。仮のキャラも同じ名前・同じ向きの骨で作ってあるので、
 // 本人の .vrm に差し替えても同じ動きになる。
@@ -36,7 +36,8 @@ export const ACTIONS = {
   glance: 1.6,    // ちらっとこちらを見る
   stretch: 4.8,   // 伸び
   window: 8,      // 窓の外を見る
-  puzzle: 16      // 宙に浮く結晶のパズル
+  puzzle: 16,     // 宙に浮く結晶のパズル
+  wake: 3.4       // v37：ベッドで体を起こして伸び（おはよう）
 };
 // 空き時間：この分数以下なら「伸び・窓」だけ。長いときは「伸び・窓・パズル」（パズルは選ばれやすく、長め）
 export const FREE_SHORT_MIN = 10;
@@ -162,13 +163,54 @@ function poseWriting(t) {
   return p;
 }
 
-function poseSleep() {
+// ---------- v37：ベッドの形（体ごと寝かせるのは room3d.js。ここは体から見た腕と首の向き） ----------
+// あおむけ：体の前（+Z）が上を向く。本は左手（利き手）で胸の上に持って読む
+function poseReading(t) {
   const p = poseRest();
-  p.spine = [0.16, 0, 0];
-  p.head = [0.5, 0, 0.2];
-  p.neck = [0.12, 0, 0];
+  p.spine = [0.05, 0, 0];
+  p.chest = [0.04, 0, 0];
+  p.neck = [0.18, 0, 0];
+  p.head = [0.32, 0, 0];
+  // 左のひじは体の横に置き、前腕を起こして本を胸の上（顔の前）に
+  p.L.up = V(0.25, -0.92, 0.3);
+  p.L.low = V(-0.25, 0.42, 0.87 + Math.sin(t * 0.5) * 0.02);
+  p.L.hand = [0, 0, 0];
+  // 右手はおなかの上
+  p.R.up = V(-0.22, -0.95, 0.22);
+  p.R.low = V(0.85, 0.12, 0.35);
+  p.curlL = 0.55; p.curlR = 0.35;
   return p;
 }
+
+// 眠る：腕はおなかの上。首は枕に少し預ける
+function poseBedSleep(t) {
+  const p = poseRest();
+  p.spine = [0, 0, 0];
+  p.chest = [0.02 + Math.sin(t * 0.9) * 0.015, 0, 0];
+  p.neck = [0.05, 0, 0];
+  p.head = [0.06, 0, 0.18];
+  p.L.up = V(0.22, -0.95, 0.22);
+  p.L.low = V(-0.85, 0.1, 0.35);
+  p.R.up = V(-0.22, -0.95, 0.22);
+  p.R.low = V(0.85, 0.05, 0.35);
+  p.curlL = 0.4; p.curlR = 0.4;
+  return p;
+}
+
+// 起きて伸び（体を起こすのは room3d.js。腕を上へ）
+function poseWake(u) {
+  const p = poseRest();
+  const sway = Math.sin(u * 1.6) * 0.05;
+  p.spine = [-0.1, 0, sway];
+  p.head = [-0.22, 0, 0];
+  p.L.up = V(0.2, 0.95, 0.1);
+  p.L.low = V(-0.1, 1, 0.05);
+  p.R.up = V(-0.2, 0.95, 0.1);
+  p.R.low = V(0.1, 1, 0.05);
+  p.curlL = 0.5; p.curlR = 0.5;
+  return { pose: p, w: envelope(u, ACTIONS.wake, 0.9, 0.9) };
+}
+
 
 // ---------- できごとの形（u：始まってからの秒） ----------
 function poseStart(u, ctx) {
@@ -502,6 +544,25 @@ export function createMotion(env) {
   watch.add(needle);
   M.props.watch = { group: watch, face: watchFace };
 
+  // ---- v37：本（ベッドで読む。左手で持つ。背表紙を軸に開く） ----
+  const book = new T.Group();
+  const coverMat = std(0x5a2a2a, { roughness: 0.7 });
+  const pageMat = std(0xf1e6cf, { roughness: 0.9 });
+  const half = (sx) => {
+    const g = new T.Group();
+    g.add(mesh(new T.BoxGeometry(0.075, 0.004, 0.11), coverMat, sx * 0.0375, 0, 0));
+    g.add(mesh(new T.BoxGeometry(0.07, 0.01, 0.104), pageMat, sx * 0.036, 0.007, 0));
+    return g;
+  };
+  const bookL = half(1);
+  const bookR = half(-1);
+  book.add(bookL);
+  book.add(bookR);
+  book.add(mesh(new T.CylinderGeometry(0.006, 0.006, 0.11, 8), coverMat, 0, 0.002, 0).rotateX(Math.PI / 2));
+  book.visible = false;
+  M.props.book = { group: book, left: bookL, right: bookR };
+  M.bookOpen = 0;
+
   // ---- 光の輪（開始）・星（完了）・光の粒（ホログラムが消える） ----
   const ring = mesh(new T.TorusGeometry(0.035, 0.004, 8, 32), additive(COLORS.cyan, 0.95));
   ring.visible = false;
@@ -730,7 +791,8 @@ export function createMotion(env) {
     // 基本の形
     let base;
     if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : handedPose(poseWriting(t));
-    else if (phase === 'sleep') base = poseSleep();
+    else if (phase === 'bedtime') base = poseReading(t);
+    else if (phase === 'sleep' || phase === 'before') base = poseBedSleep(t);
     else base = poseRest();
     // 息（胸がほんの少し動く）
     base.chest[0] += Math.sin(t * 1.6) * 0.012;
@@ -747,6 +809,7 @@ export function createMotion(env) {
       else if (a.name === 'done') r = handed(poseDone(a.u));
       else if (a.name === 'error') r = handed(poseError(a.u));
       else if (a.name === 'stretch') r = poseStretch(a.u);
+      else if (a.name === 'wake') r = poseWake(a.u);
       else if (a.name === 'window') r = poseWindow(a.u, ctx);
       else if (a.name === 'puzzle') r = handed(posePuzzle(a.u, handedCtx(Object.assign({}, ctx, puzzleAim(a.u)))));
       if (r) pose = blendPose(base, r.pose, r.w);
@@ -795,6 +858,16 @@ export function createMotion(env) {
     const wantWrite = phase === 'work' && kind === 'write' && !startBusy && !doneBusy;
     M.props.write.group.visible = wantWrite;
     M.props.write.quill.visible = wantWrite;
+
+    // v37：本（ベッドで読む。おやすみで閉じて、手から消える）
+    const B = M.props.book;
+    const wantOpen = phase === 'bedtime';
+    M.bookOpen += ((wantOpen ? 1 : 0) - M.bookOpen) * Math.min(1, dt * 2.2);
+    if (wantOpen && !B.group.visible) M.bookOpen = Math.max(M.bookOpen, 0.02);
+    B.group.visible = wantOpen || M.bookOpen > 0.05;
+    const ang = (1 - M.bookOpen) * 1.45;   // 0 で見開き、1.45 で閉じる
+    B.left.rotation.y = ang;
+    B.right.rotation.y = -ang;
 
     // 光の粒
     const Pa = M.particles;
@@ -913,6 +986,11 @@ export function createMotion(env) {
       M.props.write.quill.position.set(-0.07 * s, -0.02, 0.025);
       M.props.write.quill.rotation.set(0.5, 0, -0.9 * s);
       M.props.write.quill.userData.hand = penSide + 'Hand';
+      // v37：本も利き手で持つ（手のひらの前。ページがキャラの顔の方を向く）
+      pb.add(M.props.book.group);
+      M.props.book.group.position.set(-0.08 * s, 0.03, 0.06);
+      M.props.book.group.rotation.set(0, 0, Math.PI / 2 * s);
+      M.props.book.group.userData.hand = penSide + 'Hand';
     }
   }
 
@@ -937,6 +1015,6 @@ export function createMotion(env) {
     timerReady: () => M.timerReady,
     // v36：画面の上の札（同時に動いているブロック）で隠してはいけない道具（見えているものだけ）
     avoidObjects: () => [M.props.pc.screen, M.props.pc.keyboard].filter((o) => o && M.props.pc.group.visible && o.visible && o.scale.x > 0.01),
-    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo() })
+    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null } })
   };
 }

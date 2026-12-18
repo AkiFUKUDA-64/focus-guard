@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v36" />
-    <link rel="stylesheet" href="./style.css?v=36" />
-    <link rel="stylesheet" href="./camp.css?v=36" />
-    <link rel="stylesheet" href="./room.css?v=36" />
+    <meta name="fg-build" content="v37" />
+    <link rel="stylesheet" href="./style.css?v=37" />
+    <link rel="stylesheet" href="./camp.css?v=37" />
+    <link rel="stylesheet" href="./room.css?v=37" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,11 +29,12 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=36"></script>
-    <script src="./lines.js?v=36" defer></script>
-    <script src="./stage.js?v=36" defer></script>
-    <script src="./roomsound.js?v=36" defer></script>
-    <script src="./app.js?v=36" defer></script>
+    <script src="./config.js?v=37"></script>
+    <script src="./lines.js?v=37" defer></script>
+    <script src="./stage.js?v=37" defer></script>
+    <script src="./roomsound.js?v=37" defer></script>
+    <script src="./wardrobe.js?v=37" defer></script>
+    <script src="./app.js?v=37" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -167,7 +168,7 @@
                 <span class="room-label">設定</span>
               </div>
             </nav>
-            <!-- v36：同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり。中身は app.js） -->
+            <!-- v37：同時に動いている作業ごとの机のタイマー装置の押し場所（装置は 3D。輪を長押しでその作業だけ終わり。中身は app.js） -->
             <div id="room-cards" class="room-cards" role="group" aria-label="いま動いている作業"></div>
             <!-- v36：キャラの吹き出し（状態が変わったときと、集中中以外にタップしたとき。中身は lines.js） -->
             <div id="room-bubble" class="room-bubble hidden" aria-live="polite"><span id="room-bubble-text"></span></div>
@@ -394,6 +395,17 @@
           <p id="room-sound-status" class="dim-text-xs">曲は「素材の取り込み」で入れたものを小さく流します。授業のブロック中と、大学・図書館にいるあいだは鳴らしません。</p>
         </section>
 
+        <!-- v37：着替え（普段着7着・寝間着3着。服の .vrm はこの端末にだけ保存し、読むのはその日の1着だけ。中身は app.js と wardrobe.js） -->
+        <section class="room-settings wardrobe" aria-label="着替え">
+          <h3>着替え</h3>
+          <p id="wardrobe-now" class="dim-text-xs"></p>
+          <label class="wardrobe-pick"><span>今日の服</span><select id="wardrobe-day" class="field-input"></select></label>
+          <label class="wardrobe-pick"><span>今夜の寝間着</span><select id="wardrobe-night" class="field-input"></select></label>
+          <p class="dim-text-xs">手で選ぶと、その日だけその服になります（残りの順番は変わりません）。服の .vrm がないときは、いまのキャラのままです。</p>
+          <div id="wardrobe-list" class="wardrobe-list"></div>
+          <input type="file" id="wardrobe-file" class="hidden" />
+        </section>
+
         <div class="form-stack" style="margin-bottom: 14px;">
           <button type="button" id="btn-open-assets" class="btn btn-md btn-outline btn-full">
             素材の取り込み（絵と音）
@@ -426,7 +438,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v36</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v37</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

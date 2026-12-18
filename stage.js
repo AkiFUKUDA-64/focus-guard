@@ -1,4 +1,5 @@
 // stage.js — 集中ガード v27：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// ・v37：窓の外の絵（win_morning・win_day・win_evening・win_night）の取り込み枠。取り込んだら fg-assets-changed を知らせる
 // ・v36：曲（bgm）の取り込み枠。鳴らさない理由が変わったら fg-quiet を知らせる（曲とチャイムは roomsound.js）
 // ・v30：音を出さない間（setQuiet）。写真の画面を開いている間はヒノアラシも鳴かない
 // ・v27：研究所の部屋の絵（lab_room）の取り込み枠と、絵の1コマ目を渡す口（figure）
@@ -19,7 +20,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v36';
+  const BUILD = 'v37';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -45,7 +46,12 @@
     // v27：研究所の部屋の絵（1枚。機械のタップ場所は研究所の画面で指でなぞって登録する。中身は lab.js）
     { key: 'lab_room', kind: 'lab', label: '研究所', file: 'lab_room', alias: ['研究所'], frames: 1 },
     // v36：机の場面で流す曲（何曲でも。ファイル名は bgm_曲1.mp3, bgm_曲2.mp3 …。流すのは roomsound.js）
-    { key: 'bgm', kind: 'bgm', label: '曲', file: 'bgm_曲', alias: ['bgm'], frames: 12 }
+    { key: 'bgm', kind: 'bgm', label: '曲', file: 'bgm_曲', alias: ['bgm'], frames: 12 },
+    // v37：机の場面の窓の外の絵（木だけ。朝・昼・夕方・夜。草津の日の出・日の入りで切り替える。使うのは room3d.js）
+    { key: 'win_morning', kind: 'window', label: '朝', file: '窓_朝', alias: ['window_morning'], frames: 1 },
+    { key: 'win_day', kind: 'window', label: '昼', file: '窓_昼', alias: ['window_day'], frames: 1 },
+    { key: 'win_evening', kind: 'window', label: '夕方', file: '窓_夕方', alias: ['window_evening'], frames: 1 },
+    { key: 'win_night', kind: 'window', label: '夜', file: '窓_夜', alias: ['window_night'], frames: 1 }
   ];
   const SLOT_BY_KEY = new Map(SLOTS.map((s) => [s.key, s]));
 
@@ -154,7 +160,8 @@
     getFireRegions: () => getRegions('fire'),
     setFireRegion: (slotKey, region) => setRegion('fire', slotKey, region),
     // 取り込み・削除のあとに呼ぶ（ステージが読み直す）
-    changed: () => reloadAssets()
+    // v37：机の場面（窓の絵）にも知らせる
+    changed: () => { const p = reloadAssets(); window.dispatchEvent(new Event('fg-assets-changed')); return p; }
   };
   window.FGAssets = FGAssets;
 

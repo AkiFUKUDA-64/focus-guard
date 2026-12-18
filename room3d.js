@@ -1,4 +1,4 @@
-// room3d.js — 集中ガード v33（v36：キャラのタップを fgroom-tap で知らせる・吹き出し用の頭の位置 headScreen）：私室の机の場面（段階1 土台・段階2 の動きは motion3d.js）
+// room3d.js — 集中ガード v33（v36：キャラのタップを fgroom-tap で知らせる・吹き出し用の頭の位置 headScreen。v37：同時に動いている作業ごとのタイマー装置（timerTargets）・ベッドの場面・机とベッドの間のカメラの移動・ドラゴン（仮）・着替えの .vrm・窓の絵）：私室の机とベッドの場面（段階1 土台・段階2 の動きは motion3d.js・段階3 夜と朝）
 // three.js と three-vrm で机の場面を描く。仕様は「ソシャゲ風画面 仕様書」第9版の「段階1 土台」。
 // - カメラは決まった構図（動かさない）。キャラは腰から上が画面の真ん中で、画面の左の方を向いて作業する。
 // - キャラは IndexedDB に取り込んだ .vrm。なければ仮の形（丸と円柱のマネキン）。
@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v36';
+const BUILD = 'v37';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -63,6 +63,11 @@ const LAYOUT = {
   desk: { x: -0.1, z: 0.6, w: 2.0, d: 0.95 },
   timer: [0.5, 0, 0.22],         // ホログラムのタイマー装置・横画面（机の手前右の角。キャラの体に重ならない所）
   timerPortrait: [0.3, 0, 0.62], // 縦画面（手元の手前。右端のボタンに隠れない所）
+  // v37：同時に動いている作業の数だけ並べるタイマー装置の台の場所（画面の幅・高さの割合。[台数][何台目]）と大きさ
+  timerSpots: {
+    portrait: { oneScale: 0.85, multiScale: 0.72, threeScale: 0.64, 1: [[0.7, 0.92]], 2: [[0.21, 0.968], [0.72, 0.92]], 3: [[0.19, 0.968], [0.6, 0.915], [0.855, 0.925]] },
+    landscape: { oneScale: 0.8, multiScale: 0.68, threeScale: 0.62, lift: 0.14, 1: [[0.72, 1.1]], 2: [[0.62, 1.1], [0.8, 1.1]], 3: [[0.52, 1.1], [0.67, 1.1], [0.82, 1.1]] }
+  },
   lamp: [-0.36, 0, 0.6],        // ランプ（画面の左上に見える奥）
   cushion: [-0.12, 0, 0.72],     // ドラゴンのクッション
   goggles: [0.12, 0, 0.62],      // ゴーグル
@@ -74,6 +79,30 @@ function charLocal(lx, lz) {
   const y = LAYOUT.charYaw, p = LAYOUT.charPos;
   return [p[0] + lx * Math.cos(y) + lz * Math.sin(y), p[2] - lx * Math.sin(y) + lz * Math.cos(y)];
 }
+
+// ---------- v37：ベッドの場面（仮の形。段階5で Blender の .glb に差し替え） ----------
+// 机の右（窓とは反対側）の壁ぎわに、画面に対して横向きに置く。頭は右。窓は映らず、朝の光は左（窓の方）から差す。
+const BED = {
+  x0: 1.8, x1: 4.0,             // 足側の端・頭側の端（ワールドの x）
+  depth: 1.0,                   // 奥行き（壁から手前へ）
+  frameTop: 0.42, mattressTop: 0.58, blanketTop: 0.8,   // blanketTop：体の上の毛布のいちばん上
+  blanketEnd: 3.45,             // 毛布の端（胸のあたり。ここから頭側はキャラの上半身が見える）
+  hips: [3.15, 0.66, -1.05],    // 寝たときの腰の位置（毛布の下）
+  recline: { bedtime: 0.42, sleep: 0.22, before: 0.22, wake: 1.3 },   // 上半身の起こし方（ラジアン。0 で平ら）
+  dragon: [3.27, 0.86, -0.98],  // 布団の上（キャラの体の上・胸のあたり）で丸くなる
+  table: { x: 4.32, z: -1.22, h: 0.56, w: 0.44, d: 0.42 },
+  shelf: { x: 3.55, y: 1.24, w: 0.72 },
+  sideWallX: 4.72
+};
+// ベッドのカメラ：目の高さに近い所から、ベッドが画面の下半分いっぱいに入るまで寄せる（床は映さない）
+const BEDCAM = {
+  landscape: { pos: [3.15, 1.0, 0.8], look: [3.15, 0.86, -1.05], fov: 40 },
+  portrait: { pos: [3.66, 0.98, 0.05], look: [3.66, 0.84, -1.05], width: 1.1 },   // width：見る点の深さで横に見える幅（m）
+  moveSec: 3.4                  // 机とベッドの間をカメラが移る秒数
+};
+const BED_PHASES = ['bedtime', 'sleep', 'before'];
+const WAKE = { swapAt: 3.5, leaveAt: 4.0 };   // おはよう：伸び → 着替え（swapAt 秒）→ 机へ（leaveAt 秒からカメラが移る）
+const WINDOW_KEYS = { morning: 'win_morning', day: 'win_day', evening: 'win_evening', night: 'win_night' };
 
 const FPS = 30;
 const MAX_DPR = 1.5;             // 細かすぎる描画をしない（電池のため）
@@ -118,22 +147,58 @@ function vrmInfo() {
   return idb('readonly', (st) => st.get(VRM_KEY)).then((rec) => (rec ? { name: rec.name, size: rec.size, at: rec.at } : null));
 }
 
-// .vrm は glTF のバイナリ（先頭4バイトが "glTF"）。拡張子だけでなく中身も確かめる
-async function importVrm(file) {
+// v37：保存してある .vrm の名前（vrm・outfit:d1〜d7・outfit:n1〜n3）
+function refreshVrmKeys() {
+  return idb('readonly', (st) => st.getAllKeys()).then((k) => { R.vrmKeys = new Set((k || []).map(String)); return R.vrmKeys; }).catch(() => { R.vrmKeys = new Set(); return R.vrmKeys; });
+}
+
+async function checkVrmFile(file) {
   if (!file) throw new Error('ファイルが選ばれていません');
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   const magic = String.fromCharCode(head[0], head[1], head[2], head[3]);
   if (magic !== 'glTF') throw new Error('.vrm のファイルではないようです（VRoid Studio で「VRMエクスポート」したファイルを選んでください）');
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+
+// v37：服の .vrm（id は d1〜d7＝服01〜07、n1〜n3＝寝01〜03）。画面に読むのはその日の1着だけ
+const OUTFIT_IDS = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'n1', 'n2', 'n3'];
+async function importOutfit(id, file) {
+  if (OUTFIT_IDS.indexOf(id) < 0) throw new Error('服の番号が違います');
+  await checkVrmFile(file);
+  const rec = { blob: file, name: file.name || (id + '.vrm'), size: file.size, at: Date.now() };
+  await idb('readwrite', (st) => st.put(rec, 'outfit:' + id));
+  await refreshVrmKeys();
+  if (R.started) await syncOutfit(true);
+  return { id: id, name: rec.name, size: rec.size, at: rec.at };
+}
+
+async function removeOutfit(id) {
+  await idb('readwrite', (st) => st.delete('outfit:' + id));
+  await refreshVrmKeys();
+  if (R.started) await syncOutfit(true);
+}
+
+function outfitInfo() {
+  return Promise.all(OUTFIT_IDS.map((id) =>
+    idb('readonly', (st) => st.get('outfit:' + id)).then((rec) => ({ id: id, has: Boolean(rec), name: rec ? rec.name : '', size: rec ? rec.size : 0 })).catch(() => ({ id: id, has: false }))
+  ));
+}
+
+// .vrm は glTF のバイナリ（先頭4バイトが "glTF"）。拡張子だけでなく中身も確かめる
+async function importVrm(file) {
+  await checkVrmFile(file);
   const rec = { blob: file, name: file.name || 'character.vrm', size: file.size, at: Date.now() };
   await idb('readwrite', (st) => st.put(rec, VRM_KEY));
-  if (R.started) await loadVrm(true);
+  await refreshVrmKeys();
+  // いまの服がもとのキャラ（服の .vrm がない）なら読み直す
+  if (R.started) await syncOutfit(true, VRM_KEY);
   return { name: rec.name, size: rec.size, at: rec.at };
 }
 
 async function removeVrm() {
   await idb('readwrite', (st) => st.delete(VRM_KEY));
-  if (R.started) dropVrm();
+  await refreshVrmKeys();
+  if (R.started) await syncOutfit(true);
 }
 
 // ---------- 場面 ----------
@@ -144,7 +209,10 @@ const R = {
   data: { phase: 'free' }, preview: null,
   parts: {}, placeholder: null, vrm: null, vrmLoading: null,
   tod: null, timerKey: '', clockKey: '',
-  fit: { eye: 1.4, headTop: 1.5 }   // キャラの目と頭のてっぺんの高さ（仮の形・.vrm から測る）
+  fit: { eye: 1.4, headTop: 1.5 },   // キャラの目と頭のてっぺんの高さ（仮の形・.vrm から測る）
+  // v37：場面（desk 机／bed ベッド）・カメラの移り具合（0 机 → 1 ベッド）・おはようとおやすみの流れ
+  view: 'desk', charAt: 'desk', seq: null, snap: true, camBlend: 0, camAnim: null, camDesk: null, camBed: null,
+  bedRecline: 0.1, loadedKey: null, wantKey: null, vrmKeys: null, winSrc: 'painted', winCache: {}
 };
 
 function phaseNow() {
@@ -208,12 +276,45 @@ function drawOutside(tod) {
   R.parts.outsideTex.needsUpdate = true;
 }
 
+// v37：窓の外の絵（取り込んだ 窓_朝・窓_昼・窓_夕方・窓_夜。なければ仮の絵）
+function windowImage(tod) {
+  if (R.winCache[tod] !== undefined) return Promise.resolve(R.winCache[tod]);
+  const A = window.FGAssets;
+  if (!A || !WINDOW_KEYS[tod]) return Promise.resolve(null);
+  return A.get(WINDOW_KEYS[tod] + ':1').then((rec) => {
+    if (!rec || !rec.blob) return null;
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(rec.blob);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    });
+  }).catch(() => null).then((img) => { R.winCache[tod] = img; return img; });
+}
+
+function drawWindow(tod) {
+  drawOutside(tod);
+  R.winSrc = 'painted';
+  windowImage(tod).then((img) => {
+    if (!img || R.tod !== tod) return;
+    const c = R.parts.outsideCanvas;
+    const g = c.getContext('2d');
+    // 窓いっぱいに（はみ出す分は切る）
+    const k = Math.max(c.width / img.width, c.height / img.height);
+    const w = img.width * k, h = img.height * k;
+    g.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+    R.parts.outsideTex.needsUpdate = true;
+    R.winSrc = 'image:' + tod;
+  });
+}
+
 function applyTimeOfDay(force) {
   const tod = timeOfDay();
   if (!force && tod === R.tod) return;
   R.tod = tod;
   const s = SKY[tod] || SKY.day;
-  drawOutside(tod);
+  drawWindow(tod);
   R.parts.sun.color.setHex(s.light);
   R.parts.sun.intensity = s.sun;
   R.parts.amb.intensity = s.amb;
@@ -244,7 +345,7 @@ function buildRoom() {
   const L = LAYOUT;
   const wallMat = std(COLORS.wall, { roughness: 0.9 });
   const w = L.window;
-  const wallW = 8, wallH = 5;
+  const wallW = 10, wallH = 5;   // v37：右（ベッドの側）まで伸ばした
   const wz = L.wallZ;
   // 窓の穴をあけた壁（4枚の板で囲む）
   const left = w.x - w.w / 2, right = w.x + w.w / 2, bottom = w.y - w.h / 2, top = w.y + w.h / 2;
@@ -275,9 +376,14 @@ function buildRoom() {
   sc.add(mesh(new T.BoxGeometry(w.w + 0.3, 0.04, 0.18), frameMat, w.x, bottom - 0.08, wz + 0.09));
 
   // 床（暗い木）
-  const floor = mesh(new T.PlaneGeometry(8, 8), std(0x2a1c14, { roughness: 0.85 }), 0, 0, 1);
+  const floor = mesh(new T.PlaneGeometry(12, 8), std(0x2a1c14, { roughness: 0.85 }), 0.5, 0, 1);
   floor.rotation.x = -Math.PI / 2;
   sc.add(floor);
+
+  // v37：ベッドの側の右の壁（部屋の角）
+  const side = mesh(new T.PlaneGeometry(4.5, wallH + 0.5), wallMat, BED.sideWallX, wallH / 2 - 0.25, wz + 2.25);
+  side.rotation.y = -Math.PI / 2;
+  sc.add(side);
 
   buildClock();
   buildDesk();
@@ -286,6 +392,11 @@ function buildRoom() {
   buildCushion();
   buildGoggles();
   buildTimer();
+  buildBed();
+  buildShelf();
+  buildSideTable();
+  buildMorningLight();
+  buildDragon();
 }
 
 // 壁掛け時計（真鍮の歯車・紫の魔法陣・水色のホログラムの歯車。正確な時刻は読めなくてよい）
@@ -419,12 +530,21 @@ function buildChair() {
 }
 
 // ランプ（真鍮の台座とアームにガラスの球。中で魔法の石が浮いて回る。夜だけ点く）
+// v37：枕元のランプも同じ作りを小さくしたもの（makeLamp）
 function buildLamp() {
+  const [x, z] = charLocal(LAYOUT.lamp[0], LAYOUT.lamp[2]);
+  const L = makeLamp(1.35);   // 画面の左上に見えるよう少し大きく（仮）
+  L.group.position.set(x, LAYOUT.deskTop, z);
+  R.parts.lampLight = L.light;
+  R.parts.lampStone = L.stone;
+  R.parts.lampGlass = L.glass;
+  R.parts.lampRune = L.rune;
+}
+
+function makeLamp(scale) {
   const T = R.T;
   const g = new T.Group();
-  const [x, z] = charLocal(LAYOUT.lamp[0], LAYOUT.lamp[2]);
-  g.position.set(x, LAYOUT.deskTop, z);
-  g.scale.setScalar(1.35);   // 画面の左上に見えるよう少し大きく（仮）
+  g.scale.setScalar(scale);
   const b = brassMat();
   g.add(mesh(new T.CylinderGeometry(0.075, 0.09, 0.025, 28), b, 0, 0.0125, 0));
   const rune = mesh(new T.TorusGeometry(0.082, 0.004, 6, 40), std(0x2a1d3a, { emissive: COLORS.purple, emissiveIntensity: 0 }), 0, 0.027, 0);
@@ -444,11 +564,238 @@ function buildLamp() {
   const light = new T.PointLight(COLORS.lampWarm, 0, 3.2, 1.6);
   light.position.set(0.15, 0.36, 0);
   g.add(light);
-  R.parts.lampLight = light;
-  R.parts.lampStone = stone;
-  R.parts.lampGlass = glass;
-  R.parts.lampRune = rune;
   R.scene.add(g);
+  return { group: g, light: light, stone: stone, glass: glass, rune: rune };
+}
+
+// ランプを点ける・消す（on：0〜1）
+function setLamp(L, on, power) {
+  L.light.intensity = on * power;
+  L.stone.material.emissiveIntensity = 0.05 + on * 1.55;
+  L.glass.material.opacity = 0.18 + on * 0.17;
+  L.rune.material.emissiveIntensity = on * 0.55;
+}
+
+// ---------- v37：ベッド（木の枠に厚手の毛布。頭は右） ----------
+function buildBed() {
+  const T = R.T;
+  const B = BED;
+  const g = new T.Group();
+  const wood = std(COLORS.wood, { roughness: 0.6 });
+  const woodDark = std(COLORS.woodDark, { roughness: 0.6 });
+  const zBack = LAYOUT.wallZ, zFront = zBack + B.depth, zMid = (zBack + zFront) / 2;
+  const len = B.x1 - B.x0, midX = (B.x0 + B.x1) / 2;
+  // 枠（手前の横板・脚・頭側の板）
+  g.add(mesh(new T.BoxGeometry(len + 0.06, B.frameTop, 0.05), wood, midX, B.frameTop / 2, zFront - 0.02));
+  g.add(mesh(new T.BoxGeometry(len + 0.06, 0.03, 0.06), woodDark, midX, B.frameTop + 0.005, zFront - 0.02));
+  [B.x0, B.x1].forEach((x) => g.add(mesh(new T.BoxGeometry(0.07, B.frameTop, 0.07), woodDark, x, B.frameTop / 2, zFront - 0.03)));
+  const head = mesh(new T.BoxGeometry(0.07, 1.0, B.depth + 0.04), wood, B.x1 + 0.035, 0.5, zMid);
+  g.add(head);
+  g.add(mesh(new T.CylinderGeometry(0.04, 0.04, B.depth + 0.08, 12), woodDark, B.x1 + 0.035, 1.0, zMid).rotateX(Math.PI / 2));
+  // 敷き布団（マットレス）
+  g.add(mesh(new T.BoxGeometry(len, B.mattressTop - B.frameTop, B.depth - 0.02), std(0xe4dccb, { roughness: 0.95 }), midX, (B.frameTop + B.mattressTop) / 2, zMid));
+  // 枕
+  const pillow = mesh(new T.SphereGeometry(0.2, 20, 12), std(0xf2ece0, { roughness: 0.95 }), B.x1 - 0.24, B.mattressTop + 0.04, zMid);
+  pillow.scale.set(1, 0.3, 1.4);
+  g.add(pillow);
+  // ヘッドボードに立てかけた2つ目の枕（本を読むときに頭と背中を預ける）
+  const prop = mesh(new T.SphereGeometry(0.2, 20, 12), std(0xe9e0cf, { roughness: 0.95 }), B.x1 - 0.07, B.mattressTop + 0.2, zMid);
+  prop.scale.set(0.4, 0.95, 1.2);
+  prop.rotation.z = 0.35;
+  g.add(prop);
+  // 毛布（厚手。足側から胸のあたりまで。体のふくらみと、手前に垂れた部分・端の折り返し）
+  const blanket = std(0x6a2f3a, { roughness: 1 });
+  const bLen = B.blanketEnd - B.x0 + 0.04;
+  const bMid = B.x0 - 0.04 + bLen / 2;
+  const slabTop = B.blanketTop - 0.08;
+  g.add(mesh(new T.BoxGeometry(bLen, slabTop - B.mattressTop + 0.01, B.depth + 0.02), blanket, bMid, (slabTop + B.mattressTop) / 2, zMid));
+  g.add(mesh(new T.BoxGeometry(bLen, slabTop - 0.3, 0.05), blanket, bMid, (slabTop + 0.3) / 2, zFront + 0.02));
+  const bump = mesh(new T.CapsuleGeometry(0.15, bLen - 0.42, 6, 16), blanket, bMid + 0.05, B.blanketTop - 0.065, B.hips[2]);
+  bump.rotation.z = Math.PI / 2;
+  bump.scale.set(0.42, 1, 1);
+  g.add(bump);
+  const fold = mesh(new T.CylinderGeometry(0.03, 0.03, B.depth + 0.04, 14), std(0x8a4a52, { roughness: 1 }), B.blanketEnd, B.blanketTop - 0.06, zMid);
+  fold.rotation.x = Math.PI / 2;
+  fold.scale.set(1.5, 1, 0.6);   // 平たい折り返し
+  g.add(fold);
+  R.scene.add(g);
+  R.parts.bed = g;
+}
+
+// ヘッドボードの上の小さな壁棚（浮かぶ結晶のパズル・小さな真鍮の計器・観葉植物）
+function buildShelf() {
+  const T = R.T;
+  const S = BED.shelf;
+  const g = new T.Group();
+  g.position.set(S.x, S.y, LAYOUT.wallZ);
+  g.add(mesh(new T.BoxGeometry(S.w, 0.03, 0.17), std(COLORS.woodDark, { roughness: 0.55 }), 0, 0, 0.085));
+  [-1, 1].forEach((sx) => g.add(mesh(new T.BoxGeometry(0.02, 0.08, 0.02), brassMat(), sx * (S.w / 2 - 0.06), -0.05, 0.03)));
+  // 浮かぶ結晶
+  const crystal = mesh(new T.OctahedronGeometry(0.04, 0), new T.MeshStandardMaterial({ color: 0xd9ccff, emissive: COLORS.purple, emissiveIntensity: 0.35, roughness: 0.15, transparent: true, opacity: 0.9 }), -0.22, 0.12, 0.09);
+  crystal.scale.set(0.8, 1.3, 0.8);
+  g.add(crystal);
+  // 小さな真鍮の計器
+  const gauge = new T.Group();
+  gauge.add(mesh(new T.CylinderGeometry(0.045, 0.05, 0.03, 20), brassMat()).rotateX(Math.PI / 2));
+  gauge.add(mesh(new T.CircleGeometry(0.036, 20), std(0xf0e2c0, { roughness: 0.5 }), 0, 0, 0.016));
+  const gn = mesh(new T.BoxGeometry(0.004, 0.03, 0.002), new T.MeshBasicMaterial({ color: 0x8a2a1a }), 0, 0.01, 0.018);
+  gauge.add(gn);
+  gauge.position.set(0.02, 0.065, 0.08);
+  g.add(gauge);
+  // 観葉植物
+  const plant = new T.Group();
+  plant.add(mesh(new T.CylinderGeometry(0.04, 0.03, 0.07, 14), std(0x9a5a3a, { roughness: 0.8 }), 0, 0.035, 0));
+  const leaf = std(0x3f7a4a, { roughness: 0.8 });
+  [[0, 0.1, 0, 0.045], [-0.03, 0.13, 0.01, 0.035], [0.03, 0.12, -0.01, 0.038], [0.005, 0.16, 0.0, 0.03]].forEach(([x, y, z, r]) => plant.add(mesh(new T.SphereGeometry(r, 10, 8), leaf, x, y, z)));
+  plant.position.set(0.24, 0.015, 0.08);
+  g.add(plant);
+  R.scene.add(g);
+  R.parts.shelf = { group: g, crystal: crystal, needle: gn };
+}
+
+// 右端のサイドテーブル（小さなランプと本の山）
+function buildSideTable() {
+  const T = R.T;
+  const S = BED.table;
+  const g = new T.Group();
+  g.position.set(S.x, 0, S.z);
+  const wood = std(COLORS.woodDark, { roughness: 0.6 });
+  g.add(mesh(new T.BoxGeometry(S.w, 0.04, S.d), wood, 0, S.h - 0.02, 0));
+  g.add(mesh(new T.BoxGeometry(S.w - 0.04, S.h - 0.1, S.d - 0.04), std(COLORS.wood, { roughness: 0.6 }), 0, (S.h - 0.1) / 2 + 0.04, 0));
+  // 本の山
+  const books = [[0x4a3a6a, 0.2, 0.15, 0.03], [0x2f5a4f, 0.18, 0.14, 0.035], [0x7a4a2a, 0.17, 0.13, 0.028]];
+  let y = S.h;
+  books.forEach(([c, w, d, h], i) => {
+    const b = mesh(new T.BoxGeometry(w, h, d), std(c, { roughness: 0.8 }), 0.05, y + h / 2, 0.08 - i * 0.004);
+    b.rotation.y = (i - 1) * 0.12;
+    g.add(b);
+    y += h;
+  });
+  R.scene.add(g);
+  // 小さなランプ（机のランプを小さくしたもの・暖かいオレンジ）
+  const L = makeLamp(0.72);
+  L.group.position.set(S.x - 0.1, S.h, S.z - 0.08);
+  L.group.rotation.y = Math.PI;   // ガラスの球をベッドの方へ
+  L.light.distance = 2.4;
+  R.parts.bedLamp = L;
+  R.bedLampOn = 0;
+}
+
+// 朝の光：左（窓の方）から差し込み、壁に窓枠の形の光が落ちる（窓そのものは映さない）
+function buildMorningLight() {
+  const T = R.T;
+  const sun = new T.DirectionalLight(0xffd9a8, 0);
+  sun.position.set(0.4, 2.3, 0.4);
+  sun.target.position.set(3.4, 0.6, -1.1);
+  R.scene.add(sun);
+  R.scene.add(sun.target);
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const c = cv.getContext('2d');
+  // 斜めに落ちた窓枠の形（4枚のガラスの光と十字の桟。ふちはぼかす）
+  c.filter = 'blur(3px)';
+  c.fillStyle = 'rgba(255,214,150,0.95)';
+  const pane = (x, y, w, h) => { c.beginPath(); c.moveTo(x + 22, y); c.lineTo(x + w + 22, y); c.lineTo(x + w, y + h); c.lineTo(x, y + h); c.closePath(); c.fill(); };
+  pane(30, 30, 88, 88); pane(130, 30, 88, 88); pane(30, 130, 88, 88); pane(130, 130, 88, 88);
+  const tex = new T.CanvasTexture(cv);
+  tex.colorSpace = T.SRGBColorSpace;
+  const patch = mesh(new T.PlaneGeometry(0.95, 0.95), new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }), 3.05, 1.62, LAYOUT.wallZ + 0.006);
+  R.scene.add(patch);
+  R.parts.morning = { sun: sun, patch: patch, level: 0 };
+  // ベッドの場面のときだけの弱い明かり（手前の左から。顔と毛布が真っ暗にならないように）
+  const fill = new T.PointLight(0xc8c0e0, 0, 4.5, 1.2);
+  fill.position.set(2.3, 1.7, 0.4);
+  R.scene.add(fill);
+  R.parts.bedFill = fill;
+}
+
+// ---------- v37：ドラゴン（仮の形。手のひらに乗るくらいの丸い黒い子どものドラゴン。本番は段階5で Blender） ----------
+function buildDragon() {
+  const T = R.T;
+  const g = new T.Group();
+  const black = std(0x1b1a20, { roughness: 0.8 });
+  const belly = std(0x3a3640, { roughness: 0.85 });
+  const body = new T.Group();
+  g.add(body);
+  const torso = mesh(new T.SphereGeometry(0.05, 18, 14), black, 0, 0.045, 0);
+  torso.scale.set(1.1, 0.9, 1);
+  body.add(torso);
+  body.add(mesh(new T.SphereGeometry(0.036, 14, 10), belly, 0, 0.04, 0.025));
+  // 頭（体とほぼ同じ大きさ）・赤い丸い目・小さく丸い角2本
+  const head = new T.Group();
+  head.position.set(0.045, 0.06, 0.02);
+  head.add(mesh(new T.SphereGeometry(0.047, 18, 14), black));
+  const eyeMat = new T.MeshBasicMaterial({ color: 0xd8202a });
+  const eyes = [];
+  [-1, 1].forEach((sz) => {
+    const e = mesh(new T.SphereGeometry(0.012, 10, 8), eyeMat, 0.03, 0.008, sz * 0.022);
+    head.add(e);
+    eyes.push(e);
+    head.add(mesh(new T.SphereGeometry(0.011, 8, 6), std(0x2e2b33, { roughness: 0.6 }), -0.008, 0.045, sz * 0.022));
+  });
+  body.add(head);
+  // 首輪（細い真鍮）と水色に光る小さなチャーム
+  const collar = mesh(new T.TorusGeometry(0.03, 0.004, 6, 20), brassMat(), 0.03, 0.035, 0.012);
+  collar.rotation.y = Math.PI / 2;
+  body.add(collar);
+  body.add(mesh(new T.SphereGeometry(0.007, 8, 6), new T.MeshBasicMaterial({ color: COLORS.cyan }), 0.05, 0.022, 0.014));
+  // 柔らかい膜の翼（枠なし。内側はほんのり深い赤）
+  const wings = [];
+  [-1, 1].forEach((sz) => {
+    const w = new T.Group();
+    w.position.set(-0.01, 0.08, sz * 0.03);
+    const outer = mesh(new T.CircleGeometry(0.035, 12, 0, Math.PI), black, 0, 0, 0);
+    outer.material = std(0x1b1a20, { roughness: 0.8, side: T.DoubleSide });
+    const inner = mesh(new T.CircleGeometry(0.03, 12, 0, Math.PI), std(0x5a1420, { roughness: 0.8, side: T.DoubleSide }), 0, 0.002, sz * 0.001);
+    w.add(outer); w.add(inner);
+    w.rotation.set(sz * 0.4, 0, 0.3);
+    body.add(w);
+    wings.push(w);
+  });
+  // 短く丸い尻尾と、先の小さな歯車の輪
+  const tail = mesh(new T.TorusGeometry(0.045, 0.012, 8, 16, Math.PI * 0.9), black, -0.02, 0.025, 0);
+  tail.rotation.set(Math.PI / 2, 0, Math.PI * 0.55);
+  body.add(tail);
+  const gear = mesh(new T.TorusGeometry(0.011, 0.003, 6, 12), brassMat(), -0.05, 0.02, -0.045);
+  body.add(gear);
+  // 短い手足
+  [[0.03, 0.03], [0.03, -0.03], [-0.03, 0.03], [-0.03, -0.03]].forEach(([x, z]) => body.add(mesh(new T.SphereGeometry(0.014, 8, 6), black, x, 0.008, z)));
+  R.scene.add(g);
+  R.parts.dragon = { group: g, body: body, head: head, eyes: eyes, wings: wings, gear: gear, at: 'desk', awake: 0 };
+}
+
+// ドラゴンの置き場所：机ではクッション、ベッドではキャラの体の上（布団の上）
+function placeDragon(at) {
+  const D = R.parts.dragon;
+  if (!D) return;
+  D.at = at;
+  if (at === 'bed') {
+    D.group.position.set(BED.dragon[0], BED.dragon[1] - 0.045, BED.dragon[2]);
+    D.group.rotation.set(0, -0.5, 0);
+  } else {
+    const [x, z] = charLocal(LAYOUT.cushion[0], LAYOUT.cushion[2]);
+    D.group.position.set(x, LAYOUT.deskTop + 0.045, z);
+    D.group.rotation.set(0, LAYOUT.charYaw + 1.9, 0);
+  }
+}
+
+// 丸くなって寝る（awake 0）↔ 起きて伸び（awake 1・stretch で体と翼をのばす）
+function animateDragon(t, dt) {
+  const D = R.parts.dragon;
+  if (!D) return;
+  const seq = R.seq;
+  const wakeU = seq && seq.name === 'wake' ? seq.u : -1;
+  const target = wakeU >= 0 && wakeU < WAKE.leaveAt ? 1 : 0;
+  D.awake += (target - D.awake) * Math.min(1, dt * 3);
+  const st = wakeU >= 0.6 && wakeU < 3.2 ? Math.sin(Math.min(1, (wakeU - 0.6) / 2.6) * Math.PI) : 0;   // 伸び
+  const breathe = Math.sin(t * 1.3) * 0.02 * (1 - D.awake);
+  D.body.scale.set(1 + st * 0.12, 1 + breathe + st * 0.15, 1);
+  // 寝ているときは頭を体に寄せて丸くなる
+  D.head.position.set(0.045 - (1 - D.awake) * 0.01, 0.06 - (1 - D.awake) * 0.025 + st * 0.02, 0.02 + (1 - D.awake) * 0.02);
+  D.head.rotation.z = (1 - D.awake) * -0.35 + st * 0.4;
+  D.eyes.forEach((e) => e.scale.set(1, Math.max(0.12, D.awake), 1));
+  D.wings.forEach((w, i) => { const sz = i ? 1 : -1; w.rotation.set(sz * (0.4 + st * 0.9), 0, 0.3 + st * 0.5); });
+  D.gear.rotation.z = t * (0.3 + st * 4);
 }
 
 function buildCushion() {
@@ -490,11 +837,17 @@ function buildGoggles() {
 }
 
 // ホログラムのタイマー装置（真鍮の小さな台座から水色のホログラム。作業中だけ残り時間と光の輪）
+// v37：同時に動いている作業の数だけ並べる（1台目はいつも机の上。2台目からは作業があるときだけ）
 function buildTimer() {
+  const [x, z] = charLocal(LAYOUT.timer[0], LAYOUT.timer[2]);
+  R.parts.timer = makeTimerDevice();
+  R.parts.timer.group.position.set(x, LAYOUT.deskTop, z);
+  R.parts.timers = [R.parts.timer];
+}
+
+function makeTimerDevice() {
   const T = R.T;
   const g = new T.Group();
-  const [x, z] = charLocal(LAYOUT.timer[0], LAYOUT.timer[2]);
-  g.position.set(x, LAYOUT.deskTop, z);
   const b = brassMat();
   g.add(mesh(new T.CylinderGeometry(0.05, 0.058, 0.022, 24), b, 0, 0.011, 0));
   g.add(mesh(new T.CylinderGeometry(0.036, 0.042, 0.014, 24), std(COLORS.brassDark, { metalness: 0.8, roughness: 0.4 }), 0, 0.029, 0));
@@ -510,8 +863,44 @@ function buildTimer() {
   tex.colorSpace = T.SRGBColorSpace;
   const panel = mesh(new T.PlaneGeometry(0.15, 0.15), new T.MeshBasicMaterial({ map: tex, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), 0, 0.2, 0);
   g.add(panel);
-  R.parts.timer = { group: g, core: core, beam: beam, panel: panel, canvas: cv, tex: tex };
   R.scene.add(g);
+  return { group: g, core: core, beam: beam, panel: panel, canvas: cv, tex: tex, key: '', blockId: null };
+}
+
+// 並べ方：台の位置を画面の上の場所（幅と高さの割合）で決め、そこから机の上へ下ろす。
+// 顔・PC のホログラムの画面とキーボード・右と下のボタンにかぶらない所（LAYOUT.timerSpots）。2台以上は少し小さくする
+function layoutTimers(n) {
+  const T = R.T;
+  if (!R.camDesk || !R.camera) return;
+  const portrait = R.camera.aspect < 1;
+  const key = n + '|' + (portrait ? 'p' : 'l') + '|' + R.camera.aspect.toFixed(3);
+  if (key === R.timerLayoutKey) return;
+  R.timerLayoutKey = key;
+  const S = portrait ? LAYOUT.timerSpots.portrait : LAYOUT.timerSpots.landscape;
+  const k = Math.max(1, n);
+  const spots = S[Math.min(k, 3)];
+  const C = R.camDesk;
+  const cam = new T.PerspectiveCamera(C.fov, R.camera.aspect, 0.05, 50);
+  cam.position.set(C.pos[0], C.pos[1], C.pos[2]);
+  cam.lookAt(C.look[0], C.look[1], C.look[2]);
+  cam.updateMatrixWorld(true);
+  cam.updateProjectionMatrix();
+  const ray = new T.Raycaster();
+  const plane = new T.Plane(new T.Vector3(0, 1, 0), -LAYOUT.deskTop);
+  const hit = new T.Vector3();
+  R.parts.timers.forEach((tm, i) => {
+    // 4台目からは並びの続き（下の段に少しずつずらす）
+    const sp = spots[i] || [spots[spots.length - 1][0] - 0.12 * (i - spots.length + 1), spots[spots.length - 1][1]];
+    ray.setFromCamera(new T.Vector2(sp[0] * 2 - 1, 1 - sp[1] * 2), cam);
+    if (!ray.ray.intersectPlane(plane, hit)) return;
+    tm.group.position.copy(hit);
+    tm.group.scale.setScalar(k > 2 ? S.threeScale : k > 1 ? S.multiScale : S.oneScale);
+    // 横画面は台が画面の下の外にあるので、ホログラムを高く上げる（光の柱ものばす）
+    const lift = S.lift || 0;
+    tm.panel.position.y = 0.2 + lift;
+    tm.beam.scale.y = (0.13 + lift) / 0.13;
+    tm.beam.position.y = 0.04 + (0.13 + lift) / 2;
+  });
 }
 
 function fmtRemain(sec) {
@@ -526,19 +915,36 @@ function fmtRemain(sec) {
 }
 
 function updateTimer(nowMs) {
-  const tm = R.parts.timer;
   const d = phaseNow();
-  const on = d.phase === 'work' && d.endMs && (!R.motion || R.motion.timerReady());
-  const rem = on ? (d.endMs - nowMs) / 1000 : 0;
-  const key = on ? Math.round(rem) + '|' + (d.title || '') + '|' + (d.paused ? 1 : 0) : 'off';
-  tm.beam.visible = Boolean(on);
-  tm.panel.visible = Boolean(on);
-  tm.core.material.color.setHex(on ? COLORS.cyan : 0x2b5560);
-  if (!on || key === R.timerKey) return;
-  R.timerKey = key;
+  // 作業ごとの残り時間（app.js の d.blocks。ないとき・お試しのときは d.endMs の1件）
+  let list = [];
+  if (d.phase === 'work') {
+    if (Array.isArray(d.blocks) && d.blocks.length) list = d.blocks;
+    else if (d.endMs) list = [{ id: null, title: d.title, endMs: d.endMs, totalSec: d.totalSec }];
+  }
+  const ready = !R.motion || R.motion.timerReady();
+  while (R.parts.timers.length < list.length) R.parts.timers.push(makeTimerDevice());
+  layoutTimers(list.length);
+  R.parts.timers.forEach((tm, i) => {
+    const b = list[i];
+    const on = Boolean(b) && ready;
+    tm.group.visible = i === 0 || Boolean(b);
+    tm.blockId = b ? b.id : null;
+    tm.beam.visible = on;
+    tm.panel.visible = on;
+    tm.core.material.color.setHex(on ? COLORS.cyan : 0x2b5560);
+    if (on) drawTimer(tm, b, nowMs, d.paused);
+  });
+}
+
+function drawTimer(tm, b, nowMs, paused) {
+  const rem = (b.endMs - nowMs) / 1000;
+  const key = Math.round(rem) + '|' + (b.title || '') + '|' + (paused ? 1 : 0);
+  if (key === tm.key) return;
+  tm.key = key;
   const c = tm.canvas.getContext('2d');
   c.clearRect(0, 0, 256, 256);
-  const total = Math.max(60, d.totalSec || 60);
+  const total = Math.max(60, b.totalSec || 60);
   const frac = Math.max(0, Math.min(1, rem / total));
   const over = rem < 0;
   const col = over ? 'rgba(255,170,110,' : 'rgba(110,232,255,';
@@ -558,21 +964,67 @@ function updateTimer(nowMs) {
   c.font = '600 46px ui-monospace, Menlo, Consolas, monospace';
   c.fillText(fmtRemain(rem), 128, 122);
   c.font = '500 19px system-ui, sans-serif';
-  let title = d.title || '';
+  let title = b.title || '';
   if (title.length > 9) title = title.slice(0, 8) + '…';
   c.fillText(title, 128, 168);
-  if (d.paused) {
+  if (paused) {
     c.font = '500 16px system-ui, sans-serif';
     c.fillText('一時停止中', 128, 78);
   }
   tm.tex.needsUpdate = true;
 }
 
+// v37：画面の上の各タイマー装置の「丸いところ」（ホログラムの輪）の位置と半径（CSS の px）。長押しの場所に使う
+function timerTargets() {
+  if (!R.started || !R.camera || !R.renderer || !R.parts.timers) return [];
+  const T = R.T;
+  const r = R.renderer.domElement.getBoundingClientRect();
+  const toScreen = (v) => { const p = v.clone().project(R.camera); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; };
+  const camRight = new T.Vector3(1, 0, 0).applyQuaternion(R.camera.quaternion);
+  const out = [];
+  R.parts.timers.forEach((tm) => {
+    if (!tm.panel.visible || !tm.group.visible) return;
+    const c = tm.panel.getWorldPosition(new T.Vector3());
+    const s = toScreen(c);
+    const e = toScreen(c.clone().addScaledVector(camRight, 0.15 * 112 / 256 * tm.group.scale.x));   // 輪の外側（半径 104px＋線の太さ）
+    const core = toScreen(tm.core.getWorldPosition(new T.Vector3()));
+    out.push({ id: tm.blockId, x: s.x, y: s.y, r: Math.hypot(e.x - s.x, e.y - s.y), coreX: core.x, coreY: core.y });
+  });
+  return out;
+}
+
 // ---------- 取り込んだ .vrm ----------
-async function loadVrm(replace) {
-  if (R.vrmLoading && !replace) return R.vrmLoading;
+// v37：どの .vrm を読むか。ベッドにいるあいだ（おはようで着替えるまで）は寝間着、それ以外は普段着。
+// 服の .vrm がなければ、もとのキャラ（vrm）。それもなければ仮の形。読むのはいつも1つだけ
+function outfitId() {
+  const d = phaseNow();
+  const night = R.charAt === 'bed' && !(R.seq && R.seq.name === 'wake' && R.seq.swapped);
+  return night ? (d.outfitNight || null) : (d.outfitDay || null);
+}
+
+function resolveKey(id) {
+  const keys = R.vrmKeys || new Set();
+  if (id && keys.has('outfit:' + id)) return 'outfit:' + id;
+  return keys.has(VRM_KEY) ? VRM_KEY : null;
+}
+
+// force：同じ名前でも中身を入れ替えたので読み直す（changedKey がいま読むものと同じとき）
+async function syncOutfit(force, changedKey) {
+  if (!R.vrmKeys) await refreshVrmKeys();
+  const key = resolveKey(outfitId());
+  R.wantKey = key;
+  if (R.vrmLoading) { R.syncAgain = true; return R.vrmLoading; }
+  const reload = force && changedKey && changedKey === key;
+  if (key === R.loadedKey && !reload) return null;
+  if (!key) { dropVrm(); return null; }
+  if (key === R.failedKey && !reload) return null;
+  return loadVrm(key);
+}
+
+async function loadVrm(key) {
+  key = key || VRM_KEY;
   const job = (async () => {
-    const rec = await idb('readonly', (st) => st.get(VRM_KEY)).catch(() => null);
+    const rec = await idb('readonly', (st) => st.get(key)).catch(() => null);
     if (!rec || !rec.blob) { dropVrm(); return null; }
     const [{ GLTFLoader }, V] = await Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
@@ -595,10 +1047,14 @@ async function loadVrm(replace) {
     vrm.scene.traverse((o) => { o.frustumCulled = false; });
     dropVrm();
     poseVrm(vrm);
+    vrm.scene.userData.fgVrm = key;
     R.scene.add(vrm.scene);
     R.vrm = vrm;
+    R.loadedKey = key;
+    R.failedKey = null;
     if (R.placeholder) R.placeholder.root.visible = false;
     if (R.motion) R.motion.setRig(R.Mo.vrmRig(vrm));
+    placeChar(true);
     resize();
     return vrm;
   })();
@@ -607,10 +1063,12 @@ async function loadVrm(replace) {
     return await job;
   } catch (err) {
     console.warn('[room3d] vrm', err);
-    if (R.placeholder) R.placeholder.root.visible = true;
+    R.failedKey = key;
+    if (R.placeholder && !R.vrm) R.placeholder.root.visible = true;
     throw err;
   } finally {
     if (R.vrmLoading === job) R.vrmLoading = null;
+    if (R.syncAgain) { R.syncAgain = false; setTimeout(() => syncOutfit().catch(() => {}), 0); }
   }
 }
 
@@ -625,8 +1083,10 @@ function dropVrm() {
     });
     R.vrm = null;
   }
+  R.loadedKey = null;
   if (R.placeholder) R.placeholder.root.visible = true;
   if (R.phRig) R.fit = Object.assign({}, R.phRig.fit);
+  placeChar(true);
   resize();
 }
 
@@ -648,6 +1108,7 @@ function poseVrm(vrm) {
   const p = LAYOUT.charPos;
   vrm.scene.position.set(p[0], LAYOUT.seatHip - hp.y + 0.04, p[2]);
   vrm.scene.rotation.y = LAYOUT.charYaw;
+  R.vrmDeskPos = vrm.scene.position.clone();   // v37：ベッドから机へ戻るときの位置
   // 目と頭のてっぺんの高さを測って、カメラを合わせる（キャラの背の高さが違っても同じ構図になるように）
   vrm.scene.updateMatrixWorld(true);
   const headB = bone('head');
@@ -673,7 +1134,8 @@ function animateVrm(t, dt) {
   const em = vrm.expressionManager;
   if (em) {
     const ph = t % 4.2;
-    em.setValue('blink', d.phase === 'sleep' ? 1 : ph < 0.12 ? 1 - Math.abs(ph - 0.06) / 0.06 : 0);
+    const asleep = (d.phase === 'sleep' || d.phase === 'before') && !(R.seq && R.seq.name === 'wake');
+    em.setValue('blink', asleep ? 1 : ph < 0.12 ? 1 - Math.abs(ph - 0.06) / 0.06 : 0);
   }
   vrm.update(dt);
 }
@@ -681,6 +1143,15 @@ function animateVrm(t, dt) {
 // 動きに渡す向き（キャラから見たタイマー装置・窓・カメラ）
 function motionCtx() {
   const T = R.T;
+  // v37：ベッドでは、カメラの方を見る向きだけ（キャラの体から見たカメラの向き）
+  if (R.charAt === 'bed') {
+    const root = charRoot();
+    const head = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode('head') : R.phRig.bone('head');
+    const hp = head ? head.getWorldPosition(new T.Vector3()) : new T.Vector3();
+    root.updateMatrixWorld(true);
+    const c = root.worldToLocal(R.camera.position.clone()).sub(root.worldToLocal(hp));
+    return { timerPos: new T.Vector3(), timerDir: [0, 0, 1], timerYaw: 0, windowYaw: 0, camYaw: Math.atan2(c.x, c.z), camQuat: R.camera.quaternion };
+  }
   const frame = new T.Object3D();
   frame.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
   frame.rotation.y = LAYOUT.charYaw;
@@ -703,6 +1174,186 @@ function motionCtx() {
   };
 }
 
+// ---------- カメラ（v37：机とベッドの2つの決まった構図。あいだはゆっくり移る） ----------
+function deskCam(aspect) {
+  // カメラの位置はどの画面でも同じ（キャラの左前・目線の少し上）。目と頭の高さは机に座ったときの値（R.fit）
+  const p = LAYOUT.charPos;
+  const shift = aspect < 1 ? CAM.shiftPortrait : CAM.shiftLandscape;
+  const pos = [p[0] + shift, R.fit.eye + CAM.aboveEye, p[2] + CAM.dist];
+  // 画角：横画面は望遠寄りの決まった値。縦画面は「キャラの位置で portraitWidth の幅が見える」ように上下を広げる
+  let fov = CAM.fovLandscape;
+  if (aspect < 1) {
+    const hf = Math.atan(CAM.portraitWidth / 2 / CAM.dist);
+    fov = Math.max(fov, 2 * Math.atan(Math.tan(hf) / aspect) * 180 / Math.PI);
+  }
+  // 見る高さ：頭のてっぺんが画面の上端から headTopFrac 下に来るように（少し見下ろす）
+  const half = CAM.dist * Math.tan((fov / 2) * Math.PI / 180);
+  const look = [p[0] + shift + (aspect < 1 ? CAM.lookXPortrait : CAM.lookXLandscape), R.fit.headTop - (1 - 2 * CAM.headTopFrac) * half, p[2]];
+  return { pos: pos, look: look, fov: fov };
+}
+
+function bedCam(aspect) {
+  if (aspect >= 1) {
+    const L = BEDCAM.landscape;
+    return { pos: L.pos.slice(), look: L.look.slice(), fov: L.fov };
+  }
+  const P = BEDCAM.portrait;
+  const dist = Math.hypot(P.look[0] - P.pos[0], P.look[1] - P.pos[1], P.look[2] - P.pos[2]);
+  const hf = Math.atan(P.width / 2 / dist);
+  return { pos: P.pos.slice(), look: P.look.slice(), fov: 2 * Math.atan(Math.tan(hf) / aspect) * 180 / Math.PI };
+}
+
+function smoothStep(x) {
+  const e = Math.max(0, Math.min(1, x));
+  return e * e * (3 - 2 * e);
+}
+
+function applyCamera() {
+  const cam = R.camera;
+  if (!cam || !R.camDesk) return;
+  const b = smoothStep(R.camBlend);
+  const A = R.camDesk, B = R.camBed;
+  const mix = (i, k) => A[k][i] + (B[k][i] - A[k][i]) * b;
+  // 途中は少し後ろへ引いて、部屋の壁をなめるように移る
+  const back = Math.sin(b * Math.PI) * 0.35;
+  cam.position.set(mix(0, 'pos'), mix(1, 'pos') + back * 0.2, mix(2, 'pos') + back);
+  cam.fov = A.fov + (B.fov - A.fov) * b;
+  cam.lookAt(mix(0, 'look'), mix(1, 'look'), mix(2, 'look'));
+  cam.updateProjectionMatrix();
+}
+
+// ---------- v37：机とベッド（夜と朝の流れ） ----------
+function charRoot() {
+  return R.vrm ? R.vrm.scene : (R.phRig ? R.phRig.root : null);
+}
+
+// ベッドでは脚をのばす。机では椅子に座る形（.vrm だけ。仮のキャラには脚がない）
+function setVrmLegs(bent) {
+  if (!R.vrm) return;
+  const h = R.vrm.humanoid;
+  ['left', 'right'].forEach((side) => {
+    const u = h.getNormalizedBoneNode(side + 'UpperLeg');
+    const l = h.getNormalizedBoneNode(side + 'LowerLeg');
+    if (u) u.rotation.set(bent ? -1.45 : 0, 0, 0);
+    if (l) l.rotation.set(bent ? 1.45 : 0.05, 0, 0);
+  });
+}
+
+// キャラを机の椅子か、ベッドに置く。ベッドではあおむけ（頭は右・体の左側がカメラの方）で、recline だけ上半身を起こす
+function placeChar(force) {
+  const root = charRoot();
+  if (!root || !R.T) return;
+  const T = R.T;
+  if (R.charAt === 'bed') {
+    if (force || R.placedAt !== 'bed') setVrmLegs(false);
+    const q = new T.Quaternion().setFromEuler(new T.Euler(0, 0, R.bedRecline));
+    q.multiply(new T.Quaternion().setFromEuler(new T.Euler(0, -Math.PI / 2, 0)));
+    q.multiply(new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)));
+    root.quaternion.copy(q);
+    root.updateMatrixWorld(true);
+    const hips = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode('hips') : R.phRig.bone('hips');
+    if (hips) {
+      const hp = hips.getWorldPosition(new T.Vector3());
+      root.position.add(new T.Vector3(BED.hips[0], BED.hips[1], BED.hips[2]).sub(hp));
+    }
+  } else if (force || R.placedAt !== 'desk') {
+    setVrmLegs(true);
+    root.rotation.set(0, LAYOUT.charYaw, 0);
+    if (R.vrm && R.vrmDeskPos) root.position.copy(R.vrmDeskPos);
+    else root.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
+  }
+  R.placedAt = R.charAt;
+}
+
+// 場面を切り替える（snap：カメラを動かさずにすぐ）
+function setView(v, snap) {
+  R.view = v;
+  R.charAt = v;
+  if (v === 'bed') {
+    const d = phaseNow();
+    R.bedRecline = BED.recline[d.phase] != null ? BED.recline[d.phase] : BED.recline.sleep;
+  }
+  placeChar(true);
+  placeDragon(v);
+  const to = v === 'bed' ? 1 : 0;
+  if (snap) { R.camBlend = to; R.camAnim = null; applyCamera(); }
+  else R.camAnim = { from: R.camBlend, to: to, u: 0 };
+  syncOutfit().catch(() => {});
+}
+
+// 毎コマ：状態を見て、ベッドへ行く・起きて机へ戻る流れを進める
+function updateScene(t, dt) {
+  const d = phaseNow();
+  const wantBed = BED_PHASES.indexOf(d.phase) >= 0;
+  if (R.snap) {
+    // 開いた直後は動かさずにその場面から
+    R.snap = false;
+    setView(wantBed ? 'bed' : 'desk', true);
+  }
+  if (!R.seq) {
+    if (wantBed && R.view === 'desk') {
+      // 23時過ぎか全部済んだ：寝間着に着替えてベッドへ（カメラがゆっくり移る）
+      R.seq = { name: 'tobed', u: 0 };
+      setView('bed', false);
+    } else if (!wantBed && R.view === 'bed') {
+      // おはよう：起きて伸び → その日の服に着替え → 机へ
+      R.seq = { name: 'wake', u: 0, swapped: false, left: false };
+      if (R.motion) R.motion.play('wake', { forced: true });
+    }
+  }
+  const S = R.seq;
+  if (S) {
+    S.u += dt;
+    if (S.name === 'tobed' && S.u >= BEDCAM.moveSec) R.seq = null;
+    if (S.name === 'wake') {
+      if (!S.swapped && S.u >= WAKE.swapAt) { S.swapped = true; syncOutfit().catch(() => {}); }
+      if (!S.left && S.u >= WAKE.leaveAt) { S.left = true; setView('desk', false); }
+      if (S.u >= WAKE.leaveAt + BEDCAM.moveSec) R.seq = null;
+    }
+  }
+  // カメラの移動
+  if (R.camAnim) {
+    const A = R.camAnim;
+    A.u += dt / BEDCAM.moveSec;
+    R.camBlend = A.from + (A.to - A.from) * Math.min(1, A.u);
+    applyCamera();
+    if (A.u >= 1) R.camAnim = null;
+  }
+  // ベッドの上半身の起こし方（本を読む・眠る・起きる）
+  if (R.charAt === 'bed') {
+    const key = R.seq && R.seq.name === 'wake' ? 'wake' : d.phase;
+    const target = BED.recline[key] != null ? BED.recline[key] : BED.recline.sleep;
+    const before = R.bedRecline;
+    R.bedRecline += (target - R.bedRecline) * Math.min(1, dt * 1.6);
+    if (Math.abs(R.bedRecline - before) > 1e-4 || R.placedAt !== 'bed') placeChar(false);
+  }
+  // 服（読むのは1つだけ。変わったときだけ読み直す）
+  if (R.vrmKeys && !R.vrmLoading) {
+    const key = resolveKey(outfitId());
+    if (key !== R.loadedKey && key !== R.failedKey) syncOutfit().catch(() => {});
+  }
+  // 枕元のランプ：本を読んでいるあいだだけ点く（おやすみで消す）
+  const lampOn = R.charAt === 'bed' && d.phase === 'bedtime' ? 1 : 0;
+  R.bedLampOn += (lampOn - R.bedLampOn) * Math.min(1, dt * 2.5);
+  setLamp(R.parts.bedLamp, R.bedLampOn, 1.6);
+  // 朝の光（朝と昼。ベッドの場面のときだけ。左から差す）
+  const M = R.parts.morning;
+  const sunLevel = R.tod === 'morning' ? 1 : R.tod === 'day' ? 0.6 : 0;
+  M.level = sunLevel * smoothStep(R.camBlend);
+  M.sun.intensity = 1.8 * M.level;
+  M.patch.material.opacity = 0.55 * M.level;
+  M.patch.visible = M.level > 0.01;
+  R.parts.bedFill.intensity = 1.1 * smoothStep(R.camBlend) * (1 - M.level * 0.6);
+  // ベッドの場面の明かりは、ベッドを見ている・カメラが移っているあいだだけ入れる（机の場面の絵を重くしない）
+  const bedLights = R.camBlend > 0.001 || R.charAt === 'bed';
+  [R.parts.bedFill, M.sun, R.parts.bedLamp.light].forEach((L) => { if (L.visible !== bedLights) L.visible = bedLights; });
+  // 壁棚の結晶はゆっくり浮かぶ
+  const Sh = R.parts.shelf;
+  Sh.crystal.position.y = 0.12 + Math.sin(t * 1.1) * 0.01;
+  Sh.crystal.rotation.y = t * 0.5;
+  animateDragon(t, dt);
+}
+
 // ---------- 描画（1秒30コマまで。見ていないときは止める） ----------
 function resize() {
   if (!R.renderer) return;
@@ -710,31 +1361,15 @@ function resize() {
   const h = R.el.clientHeight || window.innerHeight;
   R.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
   R.renderer.setSize(w, h, false);
-  const cam = R.camera;
   const aspect = w / h;
-  cam.aspect = aspect;
-  // カメラの位置はどの画面でも同じ（キャラの左前・目線の少し上）
-  const p = LAYOUT.charPos;
-  const shift = aspect < 1 ? CAM.shiftPortrait : CAM.shiftLandscape;
-  cam.position.set(p[0] + shift, R.fit.eye + CAM.aboveEye, p[2] + CAM.dist);
-  // 画角：横画面は望遠寄りの決まった値。縦画面は「キャラの位置で portraitWidth の幅が見える」ように上下を広げる
-  let fov = CAM.fovLandscape;
-  if (aspect < 1) {
-    const hf = Math.atan(CAM.portraitWidth / 2 / CAM.dist);
-    fov = Math.max(fov, 2 * Math.atan(Math.tan(hf) / aspect) * 180 / Math.PI);
-  }
-  cam.fov = fov;
-  // 見る高さ：頭のてっぺんが画面の上端から headTopFrac 下に来るように（少し見下ろす）
-  const half = CAM.dist * Math.tan((fov / 2) * Math.PI / 180);
-  const lookY = R.fit.headTop - (1 - 2 * CAM.headTopFrac) * half;
-  const lookX = p[0] + shift + (aspect < 1 ? CAM.lookXPortrait : CAM.lookXLandscape);
-  cam.lookAt(lookX, lookY, p[2]);
-  cam.updateProjectionMatrix();
-  // タイマー装置は画面の向きで置き場所を変える
-  if (R.parts.timer) {
-    const tp = aspect < 1 ? LAYOUT.timerPortrait : LAYOUT.timer;
-    const [tx, tz] = charLocal(tp[0], tp[2]);
-    R.parts.timer.group.position.set(tx, LAYOUT.deskTop, tz);
+  R.camera.aspect = aspect;
+  R.camDesk = deskCam(aspect);
+  R.camBed = bedCam(aspect);
+  applyCamera();
+  // タイマー装置は画面の向き（と台数）で置き場所を変える
+  if (R.parts.timers) {
+    R.timerLayoutKey = null;
+    layoutTimers(Math.max(1, R.parts.timers.filter((tm) => tm.blockId != null || tm === R.parts.timer).length));
   }
   if (R.started) frame(performance.now(), true);
 }
@@ -751,15 +1386,24 @@ function frame(now, force) {
   R.parts.clockGear.rotation.z = -t * 0.15;
   R.parts.lampStone.rotation.y = t * 0.6;
   R.parts.lampStone.position.y = 0.36 + Math.sin(t * 1.2) * 0.006;
-  const tm = R.parts.timer;
   const flash = R.motion ? R.motion.timerFlash() : 0;
-  tm.core.scale.setScalar(1 + flash * 1.5);
-  tm.beam.material.opacity = 0.08 + flash * 0.3;
-  if (tm.panel.visible) {
-    tm.panel.quaternion.copy(R.camera.quaternion);
-    tm.panel.material.opacity = 0.88 + Math.sin(t * 2.2) * 0.06;
+  R.parts.timers.forEach((tm, i) => {
+    tm.core.scale.setScalar(1 + flash * 1.5);
+    tm.beam.material.opacity = 0.08 + flash * 0.3;
+    if (tm.panel.visible) {
+      tm.panel.quaternion.copy(R.camera.quaternion);
+      tm.panel.material.opacity = 0.88 + Math.sin(t * 2.2 + i * 1.3) * 0.06;
+    }
+  });
+  updateScene(t, dt);
+  if (R.motion) {
+    let d = phaseNow();
+    // v37：起きて机へ戻るまでは、ベッドの形（空き時間の動きは始めない）
+    if (R.seq && R.seq.name === 'wake' && !R.seq.left) d = Object.assign({}, d, { phase: 'wake' });
+    else if (R.charAt === 'bed' && BED_PHASES.indexOf(d.phase) < 0) d = Object.assign({}, d, { phase: 'wake' });
+    // ベッドへ移る途中・ベッドにいるあいだは、机の道具（PC・羊皮紙）を出さない
+    R.motion.update(t, dt, d, motionCtx());
   }
-  if (R.motion) R.motion.update(t, dt, phaseNow(), motionCtx());
   animateVrm(t, dt);
   R.renderer.render(R.scene, R.camera);
 }
@@ -775,6 +1419,30 @@ function loop(now) {
 
 function shouldRun() {
   return R.started && R.visible && document.visibilityState === 'visible';
+}
+
+// v37：確かめる用（場面・流れ・服・ドラゴン・ランプ・朝の光・窓の絵）
+function sceneState() {
+  const D = R.parts.dragon;
+  return {
+    view: R.view, charAt: R.charAt, seq: R.seq ? { name: R.seq.name, u: +R.seq.u.toFixed(2), swapped: Boolean(R.seq.swapped) } : null,
+    camBlend: +R.camBlend.toFixed(3), moving: Boolean(R.camAnim), recline: +R.bedRecline.toFixed(3),
+    outfit: { want: outfitId(), key: R.wantKey, loaded: R.loadedKey, loading: Boolean(R.vrmLoading), vrmCount: R.scene ? R.scene.children.filter((o) => o.userData && o.userData.fgVrm).length : 0 },
+    dragon: D ? { at: D.at, awake: +D.awake.toFixed(2) } : null,
+    bedLamp: +R.bedLampOn.toFixed(2), deskLamp: R.parts.lampLight ? +R.parts.lampLight.intensity.toFixed(2) : 0,
+    morning: R.parts.morning ? +R.parts.morning.level.toFixed(2) : 0, tod: R.tod, win: R.winSrc,
+    body: bodyAt()
+  };
+}
+
+// 確認用：頭と腰のワールド位置（ベッドで頭が右・枕の上にあるか）
+function bodyAt() {
+  if (!R.T) return null;
+  const at = (name) => {
+    const b = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode(name) : (R.phRig ? R.phRig.bone(name) : null);
+    return b ? b.getWorldPosition(new R.T.Vector3()).toArray().map((x) => +x.toFixed(2)) : null;
+  };
+  return { head: at('head'), hips: at('hips') };
 }
 
 function updateLoop() {
@@ -837,9 +1505,12 @@ async function start(el) {
     if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(el);
     else window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', updateLoop);
+    placeDragon(R.charAt === 'bed' ? 'bed' : 'desk');
     resize();
     updateLoop();
-    loadVrm().catch(() => {
+    // v37：取り込んだ絵が変わったら窓の絵を読み直す
+    window.addEventListener('fg-assets-changed', () => { R.winCache = {}; applyTimeOfDay(true); });
+    refreshVrmKeys().then(() => syncOutfit()).catch(() => {
       if (window.FGRoomOnError) window.FGRoomOnError('取り込んだキャラ（.vrm）を読めなかったので、仮の形で表示しています。');
     });
     return true;
@@ -856,7 +1527,9 @@ function setVisible(on) {
 // app.js から：いまの状態（phase：work 作業中／free 空き時間／before 始まる前／sleep おやすみ中／other 今日以外）
 function update(d) {
   R.data = Object.assign({ phase: 'free' }, d || {});
-  R.timerKey = '';
+  if (R.parts.timers) R.parts.timers.forEach((tm) => { tm.key = ''; });
+  // v37：最初の状態が来るまでは場面を決めない（開いた直後はベッドへ移る動きを見せず、その場面から始める）
+  if (!R.gotData) { R.gotData = true; R.snap = true; }
 }
 
 // できごと（app.js から）：start 作業開始／done 完了／error 通信エラー／glance ちらっと見る。
@@ -904,7 +1577,7 @@ function avoidRects() {
     out.push(rectOf(pts, 'face'));
   }
   if (R.motion && R.motion.avoidObjects) R.motion.avoidObjects().forEach((o, i) => { const x = boxRect(o, i ? 'keyboard' : 'screen'); if (x) out.push(x); });
-  if (R.parts.timer && R.parts.timer.panel.visible) { const x = boxRect(R.parts.timer.panel, 'timer'); if (x) out.push(x); }
+  (R.parts.timers || []).forEach((tm) => { if (tm.panel.visible) { const x = boxRect(tm.panel, 'timer'); if (x) out.push(x); } });
   return out;
 }
 
@@ -917,7 +1590,7 @@ function event(name) {
 // 確認用：状態と時間帯を仮に変えて見る（本物のデータは変えない）。null で本物に戻す
 function preview(p) {
   R.preview = p ? Object.assign({}, p) : null;
-  R.timerKey = '';
+  if (R.parts.timers) R.parts.timers.forEach((tm) => { tm.key = ''; });
   applyTimeOfDay(true);
   if (R.started && !R.raf) frame(performance.now(), true);
 }
@@ -932,11 +1605,17 @@ window.FGRoom = {
   motionState: () => (R.motion ? R.motion.state() : null),
   headScreen: headScreen,
   avoidRects: avoidRects,
+  timerTargets: timerTargets,
   preview: preview,
   getPreview: () => (R.preview ? Object.assign({}, R.preview) : null),
   importVrm: importVrm,
   removeVrm: removeVrm,
   vrmInfo: vrmInfo,
+  // v37：着替えの服（.vrm）
+  importOutfit: importOutfit,
+  removeOutfit: removeOutfit,
+  outfitInfo: outfitInfo,
+  sceneState: sceneState,
   hasVrm: () => Boolean(R.vrm),
   // 確かめる用
   _debug: () => ({ frames: R.frames || 0, started: R.started, running: Boolean(R.raf), visible: R.visible, tod: R.tod, vrm: Boolean(R.vrm), placeholder: Boolean(R.placeholder && R.placeholder.root.visible), timerOn: Boolean(R.parts.timer && R.parts.timer.panel.visible), dpr: R.renderer ? R.renderer.getPixelRatio() : 0, cam: R.camera ? { pos: R.camera.position.toArray().map((x) => +x.toFixed(3)), fov: +R.camera.fov.toFixed(1), fit: R.fit } : null })
