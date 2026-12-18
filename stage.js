@@ -1,4 +1,5 @@
 // stage.js — 集中ガード v27：ホームのステージ（背景・部屋の光・キャラ・吹き出しの層）と素材の保管庫（IndexedDB）
+// ・v36：曲（bgm）の取り込み枠。鳴らさない理由が変わったら fg-quiet を知らせる（曲とチャイムは roomsound.js）
 // ・v30：音を出さない間（setQuiet）。写真の画面を開いている間はヒノアラシも鳴かない
 // ・v27：研究所の部屋の絵（lab_room）の取り込み枠と、絵の1コマ目を渡す口（figure）
 // ・v26：右上の時計（取り込んだ時計盤＋アプリで描く針。日本時間で1分ごと。時計盤がなければシンプルな丸い文字盤）
@@ -18,7 +19,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v35';
+  const BUILD = 'v36';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -42,7 +43,9 @@
     // v26：右上の時計の文字盤（針のない版。正方形。黒い背景は取り込むときに透明にする）
     { key: 'clock_face', kind: 'clock', label: '時計盤（針なし）', file: 'clock_face', alias: ['時計盤'], frames: 1 },
     // v27：研究所の部屋の絵（1枚。機械のタップ場所は研究所の画面で指でなぞって登録する。中身は lab.js）
-    { key: 'lab_room', kind: 'lab', label: '研究所', file: 'lab_room', alias: ['研究所'], frames: 1 }
+    { key: 'lab_room', kind: 'lab', label: '研究所', file: 'lab_room', alias: ['研究所'], frames: 1 },
+    // v36：机の場面で流す曲（何曲でも。ファイル名は bgm_曲1.mp3, bgm_曲2.mp3 …。流すのは roomsound.js）
+    { key: 'bgm', kind: 'bgm', label: '曲', file: 'bgm_曲', alias: ['bgm'], frames: 12 }
   ];
   const SLOT_BY_KEY = new Map(SLOTS.map((s) => [s.key, s]));
 
@@ -1365,8 +1368,11 @@
   // v30：音を出してはいけない間（写真の画面を開いている間など）。理由ごとに入れて、どれか1つでもあれば鳴らさない
   const quietReasons = new Set();
   function setQuiet(reason, on) {
+    const had = quietReasons.has(reason);
     if (on) quietReasons.add(reason);
     else quietReasons.delete(reason);
+    // v36：曲とチャイム（roomsound.js）にも知らせる
+    if (had !== Boolean(on)) window.dispatchEvent(new CustomEvent('fg-quiet', { detail: { reasons: Array.from(quietReasons) } }));
   }
 
   function playVoice(force) {
@@ -1687,6 +1693,8 @@
   function closeImport() {
     const modal = document.getElementById('assets-modal');
     if (modal) modal.classList.add('hidden');
+    // v36：曲を入れ直したかもしれないので、曲の一覧を読み直す
+    if (window.FGSound) window.FGSound.reloadTracks();
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -1737,6 +1745,8 @@
     sound: { get: soundSettings, set: setSoundSettings, play: playVoice, hasVoice: hasVoice },
     // v30：写真の画面を開いている間は鳴らさない
     setQuiet: setQuiet,
+    // v36：いま鳴らさない理由（class 授業中／place 大学・図書館／photo 写真 など）
+    quietReasons: () => Array.from(quietReasons),
     say: say,
     setFire: setFire,
     getFire: () => stage.fireMode,

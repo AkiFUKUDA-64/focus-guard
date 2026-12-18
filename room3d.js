@@ -1,4 +1,4 @@
-// room3d.js — 集中ガード v33：私室の机の場面（段階1 土台・段階2 の動きは motion3d.js）
+// room3d.js — 集中ガード v33（v36：キャラのタップを fgroom-tap で知らせる・吹き出し用の頭の位置 headScreen）：私室の机の場面（段階1 土台・段階2 の動きは motion3d.js）
 // three.js と three-vrm で机の場面を描く。仕様は「ソシャゲ風画面 仕様書」第9版の「段階1 土台」。
 // - カメラは決まった構図（動かさない）。キャラは腰から上が画面の真ん中で、画面の左の方を向いて作業する。
 // - キャラは IndexedDB に取り込んだ .vrm。なければ仮の形（丸と円柱のマネキン）。
@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v35';
+const BUILD = 'v36';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -687,7 +687,8 @@ function motionCtx() {
   frame.updateMatrixWorld(true);
   const toLocal = (v) => frame.worldToLocal(v.clone());
   const timerPos = R.parts.timer.group.getWorldPosition(new T.Vector3());
-  const shoulder = toLocal(new T.Vector3(LAYOUT.charPos[0], LAYOUT.seatHip + 0.58, LAYOUT.charPos[2])).add(new T.Vector3(-0.18, 0, 0));
+  // タイマー装置へ光の輪をはじく手の肩（v36：左利きなので左肩。キャラから見て +X が左）
+  const shoulder = toLocal(new T.Vector3(LAYOUT.charPos[0], LAYOUT.seatHip + 0.58, LAYOUT.charPos[2])).add(new T.Vector3(R.Mo && R.Mo.LEFT_HANDED === false ? -0.18 : 0.18, 0, 0));
   const tl = toLocal(timerPos).add(new T.Vector3(0, 0.08, 0)).sub(shoulder).normalize();
   const head = new T.Vector3(0, R.fit.eye, 0);
   const win = toLocal(new T.Vector3(LAYOUT.window.x, LAYOUT.window.y, LAYOUT.wallZ)).sub(head);
@@ -826,7 +827,11 @@ async function start(el) {
     renderer.domElement.addEventListener('pointerup', (e) => {
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-      if (moved < 12 && performance.now() - down.t < 600) event('glance');
+      if (moved < 12 && performance.now() - down.t < 600) {
+        event('glance');
+        // v36：app.js へ知らせる（集中中でなければ一言しゃべる）
+        window.dispatchEvent(new CustomEvent('fgroom-tap', { detail: { phase: phaseNow().phase } }));
+      }
       down = null;
     });
     if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(el);
@@ -856,6 +861,53 @@ function update(d) {
 
 // できごと（app.js から）：start 作業開始／done 完了／error 通信エラー／glance ちらっと見る。
 // 確認用の画面からは、空き時間の動き（stretch・window・puzzle）も試せる
+// v36：吹き出しを出す場所（頭の少し上）を、画面の座標（CSS ピクセル）で返す
+function headScreen() {
+  if (!R.started || !R.camera || !R.renderer) return null;
+  const T = R.T;
+  const v = new T.Vector3();
+  const hb = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode('head') : R.phRig.bone('head');
+  if (hb) hb.getWorldPosition(v);
+  else v.set(LAYOUT.charPos[0], R.fit.headTop, LAYOUT.charPos[2]);
+  v.y += 0.2;
+  v.project(R.camera);
+  const r = R.renderer.domElement.getBoundingClientRect();
+  return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+}
+
+// v36：画面の上で隠してはいけない場所（CSS の px の四角）：顔・PC のホログラムの画面とキーボード・机のタイマーの表示
+function avoidRects() {
+  if (!R.started || !R.camera || !R.renderer) return [];
+  const T = R.T;
+  const r = R.renderer.domElement.getBoundingClientRect();
+  const toScreen = (v) => { const p = v.clone().project(R.camera); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; };
+  const rectOf = (pts, name) => {
+    const s = pts.map(toScreen);
+    const xs = s.map((p) => p.x), ys = s.map((p) => p.y);
+    return { name: name, left: Math.min.apply(null, xs), right: Math.max.apply(null, xs), top: Math.min.apply(null, ys), bottom: Math.max.apply(null, ys) };
+  };
+  const boxRect = (o, name) => {
+    o.updateWorldMatrix(true, true);
+    const b = new T.Box3().setFromObject(o);
+    if (b.isEmpty()) return null;
+    const pts = [];
+    for (let i = 0; i < 8; i++) pts.push(new T.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z));
+    return rectOf(pts, name);
+  };
+  const out = [];
+  // 顔：頭の骨のまわり（横 ±0.13m、首の少し上から頭の上まで）
+  const hb = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode('head') : (R.phRig && R.phRig.bone('head'));
+  if (hb) {
+    const c = hb.getWorldPosition(new T.Vector3());
+    const pts = [];
+    [-0.13, 0.13].forEach((dx) => [-0.06, 0.24].forEach((dy) => [-0.1, 0.1].forEach((dz) => pts.push(new T.Vector3(c.x + dx, c.y + dy, c.z + dz)))));
+    out.push(rectOf(pts, 'face'));
+  }
+  if (R.motion && R.motion.avoidObjects) R.motion.avoidObjects().forEach((o, i) => { const x = boxRect(o, i ? 'keyboard' : 'screen'); if (x) out.push(x); });
+  if (R.parts.timer && R.parts.timer.panel.visible) { const x = boxRect(R.parts.timer.panel, 'timer'); if (x) out.push(x); }
+  return out;
+}
+
 function event(name) {
   if (!R.motion) return;
   R.motion.play(name, { forced: true });
@@ -878,6 +930,8 @@ window.FGRoom = {
   event: event,
   workKind: (key) => (R.Mo ? R.Mo.workKind(key) : null),
   motionState: () => (R.motion ? R.motion.state() : null),
+  headScreen: headScreen,
+  avoidRects: avoidRects,
   preview: preview,
   getPreview: () => (R.preview ? Object.assign({}, R.preview) : null),
   importVrm: importVrm,
