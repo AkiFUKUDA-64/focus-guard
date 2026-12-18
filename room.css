@@ -1,0 +1,300 @@
+/* room.css — 集中ガード v32：私室の机の場面（段階1 土台）の画面の部品
+   body.fg-room のときだけ効く（軽量モードのときは今までの 2D のホーム＝camp.css のまま）。
+   色・大きさは仮の値。 */
+
+:root {
+  --room-btn: 50px;                 /* 右端の真鍮の丸ボタン */
+  --room-brass-hi: #f1d08a;
+  --room-brass: #b8893e;
+  --room-brass-lo: #6e4a1c;
+  --room-ink: #2a1a0c;              /* 真鍮ボタンの印の色（仮：焦げ茶。ミントは控えめの方針） */
+  --room-glass: rgba(20, 16, 14, 0.42);
+}
+
+/* ふだんは隠す（軽量モード・研究所・予定のとき） */
+.room-3d,
+.room-ui {
+  display: none;
+}
+
+body.fg-room.tab-now.home-live .room-3d {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #1a1512;
+}
+
+body.fg-room.tab-now.home-live .room-3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* 3D のときは 2D の背景・左上のタイマー・右上の時計の場所・下のどんぐりを出さない（ボタンの中身は残して、新しいボタンから使う） */
+body.fg-room #camp-stage,
+body.fg-room .home-widget,
+body.fg-room .home-clock-slot,
+body.fg-room .nut-dial {
+  display: none !important;
+}
+
+body.fg-room.tab-now.home-live .room-ui {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  color: #fff;
+}
+
+body.fg-room .room-ui > * {
+  pointer-events: auto;
+}
+
+/* お知らせ（ほかの日を表示中・離脱の理由など）は左上の日付と時刻の下に */
+body.fg-room .home-notes {
+  top: calc(var(--safe-t) + 8px + var(--room-clock-h, 72px) + 6px);
+  right: calc(var(--safe-r) + var(--room-btn) + 24px);
+}
+
+body.fg-room.tab-now.home-live #notice-banner {
+  top: calc(var(--safe-t) + 8px + var(--room-clock-h, 72px) + var(--notes-h, 0px) + 8px);
+  right: calc(var(--safe-r) + var(--room-btn) + 24px);
+}
+
+/* ---------- 左上：日付と時刻（飾りなし・半透明のふつうの文字） ---------- */
+.room-clock {
+  position: absolute;
+  top: calc(var(--safe-t) + 10px);
+  left: calc(var(--safe-l) + 14px);
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.room-date {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.room-time {
+  margin: 2px 0 0;
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.room-clock-tools {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.room-mini {
+  min-width: 30px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: var(--room-glass);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  line-height: 24px;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* ---------- 右上：一時停止・この作業終わり（作業がないときは おはよう／おやすみ） ---------- */
+.room-actions {
+  position: absolute;
+  top: calc(var(--safe-t) + 10px);
+  right: calc(var(--safe-r) + 10px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: calc(100vw - 150px);
+}
+
+.room-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(241, 208, 138, 0.65);
+  background: var(--room-glass);
+  color: #fff3dc;
+  font-size: 14px;
+  font-weight: 700;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+.room-act svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.room-act-main {
+  background: linear-gradient(180deg, var(--room-brass-hi), var(--room-brass) 55%, var(--room-brass-lo));
+  border-color: rgba(255, 236, 190, 0.8);
+  color: var(--room-ink);
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.5);
+}
+
+.room-act:disabled {
+  opacity: 0.45;
+}
+
+.room-act:active:not(:disabled),
+.room-btn:active:not(:disabled),
+.room-sound:active {
+  transform: scale(0.95);
+}
+
+/* ---------- 右端の縦の列：真鍮の丸ボタン（研究所／予定／写真／設定） ---------- */
+.room-side {
+  position: absolute;
+  right: calc(var(--safe-r) + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.room-side-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.room-btn {
+  position: relative;
+  width: var(--room-btn);
+  height: var(--room-btn);
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--room-ink);
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 246, 214, 0.85) 0 12%, transparent 34%),
+    radial-gradient(circle at 50% 50%, var(--room-brass-hi) 0, var(--room-brass) 58%, var(--room-brass-lo) 100%);
+  box-shadow:
+    inset 0 0 0 3px rgba(110, 74, 28, 0.55),
+    inset 0 0 0 5px rgba(241, 208, 138, 0.55),
+    0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.room-btn svg {
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 1px 0 rgba(255, 240, 200, 0.55));
+}
+
+.room-btn .nut-dot {
+  top: 0;
+  right: 0;
+}
+
+.room-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+/* ---------- 下：音のオンとオフ ---------- */
+.room-sound {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 14px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: var(--room-glass);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 13px;
+  font-weight: 600;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.room-sound:active {
+  transform: translateX(-50%) scale(0.95);
+}
+
+.room-sound svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* 確認用の画面で状態を仮に変えているときの札（押すと本物に戻す） */
+.room-preview-chip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 62px);
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 14px;
+  border: 1px dashed rgba(110, 232, 255, 0.8);
+  background: rgba(10, 30, 40, 0.6);
+  color: #bff4ff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---------- 設定の中：画面（軽量モード・キャラの取り込み・状態の確認） ---------- */
+.room-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+}
+
+.room-settings h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.room-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.room-preview-grid .is-on {
+  outline: 2px solid var(--accent, #3b82f6);
+}
+
+@media (orientation: landscape) and (min-width: 700px) {
+  :root {
+    --room-btn: 54px;
+  }
+  .room-time {
+    font-size: 34px;
+  }
+}
