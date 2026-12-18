@@ -15,6 +15,9 @@
   const A = window.FGAssets;
   const BUILD = (window.FGStage && window.FGStage.version) || '';
   const VOICE_MAX_BYTES = 3 * 1024 * 1024;
+  const BGM_MAX_BYTES = 25 * 1024 * 1024;   // v36：曲（BGM）は長いので大きめまで
+  // v36：音のファイルを受け付ける種類（鳴き声と曲）
+  const isAudioKind = (kind) => kind === 'voice' || kind === 'bgm';
 
   // iPhone のファイル選択は audio/* だけだと音のファイルを選べないことがあるので、拡張子と種類を並べる
   const AUDIO_ACCEPT = '.mp3,.m4a,.aac,.wav,.caf,.ogg,.oga,.opus,audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/x-wav,audio/ogg';
@@ -30,7 +33,8 @@
     hino: 'ヒノアラシ（絵。あとからで大丈夫です）',
     voice: 'ヒノアラシの鳴き声（mp3 か m4a。1種類以上）',
     clock: '時計盤（正方形・針のない版。黒い背景は透明にします）',
-    lab: '研究所（部屋の絵1枚。横長がおすすめ。機械のタップ場所は、研究所を開いたときに指でなぞって登録します）'
+    lab: '研究所（部屋の絵1枚。横長がおすすめ。機械のタップ場所は、研究所を開いたときに指でなぞって登録します）',
+    bgm: '曲（机の場面で小さく流す。mp3 か m4a。何曲でも。使ってよい曲だけにしてください）'
   };
 
   let root = null;
@@ -178,11 +182,12 @@
   // ---------- 1件ずつ処理 ----------
 
   async function processFile(file, slot) {
-    if (slot.kind === 'voice') {
+    if (isAudioKind(slot.kind)) {
       const type = audioTypeOf(file);
       const looksAudio = /^audio\//.test(type) || /^(mp3|m4a|aac|wav|caf|ogg|oga|opus)$/.test(extOf(file.name));
       if (!looksAudio) throw new Error('音のファイルではありません');
-      if (file.size > VOICE_MAX_BYTES) throw new Error('大きすぎます（' + fmtSize(file.size) + '。3MB まで）');
+      const max = slot.kind === 'bgm' ? BGM_MAX_BYTES : VOICE_MAX_BYTES;
+      if (file.size > max) throw new Error('大きすぎます（' + fmtSize(file.size) + '。' + Math.round(max / 1048576) + 'MB まで）');
       const blob = (file.type === type) ? file : new Blob([file], { type: type.split(';')[0] });
       const chk = await checkAudio(blob, type, file.name);
       if (!chk.ok) throw new Error(chk.reason);
@@ -223,7 +228,7 @@
           savedAt: Date.now()
         });
         saved++;
-        report.push({ ok: true, name: it.file.name, text: slotLabel(it.slot) + (it.idx > 1 || it.slot.kind === 'voice' ? '（' + it.idx + '）' : '') + (r.note ? '：' + r.note : '') });
+        report.push({ ok: true, name: it.file.name, text: slotLabel(it.slot) + (it.idx > 1 || isAudioKind(it.slot.kind) ? '（' + it.idx + '）' : '') + (r.note ? '：' + r.note : '') });
       } catch (err) {
         report.push({ ok: false, name: it.file.name, text: (err && err.message) || String(err) });
       }
@@ -238,7 +243,7 @@
   }
 
   function slotLabel(slot) {
-    const kindName = { bg: '背景', mini: 'ミニキャラ', hino: 'ヒノアラシ', voice: 'ヒノアラシ', clock: '時計', lab: '研究所' }[slot.kind] || '';
+    const kindName = { bg: '背景', mini: 'ミニキャラ', hino: 'ヒノアラシ', voice: 'ヒノアラシ', clock: '時計', lab: '研究所', bgm: '曲' }[slot.kind] || '';
     return kindName + '・' + slot.label;
   }
 
@@ -261,7 +266,7 @@
         return;
       }
       let idx = m.idx;
-      if (m.slot.kind === 'voice') {
+      if (isAudioKind(m.slot.kind)) {
         while (voiceTaken.has(idx) && idx < m.slot.frames) idx++;
         voiceTaken.add(idx);
       }
@@ -284,9 +289,9 @@
     const items = [];
     files.forEach((f) => {
       const m = A.matchFileName(f.name);
-      let idx = (m && m.slot.key === slot.key && !(slot.kind === 'voice' && used.has(m.idx))) ? m.idx : null;
+      let idx = (m && m.slot.key === slot.key && !(isAudioKind(slot.kind) && used.has(m.idx))) ? m.idx : null;
       if (idx == null) {
-        if (slot.frames === 1 || (files.length === 1 && slot.kind !== 'voice')) idx = 1;
+        if (slot.frames === 1 || (files.length === 1 && !isAudioKind(slot.kind))) idx = 1;
         else {
           idx = 1;
           while (used.has(idx) && idx < slot.frames) idx++;
@@ -482,14 +487,14 @@
       root.appendChild(rep);
     }
 
-    ['bg', 'mini', 'hino', 'voice', 'clock', 'lab'].forEach((kind) => {
+    ['bgm', 'bg', 'mini', 'hino', 'voice', 'clock', 'lab'].forEach((kind) => {
       const sec = el('section', 'assets-group');
       sec.appendChild(el('h3', 'assets-group-title', KIND_TITLES[kind]));
       A.SLOTS.filter((s) => s.kind === kind).forEach((slot) => {
         const have = (bySlot.get(slot.key) || []).sort((a, b) => a - b);
         const row = el('div', 'assets-row' + (have.length ? ' is-have' : ''));
         const thumb = el('div', 'assets-thumb assets-thumb-' + kind);
-        if (have.length && kind !== 'voice') {
+        if (have.length && !isAudioKind(kind)) {
           A.get(slot.key + ':' + have[0]).then((rec) => {
             if (!rec || !rec.blob) return;
             const url = URL.createObjectURL(rec.blob);
@@ -500,18 +505,18 @@
             thumb.appendChild(img);
           }).catch(() => {});
         } else {
-          thumb.textContent = kind === 'voice' ? (have.length ? '♪' : '—') : kind === 'clock' || kind === 'lab' ? '—' : '影';
+          thumb.textContent = isAudioKind(kind) ? (have.length ? '♪' : '—') : kind === 'clock' || kind === 'lab' ? '—' : '影';
         }
         row.appendChild(thumb);
 
         const info = el('div', 'assets-info');
         info.appendChild(el('p', 'assets-label', slot.label));
-        info.appendChild(el('p', 'assets-file mono', slot.file + (kind === 'voice' ? '1.mp3, ' + slot.file + '2.mp3 …' : '')));
-        const st = have.length === 0 ? 'なし（' + (kind === 'voice' ? '鳴かずに動きます' : kind === 'bg' ? 'グラデーションを出します' : kind === 'clock' ? 'シンプルな丸い文字盤を出します' : kind === 'lab' ? '仮の部屋を出します' : '影の形を出します') + '）'
-          : kind === 'voice' ? have.length + '種類'
+        info.appendChild(el('p', 'assets-file mono', slot.file + (isAudioKind(kind) ? '1.mp3, ' + slot.file + '2.mp3 …' : '')));
+        const st = have.length === 0 ? 'なし（' + (kind === 'bgm' ? '曲は流しません' : kind === 'voice' ? '鳴かずに動きます' : kind === 'bg' ? 'グラデーションを出します' : kind === 'clock' ? 'シンプルな丸い文字盤を出します' : kind === 'lab' ? '仮の部屋を出します' : '影の形を出します') + '）'
+          : kind === 'bgm' ? have.length + '曲' : kind === 'voice' ? have.length + '種類'
             : have.length > 1 ? have.length + 'コマ' : 'あり';
         info.appendChild(el('p', 'assets-state dim-text-xs', st));
-        if (kind === 'voice' && have.length) {
+        if (isAudioKind(kind) && have.length) {
           const plays = el('div', 'assets-plays');
           have.forEach((idx) => {
             const play = el('button', 'btn btn-xs btn-outline', '▶ 聞く' + (have.length > 1 ? idx : ''));
@@ -538,7 +543,7 @@
         row.appendChild(info);
 
         const acts = el('div', 'assets-acts');
-        const accept = kind === 'voice' ? AUDIO_ACCEPT : IMAGE_ACCEPT;
+        const accept = isAudioKind(kind) ? AUDIO_ACCEPT : IMAGE_ACCEPT;
         acts.appendChild(filePicker('選ぶ', accept, slot.frames > 1, (files) => onSingleFile(slot, files)));
         // v21：絵の中の場所を決める（ヒノアラシ：炎・目／ミニキャラ：目／背景：窓とカーテン）
         const regionBtn = (label, rkind) => {

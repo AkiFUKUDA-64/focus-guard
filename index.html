@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v35" />
-    <link rel="stylesheet" href="./style.css?v=35" />
-    <link rel="stylesheet" href="./camp.css?v=35" />
-    <link rel="stylesheet" href="./room.css?v=35" />
+    <meta name="fg-build" content="v36" />
+    <link rel="stylesheet" href="./style.css?v=36" />
+    <link rel="stylesheet" href="./camp.css?v=36" />
+    <link rel="stylesheet" href="./room.css?v=36" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,10 +29,11 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=35"></script>
-    <script src="./lines.js?v=35" defer></script>
-    <script src="./stage.js?v=35" defer></script>
-    <script src="./app.js?v=35" defer></script>
+    <script src="./config.js?v=36"></script>
+    <script src="./lines.js?v=36" defer></script>
+    <script src="./stage.js?v=36" defer></script>
+    <script src="./roomsound.js?v=36" defer></script>
+    <script src="./app.js?v=36" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -166,6 +167,10 @@
                 <span class="room-label">設定</span>
               </div>
             </nav>
+            <!-- v36：同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり。中身は app.js） -->
+            <div id="room-cards" class="room-cards" role="group" aria-label="いま動いている作業"></div>
+            <!-- v36：キャラの吹き出し（状態が変わったときと、集中中以外にタップしたとき。中身は lines.js） -->
+            <div id="room-bubble" class="room-bubble hidden" aria-live="polite"><span id="room-bubble-text"></span></div>
             <!-- 下：音のオンとオフ（1タップで切り替え） -->
             <button type="button" id="room-sound" class="room-sound" aria-label="音"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-sound-ico"></g></svg><span id="room-sound-label">音オン</span></button>
             <button type="button" id="room-preview-chip" class="room-preview-chip hidden">確認中の表示です（押すと本物に戻す）</button>
@@ -384,6 +389,9 @@
           <p id="room-vrm-status" class="dim-text-xs">取り込んでいません（仮の形で表示）</p>
           <button type="button" id="btn-room-vrm-remove" class="btn btn-sm btn-outline hidden">取り込んだキャラを外す（仮の形に戻す）</button>
           <button type="button" id="btn-room-preview" class="btn btn-md btn-outline btn-full">状態の確認（机の場面を1つずつ試す）</button>
+          <!-- v36：音量（曲・チャイム・鳴き声。最初から小さめ）。曲は「素材の取り込み」で入れる -->
+          <label class="sound-row"><span class="sound-name">音量</span><input type="range" id="room-vol" class="sound-vol" min="0" max="100" step="5" value="60" /><span id="room-vol-text" class="mono sound-vol-text">60%</span></label>
+          <p id="room-sound-status" class="dim-text-xs">曲は「素材の取り込み」で入れたものを小さく流します。授業のブロック中と、大学・図書館にいるあいだは鳴らしません。</p>
         </section>
 
         <div class="form-stack" style="margin-bottom: 14px;">
@@ -418,7 +426,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v35</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v36</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

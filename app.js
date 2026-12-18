@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v35（新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v36（机の場面の段階2の残り：キャラの吹き出し（状態が変わったときと集中中以外のタップ）・取り込んだ曲を小さく流す（roomsound.js）・ホログラムのチャイム・授業中と大学・図書館では鳴らさない。キャラは左利き（書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）。同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり）。v35: 新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v35';
+  const APP_BUILD = 'v36';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -1856,6 +1856,8 @@
     const content = $('day-content');
     // ホームは背景を画面いっぱいに出す。読み込み中・エラーのときは上のバーを残す（メニューを開けるように）
     document.body.classList.toggle('home-live', !(state.loading || state.error));
+    // v36：曲はホーム（机の場面）を見ているあいだだけ
+    if (window.FGSound) window.FGSound.setScene(state.activeTab === 'now' && roomOn() && !(state.loading || state.error));
     if (state.loading || state.error) {
       content.classList.add('hidden');
       return;
@@ -1864,6 +1866,7 @@
 
     const model = computeActiveModels();
     state.lastRenderSignature = buildRenderSignature(model);
+    updateAutoQuiet(model, model.runningBlocks);
     speakOnChange(model);
     // v24：再配置はさんぽ道の中に移した（表示している日が今日のときだけ押せる）
     homeEnabled.shift = Boolean(model.isToday);
@@ -1973,7 +1976,7 @@
   }
 
   function speak(kind, vars) {
-    if (!window.FGStage || state.activeTab !== 'now') return;
+    if (state.activeTab !== 'now' || document.visibilityState === 'hidden') return;
     const now = Date.now();
     const limit = (window.FG_LINES && window.FG_LINES.LIMIT_PER_HOUR) || 8;
     speech.times = speech.times.filter((t) => now - t < 3600e3);
@@ -1982,7 +1985,55 @@
     if (!text) return;
     speech.lastText = text;
     speech.times.push(now);
-    window.FGStage.say(text, 5000);
+    // v36：机の場面ではキャラの頭の上の吹き出し
+    if (roomOn()) showRoomBubble(text, 5000);
+    else if (window.FGStage) window.FGStage.say(text, 5000);
+  }
+
+  // v36：机の場面の吹き出し（キャラの頭の位置について行く。読めないときは画面の上のほう）
+  const bubble = { timer: null, raf: 0, until: 0 };
+  function showRoomBubble(text, ms) {
+    const el = $('room-bubble');
+    if (!el) return;
+    $('room-bubble-text').textContent = text;
+    el.classList.remove('hidden');
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+    bubble.until = Date.now() + (ms || 5000);
+    clearTimeout(bubble.timer);
+    bubble.timer = setTimeout(hideRoomBubble, ms || 5000);
+    placeRoomBubble();
+  }
+
+  function hideRoomBubble() {
+    const el = $('room-bubble');
+    if (el) el.classList.add('hidden');
+    cancelAnimationFrame(bubble.raf);
+    bubble.raf = 0;
+  }
+
+  function placeRoomBubble() {
+    const el = $('room-bubble');
+    if (!el || el.classList.contains('hidden')) return;
+    const p = window.FGRoom && window.FGRoom.headScreen ? window.FGRoom.headScreen() : null;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    let x = W * 0.42;
+    let y = H * 0.3;
+    if (p && isFinite(p.x) && isFinite(p.y) && p.x > 0 && p.x < W && p.y > 0 && p.y < H) {
+      x = p.x;
+      y = p.y;
+    }
+    const w = el.offsetWidth || 160;
+    const h = el.offsetHeight || 40;
+    const left = Math.max(8, Math.min(W - w - 8, x - w / 2));
+    const top = Math.max(60, Math.min(H - h - 90, y - h - 6));
+    el.style.left = Math.round(left) + 'px';
+    el.style.top = Math.round(top) + 'px';
+    // しっぽはキャラの頭のほうを向く
+    el.style.setProperty('--tail-x', Math.round(Math.max(14, Math.min(w - 14, x - left))) + 'px');
+    if (Date.now() < bubble.until) bubble.raf = requestAnimationFrame(() => setTimeout(placeRoomBubble, 100));
   }
 
   // renderAll のたびに呼ぶ。最初の表示・日付の切り替えでは黙る
@@ -2519,7 +2570,35 @@
   window.FGRoomOnError = (msg) => showToast(msg, { isError: true });
 
   // v33：机の場面のできごと（start 作業開始／done 完了／error 通信エラー）。3Dでないときは何もしない
+  // v36：集中中以外にキャラ（机の場面）をタップしたら一言。集中中はちらっと見るだけ（room3d.js が fgroom-tap を出す）
+  window.addEventListener('fgroom-tap', (e) => {
+    const ph = e.detail && e.detail.phase;
+    if (ph === 'work' || ph === 'other' || roomPreview.key) return;
+    speak('tap', {});
+  });
+
+  // v36：曲とチャイムを鳴らさない決まり。授業のブロック中と、大学・図書館・校舎にいるあいだ
+  function quietPlaceNow() {
+    const loc = state.locationState;
+    const key = String((loc && loc.current_place) || '');
+    if (!(key === 'campus' || key === 'library' || key.indexOf('building:') === 0)) return false;
+    // 前の日の「大学」のまま残っていたら使わない（今日更新したものだけ）
+    const at = loc.current_place_updated_at ? new Date(loc.current_place_updated_at) : null;
+    if (at && !isNaN(at.getTime()) && dateToStr(at) !== todayStr()) return false;
+    return true;
+  }
+
+  function updateAutoQuiet(model, running) {
+    const S = window.FGStage;
+    if (!S || !S.setQuiet) return;
+    const cls = Boolean(model && model.isToday && running.some((b) => isClassBlock(b)));
+    S.setQuiet('class', cls);
+    S.setQuiet('place', quietPlaceNow());
+  }
+
   function roomEvent(name) {
+    // v36：ホログラムが出る（start）・消える（done）ときの柔らかいチャイム
+    if ((name === 'start' || name === 'done') && window.FGSound) window.FGSound.chime(name);
     if (!roomOn() || !window.FGRoom || !window.FGRoom.event) return;
     window.FGRoom.event(name);
   }
@@ -2617,10 +2696,171 @@
       d.endMs = model.nowMs + remainingSecForBlock(b, model.nowMs) * 1000;
       d.totalSec = Math.max(60, (Number(b.durationMinutes) || 0) * 60);
     }
+    renderRoomCards(phase === 'work' && !roomPreview.key ? running : [], model);
     room.last = d;
     if (window.FGRoom) window.FGRoom.update(d);
     else loadRoomModule().then((R) => R.update(room.last)).catch(() => {});
   }
+
+  // ---------- v36：同時に動いている作業ごとのホログラムの札 ----------
+  // ・作業ごとに1枚。長押し（LONG_PRESS_MS）でその作業だけ終わり。ふつうのタップでは終わらない（「長押しで終わり」と出すだけ）
+  // ・置き場所は、顔・PC のホログラムの画面とキーボード・机のタイマー・画面のボタンにかぶらないところ（縦画面は下の机の上が先）
+  const LONG_PRESS_MS = 900;
+  const cards = { ids: '', timer: 0, press: null };
+
+  function renderRoomCards(running, model) {
+    const box = $('room-cards');
+    if (!box) return;
+    const ids = running.map((b) => b.id + ':' + b.title + ':' + b.startMinutes + ':' + b.durationMinutes).join('|');
+    if (ids !== cards.ids) {
+      cards.ids = ids;
+      cancelCardPress();
+      box.innerHTML = running.map((b) =>
+        '<button type="button" class="room-card" data-card-id="' + b.id + '" aria-label="' + escHtml(b.title) + '（長押しでこの作業を終わる）">' +
+          '<span class="room-card-ring" aria-hidden="true"></span>' +
+          '<span class="room-card-title">' + escHtml(b.title) + '</span>' +
+          '<span class="room-card-sub">〜' + fmtMin(b.startMinutes + b.durationMinutes) + '・長押しで終わり</span>' +
+        '</button>'
+      ).join('');
+      box.querySelectorAll('.room-card').forEach(bindCardPress);
+    }
+    layoutRoomCards();
+    // 道具（キーボードなど）は出たり動いたりするので、出ているあいだは少しずつ置き直す
+    clearInterval(cards.timer);
+    cards.timer = running.length ? setInterval(layoutRoomCards, 700) : 0;
+  }
+
+  function bindCardPress(el) {
+    const id = Number(el.getAttribute('data-card-id'));
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button != null && e.button > 0) return;
+      e.preventDefault();
+      cancelCardPress();
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      const t0 = performance.now();
+      el.classList.add('pressing');
+      cards.press = { el: el, id: id, raf: 0, done: false };
+      const step = () => {
+        const pr = cards.press;
+        if (!pr || pr.el !== el) return;
+        const p = Math.min(1, (performance.now() - t0) / LONG_PRESS_MS);
+        el.style.setProperty('--p', p.toFixed(3));
+        if (p >= 1) {
+          pr.done = true;
+          finishByCard(el, id);
+          return;
+        }
+        pr.raf = requestAnimationFrame(step);
+      };
+      cards.press.raf = requestAnimationFrame(step);
+    });
+    const release = (e) => {
+      const pr = cards.press;
+      if (!pr || pr.el !== el) return;
+      const short = !pr.done;
+      cancelCardPress();
+      if (short && e.type === 'pointerup') showToast('長押しすると「' + ((state.blocks.find((b) => b.id === id) || {}).title || 'この作業') + '」を終わります');
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
+  }
+
+  function cancelCardPress() {
+    const pr = cards.press;
+    if (!pr) return;
+    cancelAnimationFrame(pr.raf);
+    pr.el.classList.remove('pressing');
+    if (!pr.done) pr.el.style.setProperty('--p', '0');
+    cards.press = null;
+  }
+
+  function finishByCard(el, id) {
+    cards.press = null;
+    el.classList.remove('pressing');
+    const blk = state.blocks.find((b) => b.id === id);
+    if (!blk || blk.status === 'done') return;
+    el.classList.add('ending');
+    if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
+    doCompleteBlock(blk);
+  }
+
+  function rectsOverlap(a, b, pad) {
+    pad = pad || 0;
+    return a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
+  }
+
+  function layoutRoomCards() {
+    const box = $('room-cards');
+    if (!box) return;
+    const els = Array.from(box.querySelectorAll('.room-card'));
+    if (!els.length) {
+      clearInterval(cards.timer);
+      cards.timer = 0;
+      return;
+    }
+    if (box.offsetParent === null) return;   // 見えていない
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const portrait = H >= W;
+    const gap = 8;
+    // 縦画面は下の机の上に横一列（右の丸ボタンより下なので画面の幅いっぱいまで使う）
+    const cw = portrait ? Math.max(96, Math.min(150, Math.floor((W - 16 - gap * (Math.min(3, els.length) - 1)) / Math.min(3, els.length)))) : 150;
+    box.style.setProperty('--card-w', cw + 'px');
+    const sizes = els.map((el) => ({ w: el.offsetWidth || cw, h: el.offsetHeight || 58 }));
+    const ch = Math.max.apply(null, sizes.map((x) => x.h));
+    const ui = ['room-clock', 'room-sound', 'room-btn-pause', 'room-btn-main'].map((id) => $(id)).filter((e) => e && e.offsetParent !== null).map((e) => e.getBoundingClientRect());
+    const side = document.querySelector('.room-side');
+    const sideRect = side ? side.getBoundingClientRect() : { left: W, right: W, top: 0, bottom: 0 };
+    const avoid = (window.FGRoom && window.FGRoom.avoidRects ? window.FGRoom.avoidRects() : []).concat(ui);
+    const rightEdge = Math.min(W - 8, sideRect.left - 6);
+    const sound = $('room-sound') ? $('room-sound').getBoundingClientRect() : { top: H - 50 };
+    // 置き方の候補：横に並べる（下の机の上 → 上）・縦に積む（左 → 右）。かぶりが一番少ないものを使う
+    const rowAt = (y, x0, maxW) => {
+      const out = [];
+      let x = x0, yy = y;
+      sizes.forEach(() => {
+        if (x + cw > x0 + maxW && x > x0) { x = x0; yy -= ch + gap; }
+        out.push({ left: x, top: yy, right: x + cw, bottom: yy + ch });
+        x += cw + gap;
+      });
+      return out;
+    };
+    const colAt = (x, yTop) => sizes.map((s0, i) => ({ left: x, top: yTop + i * (ch + gap), right: x + cw, bottom: yTop + i * (ch + gap) + ch }));
+    const bottomY = Math.round(sound.top - 12 - ch);
+    // 下の段が右の丸ボタンより下なら、右端まで使ってよい
+    const lowRight = bottomY > sideRect.bottom + 6 ? W - 8 : rightEdge;
+    const rowW = Math.min(lowRight - 8, els.length * (cw + gap) - gap);
+    const center0 = Math.max(8, Math.round((lowRight + 8) / 2 - rowW / 2));
+    const clock = $('room-clock') ? $('room-clock').getBoundingClientRect() : { bottom: 110 };
+    const cands = [];
+    for (let dy = 0; dy <= (portrait ? 160 : 80); dy += 40) {
+      const r0 = bottomY - dy > sideRect.bottom + 6 ? lowRight : rightEdge;
+      cands.push(rowAt(bottomY - dy, center0, r0 - center0));
+      cands.push(rowAt(bottomY - dy, 8, r0 - 8));
+    }
+    cands.push(colAt(8, Math.round(clock.bottom + 12)));
+    cands.push(colAt(8, Math.round(sound.top - 12 - els.length * (ch + gap))));
+    cands.push(colAt(Math.round(rightEdge - cw), Math.round(clock.bottom + 12)));
+    cands.push(rowAt(Math.round(clock.bottom + 12), Math.round(W * 0.3), rightEdge - Math.round(W * 0.3)));
+    let best = null;
+    cands.forEach((rs) => {
+      if (rs.some((r) => r.left < 0 || r.top < 0 || r.right > W || r.bottom > H)) return;
+      let cost = 0;
+      rs.forEach((r) => avoid.forEach((a) => {
+        if (rectsOverlap(r, a, 4)) cost += (Math.min(r.right, a.right) - Math.max(r.left, a.left) + 8) * (Math.min(r.bottom, a.bottom) - Math.max(r.top, a.top) + 8) * (a.name === 'face' ? 10 : 1);
+      }));
+      if (!best || cost < best.cost) best = { cost: cost, rs: rs };
+    });
+    if (!best) return;
+    els.forEach((el, i) => {
+      el.style.left = Math.round(best.rs[i].left) + 'px';
+      el.style.top = Math.round(best.rs[i].top) + 'px';
+    });
+    box.setAttribute('data-overlap', String(Math.round(best.cost)));
+  }
+  window.addEventListener('resize', () => setTimeout(layoutRoomCards, 100));
 
   function toggleRoomSound() {
     const S = window.FGStage && window.FGStage.sound;
@@ -2628,11 +2868,25 @@
     S.set({ on: !S.get().on });
     updateRoomSound();
     updateSoundNut();
+    if (window.FGSound) window.FGSound.refresh();
   }
 
   // 設定の「画面」：キャラ（.vrm）の取り込み・状態の確認
   function fmtBytes(n) {
     return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+  }
+
+  // v36：設定の音量と、いま鳴らさない理由
+  function refreshRoomSoundSettings() {
+    const S = window.FGStage && window.FGStage.sound;
+    if (!S || !$('room-vol')) return;
+    const st = S.get();
+    $('room-vol').value = String(Math.round(st.vol * 100));
+    $('room-vol-text').textContent = Math.round(st.vol * 100) + '%';
+    const names = { class: '授業のブロック中', place: '大学・図書館にいる', photo: '写真の画面' };
+    const q = (window.FGStage.quietReasons ? window.FGStage.quietReasons() : []).map((r) => names[r] || r);
+    const base = '曲は「素材の取り込み」で入れたものを小さく流します。授業のブロック中と、大学・図書館にいるあいだは鳴らしません。';
+    $('room-sound-status').textContent = !st.on ? base + '（いまは音オフ）' : q.length ? base + '（いまは鳴らさない：' + q.join('・') + '）' : base;
   }
 
   function refreshRoomSettings() {
@@ -2646,6 +2900,14 @@
   }
 
   function bindRoomSettings() {
+    $('room-vol').addEventListener('input', (e) => {
+      const S = window.FGStage && window.FGStage.sound;
+      if (!S) return;
+      S.set({ vol: Number(e.target.value) / 100 });
+      refreshRoomSoundSettings();
+      updateRoomSound();
+      if (window.FGSound) window.FGSound.refresh();
+    });
     $('btn-room-reload').addEventListener('click', () => window.location.reload());
     $('btn-room-vrm').addEventListener('click', () => $('room-vrm-file').click());
     $('room-vrm-file').addEventListener('change', (e) => {
@@ -4260,6 +4522,7 @@
   function openMenuModal() {
     updateMenuModalFields();
     refreshRoomSettings();
+    refreshRoomSoundSettings();
     $('menu-modal').classList.remove('hidden');
   }
 

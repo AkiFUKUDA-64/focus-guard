@@ -1,4 +1,4 @@
-// motion3d.js — 集中ガード v33（v34 でキーボードを手の高さへ）：机の場面の「動き」（第9版 段階2）
+// motion3d.js — 集中ガード v33（v34 でキーボードを手の高さへ・v36 で左利き：書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）：机の場面の「動き」（第9版 段階2）
 // room3d.js から読む ES module。キャラの体は VRM の人型の骨の名前（hips・spine・chest・neck・head・
 // leftUpperArm・leftLowerArm・leftHand など）で動かす。仮のキャラも同じ名前・同じ向きの骨で作ってあるので、
 // 本人の .vrm に差し替えても同じ動きになる。
@@ -42,6 +42,11 @@ export const ACTIONS = {
 export const FREE_SHORT_MIN = 10;
 const FREE_GAP = [6, 12];   // 空き時間の動きと動きの間（秒）
 
+// ---------- 利き手（本人と同じ左利き。v36） ----------
+// 書く・キーボードで先に動く・パズルを触るのは左手。計器の腕時計は右手首（開始・完了の光の輪と星も右手首から）。
+// 下の姿勢の関数は右利きの形で書いてあり、LEFT_HANDED のときは左右を入れ替えて使う（mirrorPose）。
+export const LEFT_HANDED = true;
+
 // ---------- ここから中身 ----------
 let T = null;
 
@@ -59,6 +64,39 @@ function poseRest() {
 
 function clonePose(p) {
   return JSON.parse(JSON.stringify(p));
+}
+
+// 左右を入れ替える（体の真ん中の面で鏡に映す：向きの x を逆に、ひねり・かしげ（y・z の回転）を逆に）
+function mirrorPose(p) {
+  const mv = (v) => [-v[0], v[1], v[2]];
+  const me = (e) => [e[0], -e[1], -e[2]];
+  const o = clonePose(p);
+  ['spine', 'chest', 'neck', 'head'].forEach((k) => { o[k] = me(p[k]); });
+  o.L = { up: mv(p.R.up), low: mv(p.R.low), hand: me(p.R.hand) };
+  o.R = { up: mv(p.L.up), low: mv(p.L.low), hand: me(p.L.hand) };
+  o.curlL = p.curlR;
+  o.curlR = p.curlL;
+  return o;
+}
+
+// 右利きの形の関数に渡す前に、場所の手がかり（タイマー装置・パズルの方向）も鏡に映しておく
+function mirrorCtx(ctx) {
+  const c = Object.assign({}, ctx);
+  ['timerDir', 'puzzleAim'].forEach((k) => { if (Array.isArray(ctx[k])) c[k] = [-ctx[k][0], ctx[k][1], ctx[k][2]]; });
+  ['timerYaw', 'windowYaw', 'camYaw', 'puzzleYaw'].forEach((k) => { if (typeof ctx[k] === 'number') c[k] = -ctx[k]; });
+  return c;
+}
+
+function handedPose(p) {
+  return LEFT_HANDED ? mirrorPose(p) : p;
+}
+
+function handedCtx(ctx) {
+  return LEFT_HANDED ? mirrorCtx(ctx) : ctx;
+}
+
+function handed(r) {
+  return (r && LEFT_HANDED) ? { pose: mirrorPose(r.pose), w: r.w } : r;
 }
 
 function lerpArr(a, b, w) {
@@ -97,8 +135,11 @@ function poseTyping(t, lift) {
   p.head = [0.16, 0, 0];
   p.spine = [0.08, 0, 0];
   // 左右の手を交互に小さく上下（キーをたたく）
-  const tapL = Math.max(0, Math.sin(t * 11.0)) * 0.07;
-  const tapR = Math.max(0, Math.sin(t * 11.0 + 2.1)) * 0.07;
+  // 利き手（左利きなら左）が先に、少し大きく動く
+  const lead = Math.max(0, Math.sin(t * 11.0)) * 0.08;
+  const follow = Math.max(0, Math.sin(t * 11.0 + 2.1)) * 0.06;
+  const tapL = LEFT_HANDED ? lead : follow;
+  const tapR = LEFT_HANDED ? follow : lead;
   p.L.up = V(0.24, -0.8, 0.45);
   p.R.up = V(-0.24, -0.8, 0.45);
   p.L.low = V(-0.22, -0.16 + lift + tapL, 1);
@@ -419,9 +460,9 @@ export function createMotion(env) {
 
   // ---- 書く作業：羊皮紙・真鍮のインク壺（インクは黒）・羽根ペン（右手に持つ） ----
   const write = new T.Group();
-  const paper = mesh(new T.PlaneGeometry(0.26, 0.34), std(0xe8d9b5, { roughness: 0.95, side: T.DoubleSide }), 0.02, LAYOUT.deskTop + 0.003, 0.4);
+  const paper = mesh(new T.PlaneGeometry(0.26, 0.34), std(0xe8d9b5, { roughness: 0.95, side: T.DoubleSide }), LEFT_HANDED ? -0.02 : 0.02, LAYOUT.deskTop + 0.003, 0.4);
   paper.rotation.x = -Math.PI / 2;
-  paper.rotation.z = 0.12;
+  paper.rotation.z = LEFT_HANDED ? -0.12 : 0.12;   // 紙は利き手の側へ少し傾ける
   write.add(paper);
   // 紙の文字（黒いインクの線）
   const inkTex = canvasTex(128, 168, (g, w, h) => {
@@ -431,7 +472,7 @@ export function createMotion(env) {
   const ink = mesh(new T.PlaneGeometry(0.24, 0.32), new T.MeshBasicMaterial({ map: inkTex, transparent: true, depthWrite: false }), 0, 0, 0.001);
   paper.add(ink);
   const well = new T.Group();
-  well.position.set(-0.2, LAYOUT.deskTop, 0.3);
+  well.position.set(LEFT_HANDED ? 0.2 : -0.2, LAYOUT.deskTop, 0.3);   // インク壺は利き手の側
   well.add(mesh(new T.CylinderGeometry(0.032, 0.038, 0.045, 20), brassMat(), 0, 0.0225, 0));
   well.add(mesh(new T.CylinderGeometry(0.016, 0.02, 0.012, 16), brassMat(), 0, 0.05, 0));
   const inkTop = mesh(new T.CircleGeometry(0.014, 16), std(0x050505, { roughness: 0.1 }), 0, 0.0565, 0);
@@ -440,7 +481,7 @@ export function createMotion(env) {
   write.add(well);
   write.visible = false;
   frame.add(write);
-  // 羽根ペン（右手の骨に付ける。持つ所が手、ペン先が下・前）
+  // 羽根ペン（利き手の骨に付ける。持つ所が手、ペン先が下・前）
   const quill = new T.Group();
   const shaft = mesh(new T.CylinderGeometry(0.0025, 0.0015, 0.17, 6), std(0xd8cfc0, { roughness: 0.6 }), 0, 0.06, 0);
   quill.add(shaft);
@@ -688,7 +729,7 @@ export function createMotion(env) {
 
     // 基本の形
     let base;
-    if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : poseWriting(t);
+    if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : handedPose(poseWriting(t));
     else if (phase === 'sleep') base = poseSleep();
     else base = poseRest();
     // 息（胸がほんの少し動く）
@@ -701,12 +742,13 @@ export function createMotion(env) {
       a.u += dt;
       const dur = ACTIONS[a.name];
       let r = null;
-      if (a.name === 'start') r = poseStart(a.u, ctx);
-      else if (a.name === 'done') r = poseDone(a.u);
-      else if (a.name === 'error') r = poseError(a.u);
+      // 利き手を使う動きは左右を入れ替える（handed）。場所の手がかりも鏡に映して渡す（handedCtx）
+      if (a.name === 'start') r = handed(poseStart(a.u, handedCtx(ctx)));
+      else if (a.name === 'done') r = handed(poseDone(a.u));
+      else if (a.name === 'error') r = handed(poseError(a.u));
       else if (a.name === 'stretch') r = poseStretch(a.u);
       else if (a.name === 'window') r = poseWindow(a.u, ctx);
-      else if (a.name === 'puzzle') r = posePuzzle(a.u, Object.assign({}, ctx, puzzleAim(a.u)));
+      else if (a.name === 'puzzle') r = handed(posePuzzle(a.u, handedCtx(Object.assign({}, ctx, puzzleAim(a.u)))));
       if (r) pose = blendPose(base, r.pose, r.w);
       actionEffects(a, ctx);
       if (a.u >= dur) {
@@ -784,7 +826,7 @@ export function createMotion(env) {
     const idx = Math.min(5, Math.max(0, Math.floor((u - 2.5) / 1.4)));
     const s = Z.shards[idx];
     if (!s || !Z.group.visible || !M.rig) return {};
-    const sh = bonePos('rightUpperArm', new T.Vector3());
+    const sh = bonePos(LEFT_HANDED ? 'leftUpperArm' : 'rightUpperArm', new T.Vector3());
     const p = s.getWorldPosition(new T.Vector3());
     if (!sh) return {};
     const dir = toLocal(p).sub(toLocal(sh)).normalize();
@@ -821,8 +863,9 @@ export function createMotion(env) {
     }
     if (a.name === 'done' && a.u > 0.9 && !a.fired.star) {
       a.fired.star = true;
-      const p = bonePos('rightHand', new T.Vector3());
-      if (p) spawnStar(p.add(tmpV.set(0, 0.05, 0)));
+      // 星は計器の腕時計の手首から
+      const p = M.props.watch.group.getWorldPosition(new T.Vector3());
+      spawnStar(p.add(tmpV.set(0, 0.05, 0)));
     }
     if (a.name === 'puzzle') {
       const Z = M.puzzle;
@@ -850,22 +893,41 @@ export function createMotion(env) {
     if (M.rig && M.rig.root && !M.rig.isVrm) { /* 仮のキャラは room3d.js が出し入れする */ }
     M.rig = rig;
     Object.keys(targets).forEach((k) => delete targets[k]);
-    // 計器時計は左手、羽根ペンは右手の骨に付ける
-    const lh = rig.bone('leftHand');
-    const rh = rig.bone('rightHand');
-    if (lh) {
-      lh.add(M.props.watch.group);
-      M.props.watch.group.position.set(-0.025, 0.028, 0);
+    // 計器時計は利き手でない方の手首（左利きなら右）、羽根ペンは利き手（左利きなら左）の骨に付ける。
+    // 左手の骨は +X が指先、右手の骨は −X が指先なので、置く場所の x は手で逆になる（s）
+    const watchSide = LEFT_HANDED ? 'right' : 'left';
+    const penSide = LEFT_HANDED ? 'left' : 'right';
+    const wb = rig.bone(watchSide + 'Hand');
+    const pb = rig.bone(penSide + 'Hand');
+    if (wb) {
+      const s = watchSide === 'left' ? 1 : -1;
+      wb.add(M.props.watch.group);
+      M.props.watch.group.position.set(-0.025 * s, 0.028, 0);
       M.props.watch.group.rotation.set(0, 0, 0);
+      M.props.watch.group.userData.hand = watchSide + 'Hand';
     }
-    if (rh) {
-      rh.add(M.props.write.quill);
+    if (pb) {
+      const s = penSide === 'right' ? 1 : -1;
+      pb.add(M.props.write.quill);
       // ペン先は手の先の下・少し前、上の羽根は腕の方へ
-      M.props.write.quill.position.set(-0.07, -0.02, 0.025);
-      M.props.write.quill.rotation.set(0.5, 0, -0.9);
+      M.props.write.quill.position.set(-0.07 * s, -0.02, 0.025);
+      M.props.write.quill.rotation.set(0.5, 0, -0.9 * s);
+      M.props.write.quill.userData.hand = penSide + 'Hand';
     }
   }
 
+  // v36：確認用。腕時計と羽根ペンがどちらの手の骨に付いているか・ペンの手の位置（キャラの左が +X）
+  function handInfo() {
+    const parentName = (o) => (o && o.parent ? o.parent.name || o.parent.userData.bone || '' : '');
+    const w = M.props.watch && M.props.watch.group;
+    const q = M.props.write && M.props.write.quill;
+    const wp = (o) => (o ? o.getWorldPosition(new T.Vector3()) : null);
+    const lh = wp(M.rig && M.rig.bone('leftHand'));
+    const rh = wp(M.rig && M.rig.bone('rightHand'));
+    const qp = wp(q);
+    const near = (p) => (p && lh && rh ? (p.distanceTo(lh) < p.distanceTo(rh) ? 'left' : 'right') : null);
+    return { left: LEFT_HANDED, watch: w ? (w.userData.hand || parentName(w)) : null, quill: q ? (q.userData.hand || parentName(q)) : null, quillNear: near(qp), watchNear: near(wp(w)) };
+  }
   return {
     setRig: setRig,
     update: update,
@@ -873,6 +935,8 @@ export function createMotion(env) {
     tap: () => play('glance'),
     timerFlash: () => { const v = M.timerFlash; M.timerFlash = Math.max(0, M.timerFlash - 0.05); return v; },
     timerReady: () => M.timerReady,
-    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3) })
+    // v36：画面の上の札（同時に動いているブロック）で隠してはいけない道具（見えているものだけ）
+    avoidObjects: () => [M.props.pc.screen, M.props.pc.keyboard].filter((o) => o && M.props.pc.group.visible && o.visible && o.scale.x > 0.01),
+    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo() })
   };
 }
