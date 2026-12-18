@@ -14,25 +14,25 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v33" />
-    <link rel="stylesheet" href="./style.css?v=33" />
-    <link rel="stylesheet" href="./camp.css?v=33" />
-    <link rel="stylesheet" href="./room.css?v=33" />
-    <!-- v32：3D の机の場面（room3d.js）が使う three.js と three-vrm。room3d.js が3Dを始めるときだけ読む（軽量モードでは読まない） -->
+    <meta name="fg-build" content="v34" />
+    <link rel="stylesheet" href="./style.css?v=34" />
+    <link rel="stylesheet" href="./camp.css?v=34" />
+    <link rel="stylesheet" href="./room.css?v=34" />
+    <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
         "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
-          "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"
+          "three": "./vendor/three/build/three.module.js",
+          "three/addons/": "./vendor/three/examples/jsm/",
+          "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.min.js"
         }
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=33"></script>
-    <script src="./lines.js?v=33" defer></script>
-    <script src="./stage.js?v=33" defer></script>
-    <script src="./app.js?v=33" defer></script>
+    <script src="./config.js?v=34"></script>
+    <script src="./lines.js?v=34" defer></script>
+    <script src="./stage.js?v=34" defer></script>
+    <script src="./app.js?v=34" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -97,10 +97,14 @@
       <div id="day-content" class="hidden">
         <!-- ===== ホーム（背景は画面いっぱい。左上：タイマー／右上：時計の場所／下：金色のどんぐりと、まわりを回るどんぐり） ===== -->
         <div id="panel-now" class="home" role="tabpanel" aria-label="ホーム">
-          <!-- ステージ（背景・キャラ・吹き出しの層。中身は stage.js が作る。画面いっぱいの奥に置く） -->
-          <div id="camp-stage" class="stage stage-full" aria-hidden="true"></div>
-          <!-- v32：3D の机の場面（中身は room3d.js が作る。軽量モードのときは出さない） -->
+          <!-- v32：3D の机の場面（中身は room3d.js が作る）。v34：2D のステージはやめた -->
           <div id="room-3d" class="room-3d" aria-hidden="true"></div>
+          <!-- v34：3Dを読めなかったときの知らせ（真っ白にしない） -->
+          <div id="room-fail" class="room-fail hidden" role="alert">
+            <p class="room-fail-title">机の場面を読み込めませんでした</p>
+            <p id="room-fail-detail" class="room-fail-detail"></p>
+            <button type="button" id="btn-room-reload" class="btn btn-md btn-outline">もう一度読み込む</button>
+          </div>
 
           <div class="home-ui">
             <!-- 左上：ウィジェット風タイマー（いまの作業・経過時間・予定の長さに対する進み具合の輪・次の予定。場所と更新は小さく） -->
@@ -125,7 +129,7 @@
             </div>
 
           </div>
-          <!-- v32：3D の机の場面の部品（room.css。軽量モードのときは出さない） -->
+          <!-- v32：3D の机の場面の部品（room.css） -->
           <div class="room-ui">
             <!-- 左上：日付と時刻（飾りなし）。下に小さく現在地と更新 -->
             <div id="room-clock" class="room-clock">
@@ -373,7 +377,6 @@
         <!-- v32：画面（3D の机の場面） -->
         <section class="room-settings" aria-label="画面">
           <h3>画面</h3>
-          <label class="sound-row"><span class="sound-name">軽量モード（3Dをやめて2Dで表示）</span><input type="checkbox" id="room-light-toggle" class="sound-switch" role="switch" /></label>
           <button type="button" id="btn-room-vrm" class="btn btn-md btn-outline btn-full">キャラ（.vrm）の取り込み</button>
           <input type="file" id="room-vrm-file" class="hidden" />
           <p id="room-vrm-status" class="dim-text-xs">取り込んでいません（仮の形で表示）</p>
@@ -413,7 +416,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v33</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v34</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

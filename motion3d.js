@@ -1,4 +1,4 @@
-// motion3d.js — 集中ガード v33：机の場面の「動き」（第9版 段階2）
+// motion3d.js — 集中ガード v33（v34 でキーボードを手の高さへ）：机の場面の「動き」（第9版 段階2）
 // room3d.js から読む ES module。キャラの体は VRM の人型の骨の名前（hips・spine・chest・neck・head・
 // leftUpperArm・leftLowerArm・leftHand など）で動かす。仮のキャラも同じ名前・同じ向きの骨で作ってあるので、
 // 本人の .vrm に差し替えても同じ動きになる。
@@ -15,6 +15,18 @@ export function workKind(key) {
   h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
   return (h >>> 0) % 2 === 0 ? 'pc' : 'write';
 }
+
+// ---------- v34：PC の作業のホログラムのキーボード（仮の値。メートル・ラジアン） ----------
+export const KEYBOARD = {
+  handAboveDesk: 0.13, // 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
+  palmAhead: 0.06,     // 手首から指の方へ、手のひらの真ん中まで
+  below: 0.035,        // 手のひらの真ん中から、キーの面まで下へ（指先が乗る高さ）
+  ahead: 0.02,         // 手のひらより少し奥へ
+  tilt: 0.3,           // 奥を上げて手前（キャラの方）へ傾ける
+  fallbackLift: 0.12,  // 手の位置がまだ分からないときの、机からの高さ
+  screenBehind: 0.12,  // ホロ画面をキーボードの何メートル奥に立てるか
+  screenMaxZ: 0.56     // ただし体からこれより遠くには出さない（横画面の左下で切れないように）
+};
 
 // ---------- できごとの動きの長さ（秒）。完了とエラーの動きは仮決め（下の poseDone・poseError を直せば変わる） ----------
 export const ACTIONS = {
@@ -78,7 +90,9 @@ function smooth01(x) {
 }
 
 // ---------- 集中中の形 ----------
-function poseTyping(t) {
+// lift：前腕を上げる量（v34：手が浮いたキーボードの高さに来るよう、毎コマ少しずつ合わせる。typeLift）
+function poseTyping(t, lift) {
+  lift = lift || 0;
   const p = poseRest();
   p.head = [0.16, 0, 0];
   p.spine = [0.08, 0, 0];
@@ -87,8 +101,8 @@ function poseTyping(t) {
   const tapR = Math.max(0, Math.sin(t * 11.0 + 2.1)) * 0.07;
   p.L.up = V(0.24, -0.8, 0.45);
   p.R.up = V(-0.24, -0.8, 0.45);
-  p.L.low = V(-0.22, -0.16 + tapL, 1);
-  p.R.low = V(0.22, -0.16 + tapR, 1);
+  p.L.low = V(-0.22, -0.16 + lift + tapL, 1);
+  p.R.low = V(0.22, -0.16 + lift + tapR, 1);
   p.curlL = 0.45; p.curlR = 0.45;
   return p;
 }
@@ -357,13 +371,23 @@ export function createMotion(env) {
   const frameLine = mesh(new T.PlaneGeometry(0.37, 0.235), additive(COLORS.cyan, 0.08), 0, 0, -0.001);
   screen.add(frameLine);
   const keysTex = canvasTex(256, 96, (g, w, h) => {
-    g.strokeStyle = 'rgba(110,232,255,0.9)';
-    g.lineWidth = 2;
+    // v34：浮かせたので、うすい板の色を足してキーを少し太く（机から離れても見えるように）
+    g.fillStyle = 'rgba(70,200,255,0.16)';
+    g.fillRect(3, 3, w - 6, h - 6);
+    g.strokeStyle = 'rgba(130,238,255,1)';
+    g.lineWidth = 3;
     g.strokeRect(3, 3, w - 6, h - 6);
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 12; c++) g.strokeRect(10 + c * 20, 10 + r * 20, 15, 14);
+    g.lineWidth = 2;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 12; c++) {
+      g.fillStyle = 'rgba(110,232,255,0.22)';
+      g.fillRect(10 + c * 20, 10 + r * 20, 15, 14);
+      g.strokeRect(10 + c * 20, 10 + r * 20, 15, 14);
+    }
   });
-  const keyboard = mesh(new T.PlaneGeometry(0.32, 0.12), new T.MeshBasicMaterial({ map: keysTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + 0.008, 0.34);
-  keyboard.rotation.x = -Math.PI / 2;
+  // v34：キーボードは机に寝かせず、手で打てる高さに浮かせて手前（キャラの方）へ少し傾ける。
+  // 置く場所は毎コマ、打っている手の位置から決める（placeKeyboard。ほかの VRM でも手の下に来る）
+  const keyboard = mesh(new T.PlaneGeometry(0.32, 0.12), new T.MeshBasicMaterial({ map: keysTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + KEYBOARD.fallbackLift, 0.34);
+  keyboard.rotation.x = -Math.PI / 2 - KEYBOARD.tilt;
   pc.add(keyboard);
   pc.visible = false;
   frame.add(pc);
@@ -551,6 +575,48 @@ export function createMotion(env) {
     return b.getWorldPosition(out || new T.Vector3());
   }
 
+  // v34：キーボードを打っている手の下へ。手首から指の方へ少し出た所（手のひら）の少し下に、指先が乗る高さで置く
+  const kbL = new T.Vector3(), kbR = new T.Vector3(), kbA = new T.Vector3(), kbTarget = new T.Vector3();
+  function palmLocal(side, out) {
+    const hand = bonePos(side + 'Hand', out);
+    const arm = bonePos(side + 'LowerArm', kbA);
+    if (!hand || !arm) return null;
+    hand.addScaledVector(tmpV2.copy(hand).sub(arm).normalize(), KEYBOARD.palmAhead);
+    return frame.worldToLocal(hand);
+  }
+  // 打つ手の高さを机から KEYBOARD.handAboveDesk に合わせる（背丈・腕の長さが違う VRM でも同じ高さで打つ）
+  function fitTypingHands(dt) {
+    const l = palmLocal('left', kbL), r = palmLocal('right', kbR);
+    if (!l || !r) return;
+    const err = LAYOUT.deskTop + KEYBOARD.handAboveDesk - (l.y + r.y) / 2;
+    // ゆっくり合わせる（コマが少ない端末でも行き過ぎないよう、1コマで動かす量に上限）
+    const step = Math.max(-0.02, Math.min(0.02, err * 2.5 * dt));
+    M.typeLift = Math.max(-0.3, Math.min(0.9, (M.typeLift || 0) + step));
+  }
+
+  function placeKeyboard(dt, snap) {
+    const kb = M.props.pc.keyboard;
+    const l = palmLocal('left', kbL), r = palmLocal('right', kbR);
+    if (!l || !r) return;
+    kbTarget.set((l.x + r.x) / 2, Math.min(l.y, r.y) - KEYBOARD.below, (l.z + r.z) / 2 + KEYBOARD.ahead);
+    // 机にめり込ませない
+    kbTarget.y = Math.max(LAYOUT.deskTop + 0.03, kbTarget.y);
+    if (snap) kb.position.copy(kbTarget);
+    else kb.position.lerp(kbTarget, 1 - Math.exp(-dt * 4));
+    // 画面はキーボードの少し奥に（手が画面に刺さらないように）
+    M.props.pc.screen.position.z = Math.min(KEYBOARD.screenMaxZ, kb.position.z + KEYBOARD.screenBehind);
+  }
+
+  // 確認用：キーボードと手のひらの離れ具合（下へ・横へ。メートル）と傾き
+  function kbInfo() {
+    const kb = M.props.pc.keyboard;
+    const l = palmLocal('left', new T.Vector3()), r = palmLocal('right', new T.Vector3());
+    if (!l || !r) return null;
+    const mid = l.clone().add(r).multiplyScalar(0.5);
+    const r3 = (x) => +x.toFixed(3);
+    return { y: r3(kb.position.y), aboveDesk: r3(kb.position.y - LAYOUT.deskTop), down: r3(Math.min(l.y, r.y) - kb.position.y), side: r3(Math.hypot(mid.x - kb.position.x, mid.z - kb.position.z)), tilt: r3(-kb.rotation.x - Math.PI / 2), z: r3(kb.position.z), palmZ: r3(mid.z), screenZ: r3(M.props.pc.screen.position.z) };
+  }
+
   // ---------- できごと ----------
   function play(name, opt) {
     if (!ACTIONS[name]) return;
@@ -622,7 +688,7 @@ export function createMotion(env) {
 
     // 基本の形
     let base;
-    if (phase === 'work') base = kind === 'pc' ? poseTyping(t) : poseWriting(t);
+    if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : poseWriting(t);
     else if (phase === 'sleep') base = poseSleep();
     else base = poseRest();
     // 息（胸がほんの少し動く）
@@ -678,6 +744,8 @@ export function createMotion(env) {
       P.screen.scale.set(Math.max(0.001, s), Math.max(0.001, s), 1);
       P.screen.position.y = LAYOUT.deskTop + 0.08 + 0.2 * s;
       P.keyboard.scale.set(Math.max(0.001, s), Math.max(0.001, s), 1);
+      // 打っているときだけ手に合わせる（エラーで頭をかく・ちらっと見るときは、その場に残す）
+      if (!M.act) { fitTypingHands(dt); placeKeyboard(dt, M.pcShow < 0.6); }
       drawScreen(t);
     } else if (P.group.visible) {
       hidePc(true);
@@ -805,6 +873,6 @@ export function createMotion(env) {
     tap: () => play('glance'),
     timerFlash: () => { const v = M.timerFlash; M.timerFlash = Math.max(0, M.timerFlash - 0.05); return v; },
     timerReady: () => M.timerReady,
-    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible })
+    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3) })
   };
 }

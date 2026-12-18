@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v33（机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。作業の種類はタイトルの言葉から（仮）。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v34（ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v33';
+  const APP_BUILD = 'v34';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -1738,8 +1738,8 @@
       $(panelId).classList.toggle('hidden', !on);
       document.body.classList.toggle('tab-' + key, on);
     });
-    // v32：3D の机の場面のときは 2D の背景を描かない（軽量モードのときは今まで通り 2D）
-    if (window.FGStage) window.FGStage.setVisible(state.activeTab === 'now' && !roomOn());
+    // v34：ホームは3Dの机の場面だけ。2D の背景（stage.js のステージ）は描かない
+    if (window.FGStage) window.FGStage.setVisible(false);
     roomSetVisible();
     // v27：研究所は開いたときだけ lab.js・lab.css を読む（ホームとさんぽ道では読まない）
     if (state.activeTab === 'lab') openLab();
@@ -2406,21 +2406,18 @@
 
 
   // ---------- v32：3D の机の場面（段階1 土台。中身は room3d.js・見た目は room.css） ----------
-  // 軽量モード（設定）のとき、3Dを読めなかったときは、今までの 2D のホームのまま。
+  // v34：ホームはいつも3D（2D のホームと設定の軽量モードはやめた）。3Dを読めなかったときは、
+  // 机の場面の代わりに短い知らせと再読み込みボタンを出す（右上・右端のボタンはそのまま使える）。
   // ボタンは今までのボタンと同じ処理を呼ぶ（作業の開始・一時停止・終わり・おやすみは変えない）。
-  const ROOM_LIGHT_KEY = 'fg_light_v1';
   const room = { failed: false, loader: null, starting: false, clockText: '' };
 
-  function roomLight() {
-    try { return localStorage.getItem(ROOM_LIGHT_KEY) === '1'; } catch (e) { return false; }
-  }
-
   function roomOn() {
-    return !roomLight() && !room.failed;
+    return !room.failed;
   }
 
   function applyRoomMode() {
-    document.body.classList.toggle('fg-room', roomOn());
+    document.body.classList.add('fg-room');
+    $('room-fail').classList.toggle('hidden', !room.failed);
   }
 
   // room3d.js は <script type="module">。読むだけでは three.js を読まない（3Dを始めたときに読む）
@@ -2433,7 +2430,7 @@
       const s = document.createElement('script');
       s.type = 'module';
       s.src = './room3d.js?v=' + APP_BUILD.replace(/^v/, '');
-      s.onerror = () => reject(new Error('3Dの画面を読み込めませんでした（通信を確かめてください）'));
+      s.onerror = () => reject(new Error('3Dの画面を読み込めませんでした'));
       document.head.appendChild(s);
       setTimeout(() => reject(new Error('3Dの画面の読み込みに時間がかかりすぎました')), 20000);
     }).catch((err) => {
@@ -2443,12 +2440,14 @@
     return room.loader;
   }
 
-  // 3Dを始められなかったら 2D に戻す（設定の軽量モードは変えない。次に開いたときにまた試す）
+  // 3Dを始められなかったら、机の場面の代わりに知らせと再読み込みボタン（真っ白にしない）
   function roomFail(err) {
     room.failed = true;
+    // 細かい理由はコンソールへ（画面には短い言い方だけ）
+    if (err) console.warn('[room]', err);
+    $('room-fail-detail').textContent = 'アプリの更新が途中か、この端末で3Dが使えないのかもしれません。予定や作業のボタンはこのまま使えます。';
     applyRoomMode();
     renderAll();
-    showToast((err && err.message ? err.message + '。' : '') + '2Dで表示します。', { isError: true });
   }
 
   window.FGRoomOnError = (msg) => showToast(msg, { isError: true });
@@ -2565,13 +2564,12 @@
     updateSoundNut();
   }
 
-  // 設定の「画面」：軽量モード・キャラ（.vrm）の取り込み・状態の確認
+  // 設定の「画面」：キャラ（.vrm）の取り込み・状態の確認
   function fmtBytes(n) {
     return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
   }
 
   function refreshRoomSettings() {
-    $('room-light-toggle').checked = roomLight();
     loadRoomModule()
       .then((R) => R.vrmInfo())
       .then((info) => {
@@ -2582,13 +2580,7 @@
   }
 
   function bindRoomSettings() {
-    $('room-light-toggle').addEventListener('change', (e) => {
-      try { localStorage.setItem(ROOM_LIGHT_KEY, e.target.checked ? '1' : '0'); } catch (err) {}
-      room.failed = false;
-      applyRoomMode();
-      renderAll();
-      showToast(e.target.checked ? '軽量モード：2Dで表示します' : '3Dの机の場面で表示します');
-    });
+    $('btn-room-reload').addEventListener('click', () => window.location.reload());
     $('btn-room-vrm').addEventListener('click', () => $('room-vrm-file').click());
     $('room-vrm-file').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -2653,7 +2645,7 @@
 
   function openRoomPreview() {
     if (!roomOn()) {
-      showToast('軽量モードのときは使えません（設定で軽量モードを切ってください）');
+      showToast('3Dの画面を読み込めていないので使えません（ホームの「もう一度読み込む」を押してください）');
       return;
     }
     const draw = () => {
