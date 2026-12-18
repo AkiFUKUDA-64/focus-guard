@@ -1,5 +1,5 @@
 /* room.css — 集中ガード v32：私室の机の場面（段階1 土台）の画面の部品
-   body.fg-room のときだけ効く（軽量モードのときは今までの 2D のホーム＝camp.css のまま）。
+   body.fg-room のときだけ効く（v34 からはいつも fg-room。2D のホームと軽量モードはやめた）。
    色・大きさは仮の値。 */
 
 :root {
@@ -11,7 +11,7 @@
   --room-glass: rgba(20, 16, 14, 0.42);
 }
 
-/* ふだんは隠す（軽量モード・研究所・予定のとき） */
+/* ふだんは隠す（研究所・予定のとき） */
 .room-3d,
 .room-ui {
   display: none;
@@ -32,12 +32,43 @@ body.fg-room.tab-now.home-live .room-3d canvas {
   touch-action: none;
 }
 
-/* 3D のときは 2D の背景・左上のタイマー・右上の時計の場所・下のどんぐりを出さない（ボタンの中身は残して、新しいボタンから使う） */
-body.fg-room #camp-stage,
+/* 3D のときは 2D の左上のタイマー・右上の時計の場所・下のどんぐりを出さない（ボタンの中身は残して、新しいボタンから使う） */
 body.fg-room .home-widget,
 body.fg-room .home-clock-slot,
 body.fg-room .nut-dial {
   display: none !important;
+}
+
+/* v34：3Dを読めなかったときの知らせ（机の場面の代わりに真ん中へ。右上・右端のボタンはその上に出る） */
+.room-fail {
+  display: none;
+}
+
+body.fg-room.tab-now.home-live .room-fail:not(.hidden) {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px calc(var(--room-btn) + 36px) 24px 24px;
+  background: #1a1512;
+  color: #f3e6cf;
+  text-align: center;
+}
+
+.room-fail-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.room-fail-detail {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
 }
 
 body.fg-room.tab-now.home-live .room-ui {
@@ -263,7 +294,7 @@ body.fg-room.tab-now.home-live #notice-banner {
   white-space: nowrap;
 }
 
-/* ---------- 設定の中：画面（軽量モード・キャラの取り込み・状態の確認） ---------- */
+/* ---------- 設定の中：画面（キャラの取り込み・状態の確認） ---------- */
 .room-settings {
   display: flex;
   flex-direction: column;

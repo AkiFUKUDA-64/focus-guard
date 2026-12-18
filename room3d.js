@@ -5,9 +5,9 @@
 // - 机・窓・壁掛け時計・椅子・小物は簡単な仮の形（段階5で Blender の .glb に差し替える）。
 // - 1秒30コマまで。画面が隠れている・ホーム以外を見ているときは描かない。
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
-// app.js から <script type="module"> で読む。three.js は start() したときだけ読む（軽量モードでは読まない）。
+// app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v33';
+const BUILD = 'v34';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
