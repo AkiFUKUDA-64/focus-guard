@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v30（ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v32（3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v30';
+  const APP_BUILD = 'v32';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -1736,7 +1736,9 @@
       $(panelId).classList.toggle('hidden', !on);
       document.body.classList.toggle('tab-' + key, on);
     });
-    if (window.FGStage) window.FGStage.setVisible(state.activeTab === 'now');
+    // v32：3D の机の場面のときは 2D の背景を描かない（軽量モードのときは今まで通り 2D）
+    if (window.FGStage) window.FGStage.setVisible(state.activeTab === 'now' && !roomOn());
+    roomSetVisible();
     // v27：研究所は開いたときだけ lab.js・lab.css を読む（ホームとさんぽ道では読まない）
     if (state.activeTab === 'lab') openLab();
     else if (window.FGLab) window.FGLab.setVisible(false);
@@ -1843,7 +1845,7 @@
 
   function applyHomeButtonsDisabled() {
     const lock = state.busy;
-    [['main', 'home-btn-main'], ['pause', 'home-btn-pause'], ['shift', 'home-btn-shift']].forEach(([k, id]) => {
+    [['main', 'home-btn-main'], ['pause', 'home-btn-pause'], ['shift', 'home-btn-shift'], ['main', 'room-btn-main'], ['pause', 'room-btn-pause']].forEach(([k, id]) => {
       const b = $(id);
       if (b) b.disabled = lock || !homeEnabled[k];
     });
@@ -2128,6 +2130,7 @@
     setNutBadge('tab-lab', pending > 0);
     $('tab-lab').setAttribute('aria-label', pending > 0 ? '研究所（お知らせあり）' : '研究所');
     layoutNutRing();
+    renderRoom(model, running, paused, label, icon, beforeStart);
   }
 
   // 進み具合の輪（予定の長さに対する経過。予定の終わりを過ぎたら赤）
@@ -2399,6 +2402,277 @@
     doEndDay();
   }
 
+
+  // ---------- v32：3D の机の場面（段階1 土台。中身は room3d.js・見た目は room.css） ----------
+  // 軽量モード（設定）のとき、3Dを読めなかったときは、今までの 2D のホームのまま。
+  // ボタンは今までのボタンと同じ処理を呼ぶ（作業の開始・一時停止・終わり・おやすみは変えない）。
+  const ROOM_LIGHT_KEY = 'fg_light_v1';
+  const room = { failed: false, loader: null, starting: false, clockText: '' };
+
+  function roomLight() {
+    try { return localStorage.getItem(ROOM_LIGHT_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function roomOn() {
+    return !roomLight() && !room.failed;
+  }
+
+  function applyRoomMode() {
+    document.body.classList.toggle('fg-room', roomOn());
+  }
+
+  // room3d.js は <script type="module">。読むだけでは three.js を読まない（3Dを始めたときに読む）
+  function loadRoomModule() {
+    if (window.FGRoom) return Promise.resolve(window.FGRoom);
+    if (room.loader) return room.loader;
+    room.loader = new Promise((resolve, reject) => {
+      const done = () => (window.FGRoom ? resolve(window.FGRoom) : reject(new Error('3Dの画面を読み込めませんでした')));
+      window.addEventListener('fgroom-ready', done, { once: true });
+      const s = document.createElement('script');
+      s.type = 'module';
+      s.src = './room3d.js?v=' + APP_BUILD.replace(/^v/, '');
+      s.onerror = () => reject(new Error('3Dの画面を読み込めませんでした（通信を確かめてください）'));
+      document.head.appendChild(s);
+      setTimeout(() => reject(new Error('3Dの画面の読み込みに時間がかかりすぎました')), 20000);
+    }).catch((err) => {
+      room.loader = null;
+      throw err;
+    });
+    return room.loader;
+  }
+
+  // 3Dを始められなかったら 2D に戻す（設定の軽量モードは変えない。次に開いたときにまた試す）
+  function roomFail(err) {
+    room.failed = true;
+    applyRoomMode();
+    renderAll();
+    showToast((err && err.message ? err.message + '。' : '') + '2Dで表示します。', { isError: true });
+  }
+
+  window.FGRoomOnError = (msg) => showToast(msg, { isError: true });
+
+  function roomSetVisible() {
+    const on = state.activeTab === 'now' && roomOn() && document.body.classList.contains('home-live');
+    if (!on) {
+      if (window.FGRoom) window.FGRoom.setVisible(false);
+      return;
+    }
+    if (room.starting) return;
+    room.starting = true;
+    loadRoomModule()
+      .then((R) => R.start($('room-3d')).then(() => R))
+      .then((R) => {
+        room.starting = false;
+        R.setVisible(state.activeTab === 'now' && roomOn());
+      })
+      .catch((err) => {
+        room.starting = false;
+        roomFail(err);
+      });
+  }
+
+  // 左上の日付と時刻（ふつうの表示。端末の時刻）
+  function updateRoomClock() {
+    if (!document.body.classList.contains('fg-room')) return;
+    const d = new Date();
+    const text = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + '日月火水木金土'[d.getDay()] + '）|' + d.getHours() + ':' + pad2(d.getMinutes());
+    if (text === room.clockText) return;
+    room.clockText = text;
+    const [date, time] = text.split('|');
+    $('room-date').textContent = date;
+    $('room-time').textContent = time;
+  }
+
+  function updateRoomSound() {
+    const S = window.FGStage && window.FGStage.sound;
+    if (!S || !$('room-sound')) return;
+    const on = S.get().on;
+    $('room-sound-ico').innerHTML = on ? SOUND_ICON_ON : SOUND_ICON_OFF;
+    $('room-sound-label').textContent = on ? '音オン' : '音オフ';
+    $('room-sound').setAttribute('aria-label', on ? '音（いまはオン。押すとオフ）' : '音（いまはオフ。押すとオン）');
+    $('room-sound').setAttribute('aria-pressed', String(on));
+  }
+
+  // renderHome の最後に呼ぶ：右上のボタンと机のホログラムのタイマー
+  function renderRoom(model, running, paused, mainLabel, mainIcon, beforeStart) {
+    if (!roomOn()) return;
+    roomSetVisible();
+    updateRoomClock();
+    updateRoomSound();
+    // 右上：作業中（と一時停止中）は「一時停止」。おはよう・この作業終わり・おやすみは金色のどんぐりと同じ
+    const showPause = Boolean(model.isToday && (running.length > 0 || paused));
+    $('room-btn-pause').classList.toggle('hidden', !showPause);
+    $('room-pause-label').textContent = $('home-pause-label').textContent;
+    $('room-btn-pause').setAttribute('aria-label', $('home-btn-pause').getAttribute('aria-label') || '一時停止');
+    $('room-pause-ico').innerHTML = $('home-pause-ico').innerHTML;
+    $('room-btn-main').classList.toggle('hidden', !homeMainAction);
+    if (homeMainAction) {
+      $('room-main-label').textContent = mainLabel;
+      $('room-btn-main').setAttribute('aria-label', mainLabel);
+      $('room-main-ico').innerHTML = mainIcon;
+    }
+    setNutBadge('room-btn-lab', labPendingCount() > 0);
+    applyHomeButtonsDisabled();
+    // 机の場面へ：いまの状態（work 作業中／free 空き時間／before 始まる前／sleep おやすみ中／other 今日以外）
+    const ds = state.dayState;
+    let phase = 'free';
+    if (!model.isToday) phase = 'other';
+    else if (ds && ds.dayEnded) phase = 'sleep';
+    else if (beforeStart) phase = 'before';
+    else if (running.length > 0) phase = 'work';
+    const d = { phase: phase, paused: paused };
+    if (phase === 'work') {
+      const b = running[0];
+      d.title = b.title;
+      d.endMs = model.nowMs + remainingSecForBlock(b, model.nowMs) * 1000;
+      d.totalSec = Math.max(60, (Number(b.durationMinutes) || 0) * 60);
+    }
+    room.last = d;
+    if (window.FGRoom) window.FGRoom.update(d);
+    else loadRoomModule().then((R) => R.update(room.last)).catch(() => {});
+  }
+
+  function toggleRoomSound() {
+    const S = window.FGStage && window.FGStage.sound;
+    if (!S) return;
+    S.set({ on: !S.get().on });
+    updateRoomSound();
+    updateSoundNut();
+  }
+
+  // 設定の「画面」：軽量モード・キャラ（.vrm）の取り込み・状態の確認
+  function fmtBytes(n) {
+    return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+  }
+
+  function refreshRoomSettings() {
+    $('room-light-toggle').checked = roomLight();
+    loadRoomModule()
+      .then((R) => R.vrmInfo())
+      .then((info) => {
+        $('room-vrm-status').textContent = info ? '取り込み済み：' + info.name + '（' + fmtBytes(info.size) + '）' : '取り込んでいません（仮の形で表示）';
+        $('btn-room-vrm-remove').classList.toggle('hidden', !info);
+      })
+      .catch((err) => { $('room-vrm-status').textContent = err.message || String(err); });
+  }
+
+  function bindRoomSettings() {
+    $('room-light-toggle').addEventListener('change', (e) => {
+      try { localStorage.setItem(ROOM_LIGHT_KEY, e.target.checked ? '1' : '0'); } catch (err) {}
+      room.failed = false;
+      applyRoomMode();
+      renderAll();
+      showToast(e.target.checked ? '軽量モード：2Dで表示します' : '3Dの机の場面で表示します');
+    });
+    $('btn-room-vrm').addEventListener('click', () => $('room-vrm-file').click());
+    $('room-vrm-file').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      $('room-vrm-status').textContent = '取り込み中…（' + fmtBytes(file.size) + '）';
+      loadRoomModule()
+        .then((R) => R.importVrm(file))
+        .then(() => { showToast('キャラを取り込みました'); refreshRoomSettings(); })
+        .catch((err) => {
+          showToast(err.message || String(err), { isError: true });
+          refreshRoomSettings();
+        });
+    });
+    $('btn-room-vrm-remove').addEventListener('click', () => {
+      if (!window.confirm('取り込んだキャラ（.vrm）をこの端末から消して、仮の形に戻しますか？')) return;
+      loadRoomModule()
+        .then((R) => R.removeVrm())
+        .then(() => { showToast('仮の形に戻しました'); refreshRoomSettings(); })
+        .catch((err) => showToast(err.message || String(err), { isError: true }));
+    });
+    $('btn-room-preview').addEventListener('click', () => {
+      closeMenuModal();
+      openRoomPreview();
+    });
+    $('room-preview-chip').addEventListener('click', () => setRoomPreview(null, null));
+  }
+
+  // 確認用の画面：机の場面の状態を1つずつ試す（本物のデータは変えない・何も送らない）
+  const ROOM_PREVIEW_STATES = [
+    ['work', '作業中（残り25分）', { phase: 'work', title: '数学Ⅱ 演習', remainSec: 25 * 60, totalSec: 50 * 60 }],
+    ['work-short', '作業中（残り1分）', { phase: 'work', title: '英語 長文読解', remainSec: 60, totalSec: 30 * 60 }],
+    ['over', '作業中（予定を過ぎた）', { phase: 'work', title: '院試の過去問', remainSec: -4 * 60, totalSec: 60 * 60 }],
+    ['paused', '作業中・一時停止中', { phase: 'work', title: '数学Ⅱ 演習', remainSec: 18 * 60, totalSec: 50 * 60, paused: true }],
+    ['free', '空き時間', { phase: 'free' }],
+    ['before', 'おはようの前', { phase: 'before' }],
+    ['sleep', 'おやすみ中', { phase: 'sleep' }]
+  ];
+  const ROOM_PREVIEW_TOD = [['morning', '朝'], ['day', '昼'], ['evening', '夕方'], ['night', '夜']];
+  const roomPreview = { key: null, tod: null };
+
+  function setRoomPreview(key, tod) {
+    roomPreview.key = key || null;
+    roomPreview.tod = tod || null;
+    const st = ROOM_PREVIEW_STATES.find((x) => x[0] === roomPreview.key);
+    let p = null;
+    if (st || roomPreview.tod) {
+      p = st ? Object.assign({}, st[2]) : {};
+      if (st && p.remainSec != null) p.endMs = Date.now() + p.remainSec * 1000;
+      if (roomPreview.tod) p.tod = roomPreview.tod;
+    }
+    $('room-preview-chip').classList.toggle('hidden', !p);
+    loadRoomModule().then((R) => R.preview(p)).catch(() => {});
+  }
+
+  function openRoomPreview() {
+    if (!roomOn()) {
+      showToast('軽量モードのときは使えません（設定で軽量モードを切ってください）');
+      return;
+    }
+    const draw = () => {
+      $('detail-title').textContent = '状態の確認（机の場面）';
+      $('detail-body').innerHTML =
+        '<p class="dim-text-xs">机の場面の見た目だけを切り替えます。本物の予定や状態は変わらず、どこにも送りません。</p>' +
+        '<p class="field-label">状態</p>' +
+        '<div class="room-preview-grid">' +
+          ROOM_PREVIEW_STATES.map((x) => '<button type="button" class="btn btn-sm btn-outline' + (roomPreview.key === x[0] ? ' is-on' : '') + '" data-room-state="' + x[0] + '">' + escHtml(x[1]) + '</button>').join('') +
+        '</div>' +
+        '<p class="field-label">時間帯（窓の外とランプ）</p>' +
+        '<div class="room-preview-grid">' +
+          ROOM_PREVIEW_TOD.map((x) => '<button type="button" class="btn btn-sm btn-outline' + (roomPreview.tod === x[0] ? ' is-on' : '') + '" data-room-tod="' + x[0] + '">' + escHtml(x[1]) + '</button>').join('') +
+        '</div>' +
+        '<button type="button" id="room-preview-reset" class="btn btn-md btn-primary btn-full">本物の表示に戻す</button>';
+      $('detail-body').querySelectorAll('[data-room-state]').forEach((b) => b.addEventListener('click', () => {
+        setRoomPreview(b.getAttribute('data-room-state'), roomPreview.tod);
+        draw();
+      }));
+      $('detail-body').querySelectorAll('[data-room-tod]').forEach((b) => b.addEventListener('click', () => {
+        setRoomPreview(roomPreview.key, b.getAttribute('data-room-tod'));
+        draw();
+      }));
+      $('room-preview-reset').addEventListener('click', () => {
+        setRoomPreview(null, null);
+        closeDetailModal();
+      });
+    };
+    draw();
+    $('detail-modal').classList.remove('hidden');
+  }
+
+  function bindRoomButtons() {
+    $('room-btn-main').addEventListener('click', () => { if (homeMainAction) homeMainAction(); });
+    $('room-btn-pause').addEventListener('click', () => $('home-btn-pause').click());
+    $('room-btn-lab').addEventListener('click', () => $('tab-lab').click());
+    $('room-btn-plan').addEventListener('click', () => $('tab-timeline').click());
+    $('room-btn-photo').addEventListener('click', () => openPhoto());
+    $('room-btn-settings').addEventListener('click', openMenuModal);
+    $('room-sound').addEventListener('click', toggleRoomSound);
+    $('room-place').addEventListener('click', openPlaceModal);
+    $('room-refresh').addEventListener('click', () => loadDay(false));
+    // お知らせを日付と時刻のすぐ下に置くため、その高さを CSS に渡す
+    const clock = $('room-clock');
+    if (clock && typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => { if (clock.offsetHeight) document.documentElement.style.setProperty('--room-clock-h', clock.offsetHeight + 'px'); }).observe(clock);
+    }
+    setInterval(updateRoomClock, 5000);
+    bindRoomSettings();
+  }
+
   function bindHomeButtons() {
     $('home-btn-main').addEventListener('click', () => { if (homeMainAction) homeMainAction(); });
     $('home-btn-pause').addEventListener('click', () => {
@@ -2413,6 +2687,7 @@
     $('home-btn-settings').addEventListener('click', openMenuModal);
     $('home-place').addEventListener('click', openPlaceModal);
     $('home-refresh').addEventListener('click', () => loadDay(false));
+    bindRoomButtons();
   }
 
 
@@ -3885,6 +4160,7 @@
 
   function openMenuModal() {
     updateMenuModalFields();
+    refreshRoomSettings();
     $('menu-modal').classList.remove('hidden');
   }
 
@@ -4091,6 +4367,7 @@
     // v19: 古いファイルが混ざっていたら、ここで1回だけ入れ直す（読み込み直すので以下は進めない）
     if (checkFileVersionsOnBoot() === 'reloading') return;
     state.timelineZoom = loadTimelineZoom();
+    applyRoomMode();
     registerServiceWorker();
     buildNutRing();
     watchTopBarHeight();
