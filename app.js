@@ -1,14 +1,15 @@
-// app.js — 集中ガード 静的PWA v34（ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v35（新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v34';
+  const APP_BUILD = 'v35';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
+  const AUTO_UPDATE_TRIED_KEY = 'fg_auto_update_tried';   // v35：自動で切り替えを試した版（同じ版で読み直しをくり返さない）
 
   const STORAGE_KEYS = {
     TOKEN: 'fg_pwa_session_token',
@@ -1612,6 +1613,71 @@
     btn.textContent = '更新中…';
     try { sessionStorage.setItem(UPDATE_FROM_KEY, APP_BUILD); } catch (e) {}
     await clearCachesAndReload();
+  }
+
+  // ---------- v35：新しい版を自分で確かめる（設定の「更新」を押さなくても） ----------
+  // 開いたとき・前面に戻ったときに version.json（no-store＋時刻クエリ）を見る。
+  // 新しい版があれば、作業中でなく画面の操作中でもなければ自動で切り替える。作業中などは下の帯だけ出す（押すと切り替え）。
+  // 学校のネットなどで古いファイルが返り続けても読み直しをくり返さないよう、自動で試すのは同じ版につき1回まで（あとは帯）。
+  const autoUpdate = { lastAt: 0 };
+
+  function updateWouldInterrupt() {
+    if (state.busy || state.drag) return true;
+    if (document.querySelector('.modal-backdrop:not(.hidden)')) return true;
+    try {
+      const m = computeActiveModels();
+      if (m.isToday && m.runningBlocks.length > 0) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function showUpdateBar(latest) {
+    $('update-bar-text').textContent = '新しい版があります（' + APP_BUILD + ' → ' + latest + '）。押すと切り替えます';
+    $('update-bar').dataset.target = latest;
+    $('update-bar').classList.remove('hidden');
+  }
+
+  function hideUpdateBar() {
+    $('update-bar').classList.add('hidden');
+  }
+
+  function switchToVersion(latest) {
+    try {
+      sessionStorage.setItem(UPDATE_FROM_KEY, APP_BUILD);
+      sessionStorage.setItem(UPDATE_TARGET_KEY, latest);
+    } catch (e) {}
+    return clearCachesAndReload();
+  }
+
+  async function checkForNewVersion(force) {
+    if (navigator.onLine === false) return;   // 電波がないときは確かめない（次に戻ったときに）
+    if (!force && Date.now() - autoUpdate.lastAt < 60000) return;   // 1分に1回まで
+    autoUpdate.lastAt = Date.now();
+    const latest = await fetchLatestVersion();
+    if (!latest || latest === APP_BUILD) {
+      if (latest) hideUpdateBar();
+      return;
+    }
+    let tried = null;
+    try { tried = sessionStorage.getItem(AUTO_UPDATE_TRIED_KEY); } catch (e) {}
+    // 開いた直後で予定をまだ読めていないときは、作業中かどうか分からないので、読めるまで少し待ってから決める
+    if (state.sessionToken && !state.dayState && (autoUpdate.waits || 0) < 10) {
+      autoUpdate.waits = (autoUpdate.waits || 0) + 1;
+      setTimeout(() => checkForNewVersion(true), 2000);
+      return;
+    }
+    if (tried === latest || updateWouldInterrupt()) {
+      showUpdateBar(latest);
+      return;
+    }
+    try { sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, latest); } catch (e) {}
+    await switchToVersion(latest);
+  }
+
+  // 前面に戻ったとき：Service Worker（sw.js）が新しくなっていないかも確かめる
+  function pokeServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.getRegistration().then((reg) => (reg ? reg.update() : null)).catch(() => {});
   }
 
   /**
@@ -4368,7 +4434,8 @@
 
   function registerServiceWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      // v35：sw.js（と中で読むファイル）はブラウザのキャッシュを通さずに確かめる
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
     }
   }
 
@@ -4407,6 +4474,14 @@
     bindGlobalEvents();
     updateMenuModalFields();
     afterUpdateCheck();
+    // v35：新しい版を自分で確かめる（開いたとき・前面に戻ったとき）
+    $('update-bar').addEventListener('click', () => switchToVersion($('update-bar').dataset.target || ''));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      pokeServiceWorker();
+      checkForNewVersion(false);
+    });
+    checkForNewVersion(true);
     // iPhone で押したときの見た目（:active）を出すため
     document.addEventListener('touchstart', () => {}, { passive: true });
 

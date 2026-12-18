@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v34" />
-    <link rel="stylesheet" href="./style.css?v=34" />
-    <link rel="stylesheet" href="./camp.css?v=34" />
-    <link rel="stylesheet" href="./room.css?v=34" />
+    <meta name="fg-build" content="v35" />
+    <link rel="stylesheet" href="./style.css?v=35" />
+    <link rel="stylesheet" href="./camp.css?v=35" />
+    <link rel="stylesheet" href="./room.css?v=35" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,10 +29,10 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=34"></script>
-    <script src="./lines.js?v=34" defer></script>
-    <script src="./stage.js?v=34" defer></script>
-    <script src="./app.js?v=34" defer></script>
+    <script src="./config.js?v=35"></script>
+    <script src="./lines.js?v=35" defer></script>
+    <script src="./stage.js?v=35" defer></script>
+    <script src="./app.js?v=35" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -84,6 +84,8 @@
     <!-- ===== Main App ===== -->
     <main id="app-main" class="container hidden">
       <!-- Notice banner -->
+      <!-- v35：新しい版があるのに作業中などで自動で切り替えなかったときの帯（押すと切り替え） -->
+      <button type="button" id="update-bar" class="update-bar hidden"><span id="update-bar-text"></span></button>
       <div id="notice-banner" class="notice hidden" role="status">
         <span id="notice-text"></span>
         <button type="button" id="btn-close-notice" class="notice-close" aria-label="通知を閉じる">✕</button>
@@ -416,7 +418,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v34</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v35</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

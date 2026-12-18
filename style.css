@@ -1725,3 +1725,28 @@ button:disabled {
   font-size: 13px;
   font-weight: 700;
 }
+
+/* v35：新しい版の帯（作業中などで自動で切り替えなかったとき。押すと切り替え）。どの画面でも下の真ん中、音のボタンの上 */
+.update-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(92vw, 420px);
+  padding: 9px 16px;
+  border: 1px solid #d9b46a;
+  border-radius: 999px;
+  background: rgba(32, 22, 12, 0.92);
+  color: #f6e7c8;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.update-bar.hidden {
+  display: none;
+}
