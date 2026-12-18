@@ -1,4 +1,4 @@
-// room3d.js — 集中ガード v32：私室の机の場面（段階1 土台）
+// room3d.js — 集中ガード v33：私室の机の場面（段階1 土台・段階2 の動きは motion3d.js）
 // three.js と three-vrm で机の場面を描く。仕様は「ソシャゲ風画面 仕様書」第9版の「段階1 土台」。
 // - カメラは決まった構図（動かさない）。キャラは腰から上が画面の真ん中で、画面の左の方を向いて作業する。
 // - キャラは IndexedDB に取り込んだ .vrm。なければ仮の形（丸と円柱のマネキン）。
@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（軽量モードでは読まない）。
 
-const BUILD = 'v32';
+const BUILD = 'v33';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -144,7 +144,7 @@ const R = {
   data: { phase: 'free' }, preview: null,
   parts: {}, placeholder: null, vrm: null, vrmLoading: null,
   tod: null, timerKey: '', clockKey: '',
-  fit: { eye: 1.4, headTop: 1.5 }   // 仮の形の目と頭のてっぺんの高さ
+  fit: { eye: 1.4, headTop: 1.5 }   // キャラの目と頭のてっぺんの高さ（仮の形・.vrm から測る）
 };
 
 function phaseNow() {
@@ -528,7 +528,7 @@ function fmtRemain(sec) {
 function updateTimer(nowMs) {
   const tm = R.parts.timer;
   const d = phaseNow();
-  const on = d.phase === 'work' && d.endMs;
+  const on = d.phase === 'work' && d.endMs && (!R.motion || R.motion.timerReady());
   const rem = on ? (d.endMs - nowMs) / 1000 : 0;
   const key = on ? Math.round(rem) + '|' + (d.title || '') + '|' + (d.paused ? 1 : 0) : 'off';
   tm.beam.visible = Boolean(on);
@@ -568,100 +568,6 @@ function updateTimer(nowMs) {
   tm.tex.needsUpdate = true;
 }
 
-// ---------- 仮のキャラ（丸と円柱のマネキン。本人の .vrm を取り込むと差し替わる） ----------
-function buildPlaceholder() {
-  const T = R.T;
-  const root = new T.Group();
-  const p = LAYOUT.charPos;
-  root.position.set(p[0], 0, p[2]);
-  root.rotation.y = LAYOUT.charYaw;
-  const coat = std(COLORS.coat, { roughness: 0.75 });
-  const skin = std(COLORS.skin, { roughness: 0.65 });
-  const hair = std(COLORS.hair, { roughness: 0.5 });
-  const hip = LAYOUT.seatHip;
-
-  const body = new T.Group();
-  body.position.y = hip;
-  root.add(body);
-  const torso = mesh(new T.CapsuleGeometry(0.15, 0.36, 6, 16), coat, 0, 0.36, 0);
-  torso.scale.set(1.15, 1, 0.78);
-  body.add(torso);
-  // チャイナ襟と白いインナー、真鍮のボタン
-  body.add(mesh(new T.CylinderGeometry(0.06, 0.07, 0.05, 16), coat, 0, 0.66, 0));
-  body.add(mesh(new T.BoxGeometry(0.06, 0.18, 0.02), std(COLORS.inner), 0, 0.52, 0.112));
-  for (let i = 0; i < 3; i++) body.add(mesh(new T.SphereGeometry(0.009, 8, 6), brassMat(), 0.05, 0.56 - i * 0.07, 0.11));
-
-  const head = new T.Group();
-  head.position.set(0, 0.79, 0.01);
-  body.add(head);
-  head.add(mesh(new T.CylinderGeometry(0.04, 0.045, 0.08, 12), skin, 0, -0.08, 0));
-  const face = mesh(new T.SphereGeometry(0.105, 24, 18), skin, 0, 0.02, 0);
-  face.scale.set(0.92, 1.08, 0.98);
-  head.add(face);
-  // 髪：頭の後ろと上をおおう半球＋後ろのお団子＋両サイドの長い前髪（毛先だけミント）
-  const cap = mesh(new T.SphereGeometry(0.113, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hair, 0, 0.03, -0.012);
-  cap.rotation.x = -0.55;
-  head.add(cap);
-  head.add(mesh(new T.SphereGeometry(0.05, 14, 10), hair, 0, 0.1, -0.1));
-  [-1, 1].forEach((sx) => {
-    const lock = mesh(new T.BoxGeometry(0.028, 0.15, 0.03), hair, sx * 0.088, -0.03, 0.04);
-    lock.rotation.z = sx * 0.08;
-    head.add(lock);
-    head.add(mesh(new T.BoxGeometry(0.026, 0.04, 0.028), std(COLORS.hairTip, { roughness: 0.5 }), sx * 0.092, -0.12, 0.04));
-    head.add(mesh(new T.SphereGeometry(0.012, 10, 8), std(COLORS.eye, { roughness: 0.2 }), sx * 0.036, 0.03, 0.095));
-  });
-  // 左目の下のほくろと、紫に光る小さな石のピアス
-  head.add(mesh(new T.SphereGeometry(0.003, 6, 4), std(0x3a2418), 0.04, -0.005, 0.098));
-  head.add(mesh(new T.SphereGeometry(0.008, 8, 6), new T.MeshBasicMaterial({ color: 0xb08aff }), 0.098, -0.02, 0.0));
-
-  // 腕（肩→ひじ→手。机の上で書き物をする形）
-  const arms = [];
-  [-1, 1].forEach((sx) => {
-    const shoulder = new T.Group();
-    shoulder.position.set(sx * 0.19, 0.6, 0);
-    body.add(shoulder);
-    shoulder.rotation.x = -0.55;
-    shoulder.rotation.z = sx * 0.12;
-    shoulder.add(mesh(new T.CapsuleGeometry(0.045, 0.2, 4, 10), coat, 0, -0.13, 0));
-    const elbow = new T.Group();
-    elbow.position.y = -0.27;
-    shoulder.add(elbow);
-    elbow.rotation.x = -1.05;
-    elbow.rotation.z = -sx * 0.35;
-    elbow.add(mesh(new T.CapsuleGeometry(0.038, 0.19, 4, 10), coat, 0, -0.12, 0));
-    // 袖口の歯車の刺繍の代わりに真鍮の細い輪
-    const cuff = mesh(new T.TorusGeometry(0.04, 0.006, 6, 16), brassMat(), 0, -0.2, 0);
-    cuff.rotation.x = Math.PI / 2;
-    elbow.add(cuff);
-    elbow.add(mesh(new T.SphereGeometry(0.04, 12, 10), skin, 0, -0.25, 0));
-    arms.push({ shoulder, elbow, sx });
-  });
-  R.scene.add(root);
-  return { root, body, head, torso, arms };
-}
-
-function animatePlaceholder(t) {
-  const P = R.placeholder;
-  if (!P || !P.root.visible) return;
-  const d = phaseNow();
-  const work = d.phase === 'work';
-  const sleep = d.phase === 'sleep';
-  const breath = Math.sin(t * 1.6) * 0.008;
-  P.torso.scale.y = 1 + breath;
-  P.body.rotation.x = sleep ? 0.12 : work ? 0.14 : 0.04;
-  // 作業中は手元を見る。空き時間はときどき窓の外（左奥）を見る
-  const look = work ? 0 : Math.max(0, Math.sin(t * 0.25)) * 0.6;
-  P.head.rotation.x = sleep ? 0.45 : work ? 0.3 : 0.08 + Math.sin(t * 0.4) * 0.03;
-  P.head.rotation.y = sleep ? 0 : look;
-  P.head.rotation.z = sleep ? 0.18 : 0;
-  // 書き物：右手（キャラの右＝ -x の腕）を小さく動かす
-  P.arms.forEach((a) => {
-    const writing = work && a.sx < 0;
-    a.elbow.rotation.x = -1.05 + (writing ? Math.sin(t * 7) * 0.05 : 0);
-    a.shoulder.rotation.y = writing ? Math.sin(t * 3.5) * 0.06 : 0;
-  });
-}
-
 // ---------- 取り込んだ .vrm ----------
 async function loadVrm(replace) {
   if (R.vrmLoading && !replace) return R.vrmLoading;
@@ -692,6 +598,7 @@ async function loadVrm(replace) {
     R.scene.add(vrm.scene);
     R.vrm = vrm;
     if (R.placeholder) R.placeholder.root.visible = false;
+    if (R.motion) R.motion.setRig(R.Mo.vrmRig(vrm));
     resize();
     return vrm;
   })();
@@ -709,6 +616,7 @@ async function loadVrm(replace) {
 
 function dropVrm() {
   if (R.vrm) {
+    if (R.motion && R.phRig) R.motion.setRig(R.phRig);   // 手首の時計と羽根ペンを仮のキャラへ戻してから片づける
     R.scene.remove(R.vrm.scene);
     R.vrm.scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
@@ -718,33 +626,19 @@ function dropVrm() {
     R.vrm = null;
   }
   if (R.placeholder) R.placeholder.root.visible = true;
-  R.fit = { eye: 1.4, headTop: 1.5 };
+  if (R.phRig) R.fit = Object.assign({}, R.phRig.fit);
   resize();
 }
 
-// 座って机で作業する形（腕を下ろして前へ・脚を曲げる）。細かい動きは段階2
+// 座る形（脚を曲げる）と、椅子に合わせた位置。上半身の動きは motion3d.js
 function poseVrm(vrm) {
   const h = vrm.humanoid;
   const bone = (name) => h.getNormalizedBoneNode(name);
   const set = (name, x, y, z) => { const b = bone(name); if (b) b.rotation.set(x, y, z); };
-  // 腕：上腕は下へ少し前、前腕は机の上へ（モデルの前は +Z・左は +X）
-  const T = R.T;
-  [['left', 1], ['right', -1]].forEach(([side, sx]) => {
-    const up = bone(side + 'UpperArm');
-    const low = bone(side + 'LowerArm');
-    const rest = new T.Vector3(sx, 0, 0);
-    const d1 = new T.Vector3(sx * 0.22, -0.82, 0.42).normalize();
-    const d2 = new T.Vector3(-sx * 0.28, -0.08, 1).normalize();
-    if (up) up.quaternion.setFromUnitVectors(rest, d1);
-    if (low && up) low.quaternion.setFromUnitVectors(rest, d2.clone().applyQuaternion(up.quaternion.clone().invert()));
-  });
   set('leftUpperLeg', -1.45, 0, 0);
   set('rightUpperLeg', -1.45, 0, 0);
   set('leftLowerLeg', 1.45, 0, 0);
   set('rightLowerLeg', 1.45, 0, 0);
-  set('spine', 0.08, 0, 0);
-  set('neck', 0.1, 0, 0);
-  set('head', 0.15, 0, 0);
   vrm.update(0);
   // 腰の高さを椅子に合わせる
   const hips = bone('hips');
@@ -775,29 +669,37 @@ function animateVrm(t, dt) {
   const vrm = R.vrm;
   if (!vrm) return;
   const d = phaseNow();
-  const work = d.phase === 'work';
-  const sleep = d.phase === 'sleep';
-  const h = vrm.humanoid;
-  const chest = h.getNormalizedBoneNode('chest') || h.getNormalizedBoneNode('spine');
-  const head = h.getNormalizedBoneNode('head');
-  if (chest) chest.rotation.x = 0.04 + Math.sin(t * 1.6) * 0.012;
-  if (head) {
-    const look = work ? 0 : Math.max(0, Math.sin(t * 0.25)) * 0.5;
-    head.rotation.set(sleep ? 0.45 : work ? 0.12 : 0.06, sleep ? 0 : look, sleep ? 0.15 : 0);
-  }
-  const ra = h.getNormalizedBoneNode('rightLowerArm');
-  if (ra) {
-    if (!ra.userData.baseQ) ra.userData.baseQ = ra.quaternion.clone();
-    ra.quaternion.copy(ra.userData.baseQ);
-    if (work) ra.rotateY(Math.sin(t * 7) * 0.05);
-  }
-  // まばたき（表情があるときだけ）
+  // まばたき（表情があるときだけ。おやすみ中は目を閉じる）
   const em = vrm.expressionManager;
   if (em) {
     const ph = t % 4.2;
-    em.setValue('blink', sleep ? 1 : ph < 0.12 ? 1 - Math.abs(ph - 0.06) / 0.06 : 0);
+    em.setValue('blink', d.phase === 'sleep' ? 1 : ph < 0.12 ? 1 - Math.abs(ph - 0.06) / 0.06 : 0);
   }
   vrm.update(dt);
+}
+
+// 動きに渡す向き（キャラから見たタイマー装置・窓・カメラ）
+function motionCtx() {
+  const T = R.T;
+  const frame = new T.Object3D();
+  frame.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
+  frame.rotation.y = LAYOUT.charYaw;
+  frame.updateMatrixWorld(true);
+  const toLocal = (v) => frame.worldToLocal(v.clone());
+  const timerPos = R.parts.timer.group.getWorldPosition(new T.Vector3());
+  const shoulder = toLocal(new T.Vector3(LAYOUT.charPos[0], LAYOUT.seatHip + 0.58, LAYOUT.charPos[2])).add(new T.Vector3(-0.18, 0, 0));
+  const tl = toLocal(timerPos).add(new T.Vector3(0, 0.08, 0)).sub(shoulder).normalize();
+  const head = new T.Vector3(0, R.fit.eye, 0);
+  const win = toLocal(new T.Vector3(LAYOUT.window.x, LAYOUT.window.y, LAYOUT.wallZ)).sub(head);
+  const cam = toLocal(R.camera.position).sub(head);
+  return {
+    timerPos: timerPos,
+    timerDir: [tl.x, tl.y, tl.z],
+    timerYaw: Math.atan2(tl.x, tl.z),
+    windowYaw: Math.atan2(win.x, win.z),
+    camYaw: Math.atan2(cam.x, cam.z),
+    camQuat: R.camera.quaternion
+  };
 }
 
 // ---------- 描画（1秒30コマまで。見ていないときは止める） ----------
@@ -849,11 +751,14 @@ function frame(now, force) {
   R.parts.lampStone.rotation.y = t * 0.6;
   R.parts.lampStone.position.y = 0.36 + Math.sin(t * 1.2) * 0.006;
   const tm = R.parts.timer;
+  const flash = R.motion ? R.motion.timerFlash() : 0;
+  tm.core.scale.setScalar(1 + flash * 1.5);
+  tm.beam.material.opacity = 0.08 + flash * 0.3;
   if (tm.panel.visible) {
     tm.panel.quaternion.copy(R.camera.quaternion);
     tm.panel.material.opacity = 0.88 + Math.sin(t * 2.2) * 0.06;
   }
-  animatePlaceholder(t);
+  if (R.motion) R.motion.update(t, dt, phaseNow(), motionCtx());
   animateVrm(t, dt);
   R.renderer.render(R.scene, R.camera);
 }
@@ -900,11 +805,30 @@ async function start(el) {
     R.scene = new T.Scene();
     R.camera = new T.PerspectiveCamera(50, 1, 0.05, 30);
     buildRoom();
-    R.placeholder = buildPlaceholder();
+    // 動き（段階2）と仮のキャラ（人型の骨で組んだもの）
+    R.Mo = await import('./motion3d.js?v=' + BUILD.replace(/^v/, ''));
+    const env = { T: T, scene: R.scene, mesh: mesh, std: std, brassMat: brassMat, COLORS: COLORS, LAYOUT: LAYOUT };
+    R.phRig = R.Mo.buildPlaceholderRig(env);
+    R.phRig.root.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
+    R.phRig.root.rotation.y = LAYOUT.charYaw;
+    R.scene.add(R.phRig.root);
+    R.placeholder = { root: R.phRig.root };
+    R.fit = Object.assign({}, R.phRig.fit);
+    R.motion = R.Mo.createMotion(env);
+    R.motion.setRig(R.phRig);
     applyTimeOfDay(true);
     R.t0 = performance.now();
     R.started = true;
     renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, false);
+    // 画面（キャラのいる所）をタップしたら、ちらっとこちらを見る
+    let down = null;
+    renderer.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      if (moved < 12 && performance.now() - down.t < 600) event('glance');
+      down = null;
+    });
     if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(el);
     else window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', updateLoop);
@@ -930,6 +854,14 @@ function update(d) {
   R.timerKey = '';
 }
 
+// できごと（app.js から）：start 作業開始／done 完了／error 通信エラー／glance ちらっと見る。
+// 確認用の画面からは、空き時間の動き（stretch・window・puzzle）も試せる
+function event(name) {
+  if (!R.motion) return;
+  R.motion.play(name, { forced: true });
+  if (R.started && !R.raf) frame(performance.now(), true);
+}
+
 // 確認用：状態と時間帯を仮に変えて見る（本物のデータは変えない）。null で本物に戻す
 function preview(p) {
   R.preview = p ? Object.assign({}, p) : null;
@@ -943,6 +875,9 @@ window.FGRoom = {
   start: start,
   setVisible: setVisible,
   update: update,
+  event: event,
+  workKind: (key) => (R.Mo ? R.Mo.workKind(key) : null),
+  motionState: () => (R.motion ? R.motion.state() : null),
   preview: preview,
   getPreview: () => (R.preview ? Object.assign({}, R.preview) : null),
   importVrm: importVrm,

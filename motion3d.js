@@ -1,0 +1,810 @@
+// motion3d.js — 集中ガード v33：机の場面の「動き」（第9版 段階2）
+// room3d.js から読む ES module。キャラの体は VRM の人型の骨の名前（hips・spine・chest・neck・head・
+// leftUpperArm・leftLowerArm・leftHand など）で動かす。仮のキャラも同じ名前・同じ向きの骨で作ってあるので、
+// 本人の .vrm に差し替えても同じ動きになる。
+// 向き：キャラから見て +X が左、+Y が上、+Z が前（VRM の正規化された骨と同じ。立って両腕を横に広げた形が基準）。
+// 姿勢は「腕をどちらへ向けるか（方向）」で決めるので、腕の長さや背丈が違うキャラでも同じ形になる。
+
+// ---------- 作業の分け方（本人の指示：PC か書く作業かはランダムでよい） ----------
+// 作業ごとに「パソコンの作業」（ホログラムの画面とキーボード）か「書く作業」（羊皮紙と羽根ペン）を半々で選ぶ。
+// 決め手は作業の札（日付＋予定の番号）。同じ作業のあいだは変わらず、読み直しても同じになる。作業が変わると選び直し。
+export function workKind(key) {
+  const s = String(key == null ? '' : key);
+  let h = 2166136261;   // FNV-1a（文字列から決まった乱数を作る）
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+  return (h >>> 0) % 2 === 0 ? 'pc' : 'write';
+}
+
+// ---------- できごとの動きの長さ（秒）。完了とエラーの動きは仮決め（下の poseDone・poseError を直せば変わる） ----------
+export const ACTIONS = {
+  start: 3.6,     // 腕の計器時計をたたく → 光の輪 → 机のタイマー装置へはじく
+  done: 3.8,      // 背もたれにもたれて小さくガッツポーズ・手首から星が上がる（仮）
+  error: 3.4,     // 首をかしげて頭をかく（仮）
+  glance: 1.6,    // ちらっとこちらを見る
+  stretch: 4.8,   // 伸び
+  window: 8,      // 窓の外を見る
+  puzzle: 16      // 宙に浮く結晶のパズル
+};
+// 空き時間：この分数以下なら「伸び・窓」だけ。長いときは「伸び・窓・パズル」（パズルは選ばれやすく、長め）
+export const FREE_SHORT_MIN = 10;
+const FREE_GAP = [6, 12];   // 空き時間の動きと動きの間（秒）
+
+// ---------- ここから中身 ----------
+let T = null;
+
+const V = (x, y, z) => [x, y, z];
+
+// いつもの形（机に手を置く）
+function poseRest() {
+  return {
+    spine: [0.06, 0, 0], chest: [0.04, 0, 0], neck: [0.06, 0, 0], head: [0.1, 0, 0],
+    L: { up: V(0.22, -0.82, 0.42), low: V(-0.28, -0.08, 1), hand: [0, 0, 0] },
+    R: { up: V(-0.22, -0.82, 0.42), low: V(0.28, -0.08, 1), hand: [0, 0, 0] },
+    curlL: 0.25, curlR: 0.25
+  };
+}
+
+function clonePose(p) {
+  return JSON.parse(JSON.stringify(p));
+}
+
+function lerpArr(a, b, w) {
+  return a.map((v, i) => v + (b[i] - v) * w);
+}
+
+function blendPose(a, b, w) {
+  if (w <= 0) return a;
+  const o = clonePose(a);
+  ['spine', 'chest', 'neck', 'head'].forEach((k) => { o[k] = lerpArr(a[k], b[k], w); });
+  ['L', 'R'].forEach((s) => ['up', 'low', 'hand'].forEach((k) => { o[s][k] = lerpArr(a[s][k], b[s][k], w); }));
+  o.curlL = a.curlL + (b.curlL - a.curlL) * w;
+  o.curlR = a.curlR + (b.curlR - a.curlR) * w;
+  return o;
+}
+
+// 0→1→0 の重み（入り in 秒・出 out 秒）
+function envelope(u, dur, inS, outS) {
+  if (u < 0 || u > dur) return 0;
+  const a = Math.min(1, u / inS);
+  const b = Math.min(1, (dur - u) / outS);
+  const e = Math.min(a, b);
+  return e * e * (3 - 2 * e);
+}
+
+function smooth01(x) {
+  const e = Math.max(0, Math.min(1, x));
+  return e * e * (3 - 2 * e);
+}
+
+// ---------- 集中中の形 ----------
+function poseTyping(t) {
+  const p = poseRest();
+  p.head = [0.16, 0, 0];
+  p.spine = [0.08, 0, 0];
+  // 左右の手を交互に小さく上下（キーをたたく）
+  const tapL = Math.max(0, Math.sin(t * 11.0)) * 0.07;
+  const tapR = Math.max(0, Math.sin(t * 11.0 + 2.1)) * 0.07;
+  p.L.up = V(0.24, -0.8, 0.45);
+  p.R.up = V(-0.24, -0.8, 0.45);
+  p.L.low = V(-0.22, -0.16 + tapL, 1);
+  p.R.low = V(0.22, -0.16 + tapR, 1);
+  p.curlL = 0.45; p.curlR = 0.45;
+  return p;
+}
+
+function poseWriting(t) {
+  const p = poseRest();
+  p.spine = [0.12, 0, 0];
+  p.chest = [0.06, -0.05, 0];
+  p.head = [0.38, -0.12, 0];
+  // 右手で羽根ペン（小さく円を描くように）。左手は紙を押さえる
+  p.R.up = V(-0.16, -0.85, 0.46);
+  p.R.low = V(0.36 + Math.sin(t * 4.6) * 0.05, -0.3 + Math.sin(t * 9.2) * 0.035, 1);
+  p.L.up = V(0.24, -0.82, 0.4);
+  p.L.low = V(-0.5, -0.18, 1);
+  p.curlR = 0.75; p.curlL = 0.2;
+  return p;
+}
+
+function poseSleep() {
+  const p = poseRest();
+  p.spine = [0.16, 0, 0];
+  p.head = [0.5, 0, 0.2];
+  p.neck = [0.12, 0, 0];
+  return p;
+}
+
+// ---------- できごとの形（u：始まってからの秒） ----------
+function poseStart(u, ctx) {
+  const p = poseRest();
+  // 左の前腕を胸の前に（腕の計器時計を見る）
+  p.L.up = V(0.38, -0.62, 0.36);
+  p.L.low = V(-0.86, 0.22, 0.45);
+  p.head = [0.34, -0.22, 0];
+  // 右手の指で時計をたたく（0.5〜1.0秒）→ はじく（1.3〜1.7秒：机のタイマー装置の方へ）
+  const tap = u > 0.5 && u < 1.0 ? Math.max(0, Math.sin((u - 0.5) * 18)) * 0.12 : 0;
+  p.R.up = V(-0.08, -0.6, 0.55);
+  p.R.low = V(0.72, 0.3 + tap, 0.62);
+  if (u > 1.2) {
+    const f = smooth01((u - 1.2) / 0.4);
+    const toward = ctx.timerDir;   // 右肩から見たタイマー装置の方向（キャラの向きで）
+    p.R.up = lerpArr(p.R.up, V(0.1, -0.45, 0.75), f);
+    p.R.low = lerpArr(p.R.low, toward, f);
+    p.head = lerpArr(p.head, [0.3, ctx.timerYaw * 0.6, 0], f);
+  }
+  p.curlR = 0.5;
+  return { pose: p, w: envelope(u, ACTIONS.start, 0.45, 0.9) };
+}
+
+// 完了（仮）：背もたれにもたれて、右手で小さくガッツポーズ
+export function poseDone(u) {
+  const p = poseRest();
+  p.spine = [-0.16, 0, 0];
+  p.chest = [-0.06, 0, 0];
+  p.head = [-0.08, 0.18, 0];
+  const pump = u > 0.7 && u < 2.2 ? Math.max(0, Math.sin((u - 0.7) * 9)) * 0.18 : 0;
+  p.R.up = V(-0.5, -0.4, 0.25);
+  p.R.low = V(0.12, 0.95 + pump, 0.25 - pump);
+  p.L.up = V(0.2, -0.9, 0.25);
+  p.L.low = V(-0.15, -0.45, 0.9);
+  p.curlR = 1.0;
+  return { pose: p, w: envelope(u, ACTIONS.done, 0.6, 1.0) };
+}
+
+// エラー（仮）：首をかしげて、右手で頭をかく
+export function poseError(u) {
+  const p = poseRest();
+  p.head = [0.04, 0.15, 0.34];
+  p.neck = [0.02, 0, 0.12];
+  const scratch = Math.sin(u * 15) * 0.07;
+  p.R.up = V(-0.62, 0.55, 0.12);
+  p.R.low = V(0.62 + scratch, 0.72, -0.28);
+  p.curlR = 0.6;
+  return { pose: p, w: envelope(u, ACTIONS.error, 0.5, 0.8) };
+}
+
+function poseStretch(u) {
+  const p = poseRest();
+  const sway = Math.sin(u * 1.4) * 0.06;
+  p.spine = [-0.14, 0, sway];
+  p.chest = [-0.08, 0, 0];
+  p.head = [-0.28, 0, 0];
+  p.L.up = V(0.18, 0.95, 0.12);
+  p.L.low = V(-0.12, 1, 0.08);
+  p.R.up = V(-0.18, 0.95, 0.12);
+  p.R.low = V(0.12, 1, 0.08);
+  p.curlL = 0.5; p.curlR = 0.5;
+  return { pose: p, w: envelope(u, ACTIONS.stretch, 1.1, 1.2) };
+}
+
+function poseWindow(u, ctx) {
+  const p = poseRest();
+  // 体ごと少しひねって、窓の外を見る（首をまわせる範囲で）
+  const yaw = Math.max(-1.35, Math.min(1.35, ctx.windowYaw));
+  p.chest = [0.02, yaw * 0.3, 0];
+  p.neck = [0, yaw * 0.3, 0];
+  p.head = [-0.06 + Math.sin(u * 0.7) * 0.03, yaw * 0.4, 0];
+  p.L.low = V(-0.2, -0.1, 1);
+  p.R.low = V(0.32, -0.06, 1);
+  return { pose: p, w: envelope(u, ACTIONS.window, 1.2, 1.4) };
+}
+
+function posePuzzle(u, ctx) {
+  const p = poseRest();
+  // 右手の指で、宙に浮く結晶のかけらを動かす
+  const aim = ctx.puzzleAim || V(0.2, 0.1, 1);
+  p.R.up = V(-0.1, -0.55, 0.65);
+  p.R.low = lerpArr(V(0.3, 0.25, 1), aim, 0.7);
+  p.L.up = V(0.25, -0.8, 0.4);
+  p.L.low = V(-0.25, -0.05, 1);
+  p.head = [0.18, ctx.puzzleYaw * 0.5, 0];
+  p.curlR = 0.55;
+  return { pose: p, w: envelope(u, ACTIONS.puzzle, 1.0, 1.4) };
+}
+
+// ---------- 仮のキャラ（人型の骨で組んだマネキン） ----------
+export function buildPlaceholderRig(env) {
+  T = env.T;
+  const { mesh, std, brassMat, COLORS, LAYOUT } = env;
+  const root = new T.Group();
+  const bones = {};
+  const node = (name, parent, x, y, z) => {
+    const g = new T.Group();
+    g.name = name;
+    g.position.set(x, y, z);
+    parent.add(g);
+    bones[name] = g;
+    return g;
+  };
+  const coat = std(COLORS.coat, { roughness: 0.75 });
+  const skin = std(COLORS.skin, { roughness: 0.65 });
+  const hair = std(COLORS.hair, { roughness: 0.5 });
+  const hips = node('hips', root, 0, LAYOUT.seatHip, 0);
+  const spine = node('spine', hips, 0, 0.08, 0);
+  const chest = node('chest', spine, 0, 0.2, 0);
+  const neck = node('neck', chest, 0, 0.3, 0);
+  const head = node('head', neck, 0, 0.08, 0);
+
+  const torso = mesh(new T.CapsuleGeometry(0.15, 0.3, 6, 16), coat, 0, 0.08, 0);
+  torso.scale.set(1.15, 1, 0.78);
+  chest.add(torso);
+  // チャイナ襟と白いインナー、真鍮のボタン
+  chest.add(mesh(new T.CylinderGeometry(0.06, 0.07, 0.05, 16), coat, 0, 0.3, 0));
+  chest.add(mesh(new T.BoxGeometry(0.06, 0.18, 0.02), std(COLORS.inner), 0, 0.16, 0.112));
+  for (let i = 0; i < 3; i++) chest.add(mesh(new T.SphereGeometry(0.009, 8, 6), brassMat(), 0.05, 0.2 - i * 0.07, 0.11));
+
+  head.add(mesh(new T.CylinderGeometry(0.04, 0.045, 0.08, 12), skin, 0, 0.02, 0));
+  const face = mesh(new T.SphereGeometry(0.105, 24, 18), skin, 0, 0.15, 0);
+  face.scale.set(0.92, 1.08, 0.98);
+  head.add(face);
+  // 髪：頭の後ろと上をおおう半球＋後ろのお団子＋両サイドの長い前髪（毛先だけミント）
+  const cap = mesh(new T.SphereGeometry(0.113, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hair, 0, 0.16, -0.012);
+  cap.rotation.x = -0.55;
+  head.add(cap);
+  head.add(mesh(new T.SphereGeometry(0.05, 14, 10), hair, 0, 0.23, -0.1));
+  [-1, 1].forEach((sx) => {
+    const lock = mesh(new T.BoxGeometry(0.028, 0.15, 0.03), hair, sx * 0.088, 0.1, 0.04);
+    lock.rotation.z = sx * 0.08;
+    head.add(lock);
+    head.add(mesh(new T.BoxGeometry(0.026, 0.04, 0.028), std(COLORS.hairTip, { roughness: 0.5 }), sx * 0.092, 0.01, 0.04));
+    head.add(mesh(new T.SphereGeometry(0.012, 10, 8), std(COLORS.eye, { roughness: 0.2 }), sx * 0.036, 0.16, 0.095));
+  });
+  // 左目の下のほくろと、紫に光る小さな石のピアス
+  head.add(mesh(new T.SphereGeometry(0.003, 6, 4), std(0x3a2418), 0.04, 0.125, 0.098));
+  head.add(mesh(new T.SphereGeometry(0.008, 8, 6), new T.MeshBasicMaterial({ color: 0xb08aff }), 0.098, 0.11, 0.0));
+
+  // 腕（両腕を横に広げた形が基準。左は +X、右は -X へ伸びる）
+  [['left', 1], ['right', -1]].forEach(([side, sx]) => {
+    const up = node(side + 'UpperArm', chest, sx * 0.17, 0.27, 0);
+    const upMesh = mesh(new T.CapsuleGeometry(0.045, 0.2, 4, 10), coat, sx * 0.135, 0, 0);
+    upMesh.rotation.z = Math.PI / 2;
+    up.add(upMesh);
+    const low = node(side + 'LowerArm', up, sx * 0.27, 0, 0);
+    const lowMesh = mesh(new T.CapsuleGeometry(0.038, 0.18, 4, 10), coat, sx * 0.12, 0, 0);
+    lowMesh.rotation.z = Math.PI / 2;
+    low.add(lowMesh);
+    // 袖口（歯車の刺繍の代わりに真鍮の細い輪）
+    const cuff = mesh(new T.TorusGeometry(0.04, 0.006, 6, 16), brassMat(), sx * 0.2, 0, 0);
+    cuff.rotation.y = Math.PI / 2;
+    low.add(cuff);
+    const hand = node(side + 'Hand', low, sx * 0.24, 0, 0);
+    const handMesh = mesh(new T.SphereGeometry(0.04, 12, 10), skin, sx * 0.035, 0, 0);
+    handMesh.scale.set(1.25, 0.7, 1);
+    hand.add(handMesh);
+  });
+  return {
+    root: root,
+    bone: (name) => bones[name] || null,
+    isVrm: false,
+    fit: { eye: LAYOUT.seatHip + 0.08 + 0.2 + 0.3 + 0.08 + 0.16, headTop: LAYOUT.seatHip + 0.08 + 0.2 + 0.3 + 0.08 + 0.29 }
+  };
+}
+
+// VRM のための入れ物（正規化された骨を名前で引く）
+export function vrmRig(vrm) {
+  const h = vrm.humanoid;
+  return { root: vrm.scene, bone: (name) => h.getNormalizedBoneNode(name), isVrm: true, vrm: vrm };
+}
+
+// ---------- 動き本体 ----------
+export function createMotion(env) {
+  T = env.T;
+  const { scene, mesh, std, brassMat, COLORS, LAYOUT } = env;
+  const M = {
+    rig: null, act: null, overlay: null, freeNext: 0, lastFree: '', t: 0,
+    kind: 'write', phase: 'free', props: {}, pcShow: 0, particles: null, starList: [],
+    ring: null, timerFlash: 0, timerReady: true, puzzle: null, wasPc: false, wasWrite: false
+  };
+  const tmpQ = new T.Quaternion();
+  const tmpQ2 = new T.Quaternion();
+  const tmpV = new T.Vector3();
+  const tmpV2 = new T.Vector3();
+  const euler = new T.Euler();
+
+  // キャラの位置・向きの枠（机の上の物はキャラから見た位置で置く）
+  const frame = new T.Group();
+  frame.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
+  frame.rotation.y = LAYOUT.charYaw;
+  scene.add(frame);
+  M.frame = frame;
+
+  // ---- パソコンの作業：紫の魔法陣・水色のホログラムの画面とキーボード ----
+  const additive = (color, opacity) => new T.MeshBasicMaterial({ color: color, transparent: true, opacity: opacity, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+  const canvasTex = (w, h, draw) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const tex = new T.CanvasTexture(c);
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.userData = { canvas: c };
+    return tex;
+  };
+  const circleTex = canvasTex(256, 256, (g) => {
+    g.strokeStyle = 'rgba(180,140,255,0.95)';
+    g.lineWidth = 4;
+    g.beginPath(); g.arc(128, 128, 118, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(128, 128, 96, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(128, 128, 40, 0, Math.PI * 2); g.stroke();
+    for (let k = 0; k < 2; k++) {
+      g.beginPath();
+      for (let i = 0; i <= 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + k * Math.PI / 3;
+        const x = 128 + Math.cos(a) * 96, y = 128 + Math.sin(a) * 96;
+        if (i) g.lineTo(x, y); else g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(210,180,255,0.9)';
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      g.save(); g.translate(128 + Math.cos(a) * 107, 128 + Math.sin(a) * 107); g.rotate(a);
+      g.fillRect(-4, -2, 8, 4); g.fillRect(-1, -5, 2, 10);
+      g.restore();
+    }
+  });
+  const pc = new T.Group();
+  const circle = mesh(new T.PlaneGeometry(0.46, 0.46), new T.MeshBasicMaterial({ map: circleTex, color: 0xb48cff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }), 0, LAYOUT.deskTop + 0.004, 0.42);
+  circle.rotation.x = -Math.PI / 2;
+  pc.add(circle);
+  // 画面（キャラの方を向く。カメラからは裏が見えるので、字を左右反対に描いて読めるようにする）
+  const screenTex = canvasTex(256, 160, () => {});
+  const screen = mesh(new T.PlaneGeometry(0.36, 0.225), new T.MeshBasicMaterial({ map: screenTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + 0.28, 0.52);
+  screen.rotation.y = Math.PI;
+  screen.rotation.x = 0.22;
+  pc.add(screen);
+  const frameLine = mesh(new T.PlaneGeometry(0.37, 0.235), additive(COLORS.cyan, 0.08), 0, 0, -0.001);
+  screen.add(frameLine);
+  const keysTex = canvasTex(256, 96, (g, w, h) => {
+    g.strokeStyle = 'rgba(110,232,255,0.9)';
+    g.lineWidth = 2;
+    g.strokeRect(3, 3, w - 6, h - 6);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 12; c++) g.strokeRect(10 + c * 20, 10 + r * 20, 15, 14);
+  });
+  const keyboard = mesh(new T.PlaneGeometry(0.32, 0.12), new T.MeshBasicMaterial({ map: keysTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + 0.008, 0.34);
+  keyboard.rotation.x = -Math.PI / 2;
+  pc.add(keyboard);
+  pc.visible = false;
+  frame.add(pc);
+  M.props.pc = { group: pc, circle, screen, keyboard, screenTex, lines: [], lastLine: 0 };
+
+  function drawScreen(t) {
+    const P = M.props.pc;
+    if (t - P.lastLine < 0.45) return;
+    P.lastLine = t;
+    if (P.lines.length > 7) P.lines.shift();
+    P.lines.push(0.25 + Math.random() * 0.65);
+    const c = P.screenTex.userData.canvas;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    g.save();
+    g.translate(c.width, 0); g.scale(-1, 1);   // 裏から見るので左右反対に
+    g.fillStyle = 'rgba(40,170,210,0.18)';
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = 'rgba(120,236,255,0.9)';
+    g.lineWidth = 3;
+    g.strokeRect(2, 2, c.width - 4, c.height - 4);
+    g.fillStyle = 'rgba(150,240,255,0.95)';
+    P.lines.forEach((len, i) => g.fillRect(16 + (i % 3 === 1 ? 14 : 0), 18 + i * 17, (c.width - 40) * len, 7));
+    // 打っている所（点滅する四角）
+    if (Math.floor(t * 2) % 2 === 0) g.fillRect(16 + (c.width - 40) * P.lines[P.lines.length - 1] + 4, 18 + (P.lines.length - 1) * 17, 8, 8);
+    g.restore();
+    P.screenTex.needsUpdate = true;
+  }
+
+  // ---- 書く作業：羊皮紙・真鍮のインク壺（インクは黒）・羽根ペン（右手に持つ） ----
+  const write = new T.Group();
+  const paper = mesh(new T.PlaneGeometry(0.26, 0.34), std(0xe8d9b5, { roughness: 0.95, side: T.DoubleSide }), 0.02, LAYOUT.deskTop + 0.003, 0.4);
+  paper.rotation.x = -Math.PI / 2;
+  paper.rotation.z = 0.12;
+  write.add(paper);
+  // 紙の文字（黒いインクの線）
+  const inkTex = canvasTex(128, 168, (g, w, h) => {
+    g.fillStyle = 'rgba(20,16,14,0.85)';
+    for (let i = 0; i < 9; i++) g.fillRect(12, 14 + i * 16, (w - 30) * (0.5 + ((i * 37) % 10) / 20), 3);
+  });
+  const ink = mesh(new T.PlaneGeometry(0.24, 0.32), new T.MeshBasicMaterial({ map: inkTex, transparent: true, depthWrite: false }), 0, 0, 0.001);
+  paper.add(ink);
+  const well = new T.Group();
+  well.position.set(-0.2, LAYOUT.deskTop, 0.3);
+  well.add(mesh(new T.CylinderGeometry(0.032, 0.038, 0.045, 20), brassMat(), 0, 0.0225, 0));
+  well.add(mesh(new T.CylinderGeometry(0.016, 0.02, 0.012, 16), brassMat(), 0, 0.05, 0));
+  const inkTop = mesh(new T.CircleGeometry(0.014, 16), std(0x050505, { roughness: 0.1 }), 0, 0.0565, 0);
+  inkTop.rotation.x = -Math.PI / 2;
+  well.add(inkTop);
+  write.add(well);
+  write.visible = false;
+  frame.add(write);
+  // 羽根ペン（右手の骨に付ける。持つ所が手、ペン先が下・前）
+  const quill = new T.Group();
+  const shaft = mesh(new T.CylinderGeometry(0.0025, 0.0015, 0.17, 6), std(0xd8cfc0, { roughness: 0.6 }), 0, 0.06, 0);
+  quill.add(shaft);
+  quill.add(mesh(new T.ConeGeometry(0.003, 0.02, 6), std(0x1a1a1a), 0, -0.035, 0).rotateX(Math.PI));
+  const feather = mesh(new T.PlaneGeometry(0.035, 0.12), std(0xf4f0e6, { roughness: 0.8, side: T.DoubleSide }), 0.012, 0.1, 0);
+  feather.rotation.z = -0.15;
+  quill.add(feather);
+  quill.visible = false;
+  M.props.write = { group: write, quill: quill };
+
+  // ---- 腕の計器時計（左の手首。段階5で本番の形に差し替え） ----
+  const watch = new T.Group();
+  watch.add(mesh(new T.CylinderGeometry(0.022, 0.022, 0.009, 20), brassMat()));
+  const watchFace = mesh(new T.CircleGeometry(0.017, 20), new T.MeshBasicMaterial({ color: 0x18223a }), 0, 0.0047, 0);
+  watchFace.rotation.x = -Math.PI / 2;
+  watch.add(watchFace);
+  const needle = mesh(new T.BoxGeometry(0.002, 0.001, 0.014), new T.MeshBasicMaterial({ color: 0xffc070 }), 0, 0.0052, 0.004);
+  watch.add(needle);
+  M.props.watch = { group: watch, face: watchFace };
+
+  // ---- 光の輪（開始）・星（完了）・光の粒（ホログラムが消える） ----
+  const ring = mesh(new T.TorusGeometry(0.035, 0.004, 8, 32), additive(COLORS.cyan, 0.95));
+  ring.visible = false;
+  scene.add(ring);
+  M.ring = { mesh: ring, from: new T.Vector3(), to: new T.Vector3() };
+
+  const starTex = canvasTex(64, 64, (g) => {
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255,255,240,1)');
+    grad.addColorStop(0.4, 'rgba(255,230,150,0.7)');
+    grad.addColorStop(1, 'rgba(255,200,100,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const r = i % 2 ? 12 : 30;
+      g.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+    }
+    g.fill();
+  });
+  M.starMat = new T.SpriteMaterial({ map: starTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
+
+  const N = 140;
+  const pg = new T.BufferGeometry();
+  pg.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3), 3));
+  const pts = new T.Points(pg, new T.PointsMaterial({ color: COLORS.cyan, size: 0.012, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+  pts.visible = false;
+  pts.frustumCulled = false;
+  scene.add(pts);
+  M.particles = { pts, vel: new Float32Array(N * 3), t0: -1, N };
+
+  // ---- 結晶のパズル（空き時間。宙に浮くかけらを指で組み替え、そろうと光る。仮の形） ----
+  const puz = new T.Group();
+  puz.position.set(0.02, LAYOUT.deskTop + 0.24, 0.42);
+  const shardMat = () => new T.MeshStandardMaterial({ color: 0xd9ccff, emissive: COLORS.purple, emissiveIntensity: 0.15, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 });
+  const shards = [];
+  for (let i = 0; i < 6; i++) {
+    const m = mesh(new T.TetrahedronGeometry(0.022, 0), shardMat());
+    const a = (i / 6) * Math.PI * 2;
+    m.userData.slot = new T.Vector3(Math.cos(a) * 0.035, (i % 2 ? 0.012 : -0.012), Math.sin(a) * 0.035);
+    m.userData.slotRot = new T.Euler(0.6, a, 0.3);
+    m.userData.scatter = new T.Vector3(Math.cos(a * 1.7 + 1) * 0.09, Math.sin(a * 2.3) * 0.05, Math.sin(a * 1.3 + 2) * 0.07);
+    shards.push(m);
+    puz.add(m);
+  }
+  const glow = new T.PointLight(0xb48cff, 0, 0.8, 2);
+  puz.add(glow);
+  puz.visible = false;
+  frame.add(puz);
+  M.puzzle = { group: puz, shards, glow };
+
+  // ---------- 骨を動かす ----------
+  const REST_DIR = { left: new T.Vector3(1, 0, 0), right: new T.Vector3(-1, 0, 0) };
+  const targets = {};
+
+  function qEuler(e) {
+    euler.set(e[0], e[1], e[2], 'XYZ');
+    return new T.Quaternion().setFromEuler(euler);
+  }
+
+  function setTargets(p) {
+    const rig = M.rig;
+    let spineQ = qEuler(p.spine);
+    let chestQ = qEuler(p.chest);
+    if (!rig.bone('chest')) { spineQ = spineQ.multiply(chestQ); chestQ = new T.Quaternion(); }
+    targets.spine = spineQ;
+    targets.chest = chestQ;
+    targets.neck = qEuler(p.neck);
+    targets.head = qEuler(p.head);
+    const chain = spineQ.clone().multiply(chestQ);
+    [['left', p.L], ['right', p.R]].forEach(([side, a]) => {
+      const rest = REST_DIR[side];
+      const up = tmpV.set(a.up[0], a.up[1], a.up[2]).normalize().applyQuaternion(tmpQ.copy(chain).invert());
+      const upQ = new T.Quaternion().setFromUnitVectors(rest, up);
+      const low = tmpV2.set(a.low[0], a.low[1], a.low[2]).normalize().applyQuaternion(tmpQ2.copy(chain).multiply(upQ).invert());
+      targets[side + 'UpperArm'] = upQ;
+      targets[side + 'LowerArm'] = new T.Quaternion().setFromUnitVectors(rest, low);
+      targets[side + 'Hand'] = qEuler(a.hand);
+    });
+    M.curl = { left: p.curlL, right: p.curlR };
+  }
+
+  function applyTargets(dt) {
+    const k = 1 - Math.exp(-dt * 11);
+    Object.keys(targets).forEach((name) => {
+      const b = M.rig.bone(name);
+      if (b) b.quaternion.slerp(targets[name], k);
+    });
+    // 指を軽く曲げる（.vrm だけ。仮のキャラには指がない）
+    if (M.rig.isVrm) {
+      ['left', 'right'].forEach((side) => {
+        const c = M.curl[side] || 0;
+        const sgn = side === 'left' ? -1 : 1;
+        ['Index', 'Middle', 'Ring', 'Little'].forEach((f) => ['Proximal', 'Intermediate', 'Distal'].forEach((j) => {
+          const b = M.rig.bone(side + f + j);
+          if (b) { b.rotation.set(0, 0, 0); b.rotation.z = sgn * c * 0.9; }
+        }));
+        const th = M.rig.bone(side + 'ThumbProximal') || M.rig.bone(side + 'ThumbMetacarpal');
+        if (th) th.rotation.set(0, sgn * -c * 0.4, 0);
+      });
+    }
+  }
+
+  // キャラから見た向き・位置（ワールド → キャラの枠）
+  function toLocal(world) {
+    return frame.worldToLocal(world.clone());
+  }
+
+  function bonePos(name, out) {
+    const b = M.rig && M.rig.bone(name);
+    if (!b) return null;
+    return b.getWorldPosition(out || new T.Vector3());
+  }
+
+  // ---------- できごと ----------
+  function play(name, opt) {
+    if (!ACTIONS[name]) return;
+    if (name === 'glance') { M.overlay = { name, u: 0 }; return; }
+    // 開始・完了・エラーは、空き時間の動きより優先
+    M.act = { name, u: 0, opt: opt || {}, fired: {} };
+    if (name === 'start') { M.timerReady = false; }
+    if (name === 'done') { hidePc(true); M.wasWrite = false; }
+  }
+
+  function hidePc(burst) {
+    const P = M.props.pc;
+    if (burst && P.group.visible && M.pcShow > 0.3) burstFrom([P.screen, P.keyboard, P.circle]);
+    P.group.visible = false;
+    M.pcShow = 0;
+  }
+
+  // 光の粒：画面とキーボードの上の点から、上へふわっと消える
+  function burstFrom(objs) {
+    const Pa = M.particles;
+    const pos = Pa.pts.geometry.attributes.position.array;
+    for (let i = 0; i < Pa.N; i++) {
+      const o = objs[i % objs.length];
+      o.updateMatrixWorld(true);
+      const w = o.geometry.parameters.width, h = o.geometry.parameters.height;
+      tmpV.set((Math.random() - 0.5) * w, (Math.random() - 0.5) * h, 0).applyMatrix4(o.matrixWorld);
+      pos[i * 3] = tmpV.x; pos[i * 3 + 1] = tmpV.y; pos[i * 3 + 2] = tmpV.z;
+      Pa.vel[i * 3] = (Math.random() - 0.5) * 0.08;
+      Pa.vel[i * 3 + 1] = 0.08 + Math.random() * 0.14;
+      Pa.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.08;
+    }
+    Pa.pts.geometry.attributes.position.needsUpdate = true;
+    Pa.t0 = M.t;
+    Pa.pts.visible = true;
+  }
+
+  function spawnStar(from) {
+    const s = new T.Sprite(M.starMat.clone());
+    s.position.copy(from);
+    s.scale.setScalar(0.03);
+    s.userData = { t0: M.t, from: from.clone() };
+    scene.add(s);
+    M.starList.push(s);
+  }
+
+  // ---------- 毎コマ ----------
+  function update(t, dt, d, ctx) {
+    M.t = t;
+    if (!M.rig) return;
+    const phase = d.phase || 'free';
+    const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
+    M.phase = phase;
+    M.kind = kind;
+
+    // 空き時間の動き（できごとの動きがないときだけ選ぶ）
+    if (phase === 'free') {
+      if (!M.act && t >= M.freeNext) {
+        const longFree = !(d.freeMin != null && d.freeMin <= FREE_SHORT_MIN);
+        const pool = longFree ? ['stretch', 'window', 'puzzle', 'puzzle'] : ['stretch', 'window'];
+        const choices = pool.filter((x) => x !== M.lastFree);
+        const pick = d.freeAct || choices[Math.floor(Math.random() * choices.length)];
+        M.lastFree = pick;
+        play(pick);
+        M.freeNext = Infinity;
+      }
+    } else if (M.act && ['stretch', 'window', 'puzzle'].indexOf(M.act.name) >= 0 && !M.act.opt.forced) {
+      M.act = null;   // 作業が始まったら空き時間の動きはやめる
+    }
+
+    // 基本の形
+    let base;
+    if (phase === 'work') base = kind === 'pc' ? poseTyping(t) : poseWriting(t);
+    else if (phase === 'sleep') base = poseSleep();
+    else base = poseRest();
+    // 息（胸がほんの少し動く）
+    base.chest[0] += Math.sin(t * 1.6) * 0.012;
+
+    // できごとの形を重ねる
+    let pose = base;
+    const a = M.act;
+    if (a) {
+      a.u += dt;
+      const dur = ACTIONS[a.name];
+      let r = null;
+      if (a.name === 'start') r = poseStart(a.u, ctx);
+      else if (a.name === 'done') r = poseDone(a.u);
+      else if (a.name === 'error') r = poseError(a.u);
+      else if (a.name === 'stretch') r = poseStretch(a.u);
+      else if (a.name === 'window') r = poseWindow(a.u, ctx);
+      else if (a.name === 'puzzle') r = posePuzzle(a.u, Object.assign({}, ctx, puzzleAim(a.u)));
+      if (r) pose = blendPose(base, r.pose, r.w);
+      actionEffects(a, ctx);
+      if (a.u >= dur) {
+        M.act = null;
+        if (a.name === 'start') M.timerReady = true;
+        if (phase === 'free') M.freeNext = t + FREE_GAP[0] + Math.random() * (FREE_GAP[1] - FREE_GAP[0]);
+        M.puzzle.group.visible = false;
+      }
+    }
+    // ちらっとこちらを見る（首から上だけ重ねる）
+    if (M.overlay) {
+      M.overlay.u += dt;
+      const w = envelope(M.overlay.u, ACTIONS.glance, 0.25, 0.5);
+      pose = clonePose(pose);
+      pose.head = lerpArr(pose.head, [0.02, ctx.camYaw * 0.55, 0], w);
+      pose.neck = lerpArr(pose.neck, [0, ctx.camYaw * 0.25, 0], w);
+      if (M.overlay.u >= ACTIONS.glance) M.overlay = null;
+    }
+    setTargets(pose);
+    applyTargets(dt);
+
+    // 道具を出す・しまう
+    const startBusy = M.act && M.act.name === 'start';
+    const doneBusy = M.act && M.act.name === 'done';
+    const wantPc = phase === 'work' && kind === 'pc' && !startBusy && !doneBusy;
+    const P = M.props.pc;
+    if (wantPc) {
+      if (!P.group.visible) { P.group.visible = true; M.pcShow = 0; }
+      M.pcShow = Math.min(1.2, M.pcShow + dt);
+      const c = smooth01(M.pcShow / 0.45);
+      const s = smooth01((M.pcShow - 0.35) / 0.6);
+      P.circle.scale.setScalar(Math.max(0.001, c));
+      P.circle.rotation.z = t * 0.25;
+      P.circle.material.opacity = 0.55 + Math.sin(t * 1.8) * 0.15;
+      P.screen.scale.set(Math.max(0.001, s), Math.max(0.001, s), 1);
+      P.screen.position.y = LAYOUT.deskTop + 0.08 + 0.2 * s;
+      P.keyboard.scale.set(Math.max(0.001, s), Math.max(0.001, s), 1);
+      drawScreen(t);
+    } else if (P.group.visible) {
+      hidePc(true);
+    }
+    const wantWrite = phase === 'work' && kind === 'write' && !startBusy && !doneBusy;
+    M.props.write.group.visible = wantWrite;
+    M.props.write.quill.visible = wantWrite;
+
+    // 光の粒
+    const Pa = M.particles;
+    if (Pa.pts.visible) {
+      const age = t - Pa.t0;
+      const pos = Pa.pts.geometry.attributes.position.array;
+      for (let i = 0; i < Pa.N * 3; i++) pos[i] += Pa.vel[i] * dt;
+      Pa.pts.geometry.attributes.position.needsUpdate = true;
+      Pa.pts.material.opacity = Math.max(0, 1 - age / 1.3);
+      if (age > 1.3) Pa.pts.visible = false;
+    }
+    // 星（手首から上がって消える）
+    M.starList = M.starList.filter((s) => {
+      const age = t - s.userData.t0;
+      s.position.set(s.userData.from.x + Math.sin(age * 3) * 0.02, s.userData.from.y + age * 0.32, s.userData.from.z);
+      s.scale.setScalar(0.03 + Math.sin(Math.min(1, age) * Math.PI) * 0.02);
+      s.material.opacity = Math.max(0, 1 - Math.max(0, age - 0.8) / 1.0);
+      s.material.rotation = age * 1.5;
+      if (age > 1.8) { scene.remove(s); s.material.dispose(); return false; }
+      return true;
+    });
+    // 腕の計器時計の針（ゆっくり回る）
+    needle.rotation.y = -t * 0.8;
+  }
+
+  // パズル：右手がいま動かしているかけら
+  function puzzleAim(u) {
+    const Z = M.puzzle;
+    const idx = Math.min(5, Math.max(0, Math.floor((u - 2.5) / 1.4)));
+    const s = Z.shards[idx];
+    if (!s || !Z.group.visible || !M.rig) return {};
+    const sh = bonePos('rightUpperArm', new T.Vector3());
+    const p = s.getWorldPosition(new T.Vector3());
+    if (!sh) return {};
+    const dir = toLocal(p).sub(toLocal(sh)).normalize();
+    return { puzzleAim: [dir.x, dir.y, dir.z], puzzleYaw: Math.atan2(dir.x, dir.z) };
+  }
+
+  // できごとの中で起きること（光の輪・星・パズル）
+  function actionEffects(a, ctx) {
+    const R = M.ring;
+    if (a.name === 'start') {
+      const watchPos = M.props.watch.group.getWorldPosition(new T.Vector3());
+      M.props.watch.face.material.color.setHex(a.u > 0.5 && a.u < 1.5 ? 0x3aa8c8 : 0x18223a);
+      if (a.u >= 1.0 && a.u < 1.5) {
+        R.mesh.visible = true;
+        R.mesh.position.copy(watchPos).add(tmpV.set(0, 0.04, 0));
+        R.mesh.scale.setScalar(smooth01((a.u - 1.0) / 0.3) * 1.2 + 0.01);
+        R.mesh.quaternion.copy(ctx.camQuat);
+        R.from.copy(R.mesh.position);
+      } else if (a.u >= 1.5 && a.u < 2.2) {
+        const f = smooth01((a.u - 1.5) / 0.7);
+        R.to.copy(ctx.timerPos).add(tmpV.set(0, 0.06, 0));
+        const mid = R.from.clone().lerp(R.to, 0.5).add(tmpV.set(0, 0.12, 0));
+        // 弧を描いて飛ぶ
+        const p1 = R.from.clone().lerp(mid, f), p2 = mid.clone().lerp(R.to, f);
+        R.mesh.position.copy(p1.lerp(p2, f));
+        R.mesh.scale.setScalar(1.2 - f * 0.6);
+        R.mesh.rotation.x += 0.2;
+      } else if (a.u >= 2.2 && !a.fired.flash) {
+        a.fired.flash = true;
+        R.mesh.visible = false;
+        M.timerFlash = 1;
+        M.timerReady = true;
+      }
+    }
+    if (a.name === 'done' && a.u > 0.9 && !a.fired.star) {
+      a.fired.star = true;
+      const p = bonePos('rightHand', new T.Vector3());
+      if (p) spawnStar(p.add(tmpV.set(0, 0.05, 0)));
+    }
+    if (a.name === 'puzzle') {
+      const Z = M.puzzle;
+      Z.group.visible = a.u > 0.6 && a.u < ACTIONS.puzzle - 0.4;
+      const show = smooth01((a.u - 0.6) / 0.8) * (1 - smooth01((a.u - (ACTIONS.puzzle - 1.6)) / 1.2));
+      Z.shards.forEach((s, i) => {
+        // i 番目のかけらは 2.5+1.4i 秒から指で動かされて、決まった場所へ
+        const f = smooth01((a.u - (2.5 + i * 1.4)) / 1.1);
+        const bob = Math.sin(M.t * 1.3 + i) * 0.006 * (1 - f);
+        s.position.copy(s.userData.scatter).lerp(s.userData.slot, f);
+        s.position.y += bob;
+        s.rotation.set(M.t * 0.4 + i, M.t * 0.3 + i * 2, 0);
+        if (f >= 1) s.rotation.copy(s.userData.slotRot);
+        s.material.opacity = 0.85 * show;
+      });
+      // そろうと光る
+      const done = smooth01((a.u - 11.4) / 0.6) * (1 - smooth01((a.u - 14.2) / 1.2));
+      Z.shards.forEach((s) => { s.material.emissiveIntensity = 0.15 + done * 1.6; });
+      Z.glow.intensity = done * 1.2;
+      Z.group.rotation.y = done > 0 ? M.t * 0.8 : 0;
+    }
+  }
+
+  function setRig(rig) {
+    if (M.rig && M.rig.root && !M.rig.isVrm) { /* 仮のキャラは room3d.js が出し入れする */ }
+    M.rig = rig;
+    Object.keys(targets).forEach((k) => delete targets[k]);
+    // 計器時計は左手、羽根ペンは右手の骨に付ける
+    const lh = rig.bone('leftHand');
+    const rh = rig.bone('rightHand');
+    if (lh) {
+      lh.add(M.props.watch.group);
+      M.props.watch.group.position.set(-0.025, 0.028, 0);
+      M.props.watch.group.rotation.set(0, 0, 0);
+    }
+    if (rh) {
+      rh.add(M.props.write.quill);
+      // ペン先は手の先の下・少し前、上の羽根は腕の方へ
+      M.props.write.quill.position.set(-0.07, -0.02, 0.025);
+      M.props.write.quill.rotation.set(0.5, 0, -0.9);
+    }
+  }
+
+  return {
+    setRig: setRig,
+    update: update,
+    play: play,
+    tap: () => play('glance'),
+    timerFlash: () => { const v = M.timerFlash; M.timerFlash = Math.max(0, M.timerFlash - 0.05); return v; },
+    timerReady: () => M.timerReady,
+    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible })
+  };
+}

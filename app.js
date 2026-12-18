@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v32（3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v33（机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。作業の種類はタイトルの言葉から（仮）。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v32';
+  const APP_BUILD = 'v33';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -813,6 +813,7 @@
         showToast(err.message || '更新に失敗しました。', { isError: true });
         speak('error', {});
         if (window.FGStage && window.FGStage.react) window.FGStage.react('error');
+        roomEvent('error');
       }
       renderAll();
     } finally {
@@ -1042,6 +1043,7 @@
     } catch (err) {
       if (!err.isAuthError) {
         showToast(err.message || fallbackErr, { isError: true });
+        roomEvent('error');
       }
     } finally {
       state.busy = false;
@@ -2451,6 +2453,12 @@
 
   window.FGRoomOnError = (msg) => showToast(msg, { isError: true });
 
+  // v33：机の場面のできごと（start 作業開始／done 完了／error 通信エラー）。3Dでないときは何もしない
+  function roomEvent(name) {
+    if (!roomOn() || !window.FGRoom || !window.FGRoom.event) return;
+    window.FGRoom.event(name);
+  }
+
   function roomSetVisible() {
     const on = state.activeTab === 'now' && roomOn() && document.body.classList.contains('home-live');
     if (!on) {
@@ -2521,9 +2529,26 @@
     else if (beforeStart) phase = 'before';
     else if (running.length > 0) phase = 'work';
     const d = { phase: phase, paused: paused };
+    // v33：空き時間の長さ（次の予定まで。10分以下なら短い動きだけ）
+    if (phase === 'free' && model.nextBlock) d.freeMin = Math.max(0, (blockStartMs(state.date, model.nextBlock.startMinutes) - model.nowMs) / 60000);
+    // v33：作業が始まった・終わったときの動き（開いた直後と、ほかの日を見ているときは出さない）
+    const runIds = model.isToday ? running.map((b) => b.id) : null;
+    if (runIds && room.prevRunIds && room.prevDate === state.date) {
+      const ended = room.prevRunIds.filter((id) => runIds.indexOf(id) < 0 && (state.blocks.find((b) => b.id === id) || {}).status === 'done');
+      const started = runIds.filter((id) => room.prevRunIds.indexOf(id) < 0);
+      if (ended.length) {
+        roomEvent('done');
+        if (started.length) setTimeout(() => roomEvent('start'), 4000);
+      } else if (started.length) {
+        roomEvent('start');
+      }
+    }
+    room.prevRunIds = runIds;
+    room.prevDate = state.date;
     if (phase === 'work') {
       const b = running[0];
       d.title = b.title;
+      d.taskKey = state.date + ':' + b.id;   // v33：PC か書く作業かを作業ごとにランダムで決める札
       d.endMs = model.nowMs + remainingSecForBlock(b, model.nowMs) * 1000;
       d.totalSec = Math.max(60, (Number(b.durationMinutes) || 0) * 60);
     }
@@ -2594,13 +2619,20 @@
 
   // 確認用の画面：机の場面の状態を1つずつ試す（本物のデータは変えない・何も送らない）
   const ROOM_PREVIEW_STATES = [
-    ['work', '作業中（残り25分）', { phase: 'work', title: '数学Ⅱ 演習', remainSec: 25 * 60, totalSec: 50 * 60 }],
+    ['work', '作業中・書く（残り25分）', { phase: 'work', kind: 'write', title: '数学Ⅱ 演習', remainSec: 25 * 60, totalSec: 50 * 60 }],
+    ['work-pc', '作業中・PC（残り25分）', { phase: 'work', kind: 'pc', title: 'レポート作成', remainSec: 25 * 60, totalSec: 50 * 60 }],
     ['work-short', '作業中（残り1分）', { phase: 'work', title: '英語 長文読解', remainSec: 60, totalSec: 30 * 60 }],
     ['over', '作業中（予定を過ぎた）', { phase: 'work', title: '院試の過去問', remainSec: -4 * 60, totalSec: 60 * 60 }],
     ['paused', '作業中・一時停止中', { phase: 'work', title: '数学Ⅱ 演習', remainSec: 18 * 60, totalSec: 50 * 60, paused: true }],
-    ['free', '空き時間', { phase: 'free' }],
+    ['free-short', '空き時間（10分以下）', { phase: 'free', freeMin: 5 }],
+    ['free', '空き時間（長い）', { phase: 'free', freeMin: 60 }],
     ['before', 'おはようの前', { phase: 'before' }],
     ['sleep', 'おやすみ中', { phase: 'sleep' }]
+  ];
+  // 動きを1回だけ試す（押すとこの画面を閉じて動く）
+  const ROOM_PREVIEW_EVENTS = [
+    ['start', '作業開始'], ['done', '作業完了'], ['error', '通信エラー'], ['glance', 'ちらっと見る'],
+    ['stretch', '伸び'], ['window', '窓の外を見る'], ['puzzle', '結晶のパズル']
   ];
   const ROOM_PREVIEW_TOD = [['morning', '朝'], ['day', '昼'], ['evening', '夕方'], ['night', '夜']];
   const roomPreview = { key: null, tod: null };
@@ -2632,6 +2664,10 @@
         '<div class="room-preview-grid">' +
           ROOM_PREVIEW_STATES.map((x) => '<button type="button" class="btn btn-sm btn-outline' + (roomPreview.key === x[0] ? ' is-on' : '') + '" data-room-state="' + x[0] + '">' + escHtml(x[1]) + '</button>').join('') +
         '</div>' +
+        '<p class="field-label">動き（1回だけ）</p>' +
+        '<div class="room-preview-grid">' +
+          ROOM_PREVIEW_EVENTS.map((x) => '<button type="button" class="btn btn-sm btn-outline" data-room-event="' + x[0] + '">' + escHtml(x[1]) + '</button>').join('') +
+        '</div>' +
         '<p class="field-label">時間帯（窓の外とランプ）</p>' +
         '<div class="room-preview-grid">' +
           ROOM_PREVIEW_TOD.map((x) => '<button type="button" class="btn btn-sm btn-outline' + (roomPreview.tod === x[0] ? ' is-on' : '') + '" data-room-tod="' + x[0] + '">' + escHtml(x[1]) + '</button>').join('') +
@@ -2640,6 +2676,11 @@
       $('detail-body').querySelectorAll('[data-room-state]').forEach((b) => b.addEventListener('click', () => {
         setRoomPreview(b.getAttribute('data-room-state'), roomPreview.tod);
         draw();
+      }));
+      $('detail-body').querySelectorAll('[data-room-event]').forEach((b) => b.addEventListener('click', () => {
+        const name = b.getAttribute('data-room-event');
+        closeDetailModal();
+        setTimeout(() => loadRoomModule().then((R) => R.event(name)).catch(() => {}), 250);
       }));
       $('detail-body').querySelectorAll('[data-room-tod]').forEach((b) => b.addEventListener('click', () => {
         setRoomPreview(roomPreview.key, b.getAttribute('data-room-tod'));
