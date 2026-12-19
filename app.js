@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v38（おやすみ（ベッドの場面へ移る・右上の「おやすみ」）を 22時に（v37 までは 23時）。v37: 段階3 夜と朝：ベッドの場面（仮の形）・机とベッドの間のカメラの移動・寝る前は本を読み、おやすみで本を閉じてランプを消して眠る・朝は左から光・おはようで起きて着替えて机へ・ドラゴン（仮）・着替え（普段着7着を1週間で回す・寝間着3着・設定の「着替え」・服の .vrm の取り込み。wardrobe.js）・窓の朝昼夕夜の絵・同時に動いている作業ごとに机のタイマー装置を1台ずつ並べ、装置の輪を長押しでその作業を終わる（v36 の半透明の札はやめた）。v36: 机の場面の段階2の残り：キャラの吹き出し（状態が変わったときと集中中以外のタップ）・取り込んだ曲を小さく流す（roomsound.js）・ホログラムのチャイム・授業中と大学・図書館では鳴らさない。キャラは左利き（書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）。同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり）。v35: 新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v39（予定は星座：さんぽ道を夜空の星座に置き換え。午前・午後・夜で星座を1つずつ、予定1つが星1つ。予定の数と星の数が合う本物の星座（1 北極星・2 カストルとポルックス・3 夏の大三角・4 南十字・5 カシオペヤ座・6 冬の大六角形・7 北斗七星・8 オリオン座・9 しし座・11 さそり座）、合う星座がない数は少ない側の星座に「はぐれ星」を足す。済んだ予定の星が灯り（まだ見せていない星は下から昇って灯る）、全部灯ると完成。予定を足す・消すと数の合う星座に入れ替え、灯った星は灯ったまま。編集は今までの時間割。v38: おやすみ（ベッドの場面へ移る・右上の「おやすみ」）を 22時に（v37 までは 23時）。v37: 段階3 夜と朝：ベッドの場面（仮の形）・机とベッドの間のカメラの移動・寝る前は本を読み、おやすみで本を閉じてランプを消して眠る・朝は左から光・おはようで起きて着替えて机へ・ドラゴン（仮）・着替え（普段着7着を1週間で回す・寝間着3着・設定の「着替え」・服の .vrm の取り込み。wardrobe.js）・窓の朝昼夕夜の絵・同時に動いている作業ごとに机のタイマー装置を1台ずつ並べ、装置の輪を長押しでその作業を終わる（v36 の半透明の札はやめた）。v36: 机の場面の段階2の残り：キャラの吹き出し（状態が変わったときと集中中以外のタップ）・取り込んだ曲を小さく流す（roomsound.js）・ホログラムのチャイム・授業中と大学・図書館では鳴らさない。キャラは左利き（書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）。同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり）。v35: 新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v38';
+  const APP_BUILD = 'v39';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -59,7 +59,7 @@
     email: null,
     expiresAt: null,
 
-    activeTab: 'now', // 'now'（キャンプ） | 'timeline'（さんぽ道） | 'lab'（研究所）
+    activeTab: 'now', // 'now'（キャンプ） | 'timeline'（予定：v39 星座。v26〜v38 はさんぽ道） | 'lab'（研究所）
     editMode: false,
     dragMode: 'push', // 'push' | 'overlap'
     timelineZoom: 1, // 1.0 .. 4.5 (step 0.25)
@@ -1813,7 +1813,7 @@
     if (state.activeTab === 'lab') openLab();
     else if (window.FGLab) window.FGLab.setVisible(false);
 
-    // v26：さんぽ道は道を出す。「編集」を押したときだけ今までの時間割（ドラッグ）を出す
+    // v26：予定は道（v39 から星座）を出す。「編集」を押したときだけ今までの時間割（ドラッグ）を出す
     const walk = state.activeTab === 'timeline' && !state.editMode;
     $('panel-timeline').classList.toggle('is-editing', state.editMode);
     document.body.classList.toggle('tl-walk', walk);
@@ -1881,7 +1881,7 @@
       renderHome(model);
     } else if (state.activeTab === 'timeline') {
       renderFullTimeline(model);
-      renderWalk(model);
+      renderStars(model);
       renderStats();
     }
   }
@@ -2290,7 +2290,7 @@
   const PHOTO_ICON = '<path fill="currentColor" fill-rule="evenodd" d="M8.6 4.5h6.8l1.5 2.2h2.6A2.5 2.5 0 0 1 22 9.2v8.3a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5V9.2a2.5 2.5 0 0 1 2.5-2.5h2.6l1.5-2.2ZM12 9a4.2 4.2 0 1 0 0 8.4A4.2 4.2 0 0 0 12 9Zm0 2a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4Z"/>';
   const HOME_NUTS = [
     { id: 'tab-lab', label: '研究所', color: 'purple', icon: '<path d="M9 3h6v2h-1v4.6l5.4 9A2.2 2.2 0 0 1 17.5 22h-11a2.2 2.2 0 0 1-1.9-3.4l5.4-9V5H9V3Zm-1.5 15h9l-2.6-4.4h-3.8L7.5 18Z" fill="currentColor"/>' },
-    { id: 'tab-timeline', label: 'さんぽ道', color: 'green', icon: '<ellipse cx="8" cy="16.5" rx="2.8" ry="3.6" fill="currentColor"/><ellipse cx="16" cy="9" rx="2.8" ry="3.6" fill="currentColor"/><circle cx="5.4" cy="11.6" r="1.2" fill="currentColor"/><circle cx="18.6" cy="4.2" r="1.2" fill="currentColor"/>' },
+    { id: 'tab-timeline', label: '予定', color: 'green', icon: '<ellipse cx="8" cy="16.5" rx="2.8" ry="3.6" fill="currentColor"/><ellipse cx="16" cy="9" rx="2.8" ry="3.6" fill="currentColor"/><circle cx="5.4" cy="11.6" r="1.2" fill="currentColor"/><circle cx="18.6" cy="4.2" r="1.2" fill="currentColor"/>' },
     { id: 'home-btn-settings', label: '設定', color: 'sky', icon: '<path fill="currentColor" fill-rule="evenodd" d="M10.6 2h2.8l.5 2.6c.7.2 1.3.5 1.9.9l2.3-1.4 2 2-1.4 2.3c.4.6.7 1.2.9 1.9l2.6.5v2.8l-2.6.5c-.2.7-.5 1.3-.9 1.9l1.4 2.3-2 2-2.3-1.4c-.6.4-1.2.7-1.9.9l-.5 2.6h-2.8l-.5-2.6c-.7-.2-1.3-.5-1.9-.9l-2.3 1.4-2-2 1.4-2.3c-.4-.6-.7-1.2-.9-1.9L2 13.4v-2.8l2.6-.5c.2-.7.5-1.3.9-1.9L4.1 5.9l2-2 2.3 1.4c.6-.4 1.2-.7 1.9-.9L10.6 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>' },
     { id: 'home-btn-pause', label: '一時停止', color: 'blue', labelId: 'home-pause-label', icon: '<g id="home-pause-ico"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></g>' },
     { id: 'home-btn-sound', label: '音', color: 'orange', labelId: 'home-sound-label', icon: '<g id="home-sound-ico">' + SOUND_ICON_ON + '</g>', onClick: () => openSoundPanel() },
@@ -3355,186 +3355,205 @@
     });
   }
 
-  // ---------- v26：さんぽ道（木の看板・草地の曲がりくねった道・立ち寄り場所） ----------
+  // ---------- v39：予定は星座（さんぽ道を置き換え。午前・午後・夜で星座を1つずつ、予定1つが星1つ） ----------
+  // 予定の数と星の数が合う本物の星座（またはよく知られた星の並び）を使う。済んだ予定の星が灯り、全部灯ると星座ができあがる。
+  // 予定を足したり消したりしたら、数の合う星座に入れ替える（灯るかどうかは予定が済んだかどうかなので、灯った星は灯ったまま）。
+  // 星の位置は枠の中の割合（x 右へ・y 下へ）。並びは線をたどる順で、時刻の早い予定から順に当てる。
+  const STAR_SKIES = {
+    1: { name: '北極星', stars: [[0.5, 0.45]], lines: [] },
+    2: { name: 'カストルとポルックス（ふたご座）', stars: [[0.4, 0.3], [0.58, 0.62]], lines: [[0, 1]] },
+    3: { name: '夏の大三角', stars: [[0.68, 0.16], [0.24, 0.3], [0.5, 0.86]], lines: [[0, 1], [1, 2], [2, 0]] },
+    4: { name: '南十字（みなみじゅうじ座）', stars: [[0.5, 0.1], [0.28, 0.46], [0.72, 0.38], [0.53, 0.9]], lines: [[0, 3], [1, 2]] },
+    5: { name: 'カシオペヤ座', stars: [[0.08, 0.3], [0.3, 0.7], [0.5, 0.44], [0.72, 0.74], [0.92, 0.28]], lines: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+    6: { name: '冬の大六角形', stars: [[0.46, 0.92], [0.2, 0.68], [0.14, 0.34], [0.42, 0.08], [0.78, 0.24], [0.84, 0.62]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]] },
+    7: { name: '北斗七星', stars: [[0.06, 0.3], [0.2, 0.2], [0.34, 0.27], [0.48, 0.36], [0.5, 0.66], [0.84, 0.7], [0.88, 0.36]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]] },
+    8: { name: 'オリオン座', stars: [[0.48, 0.06], [0.26, 0.22], [0.72, 0.26], [0.6, 0.47], [0.5, 0.51], [0.4, 0.55], [0.3, 0.9], [0.76, 0.86]], lines: [[0, 1], [0, 2], [1, 5], [2, 3], [3, 4], [4, 5], [5, 6], [3, 7]] },
+    9: { name: 'しし座', stars: [[0.92, 0.36], [0.84, 0.2], [0.72, 0.26], [0.64, 0.42], [0.62, 0.6], [0.62, 0.84], [0.32, 0.64], [0.07, 0.6], [0.32, 0.42]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 3], [8, 6]] },
+    11: { name: 'さそり座', stars: [[0.88, 0.08], [0.86, 0.24], [0.84, 0.42], [0.7, 0.3], [0.6, 0.36], [0.53, 0.44], [0.48, 0.58], [0.45, 0.73], [0.37, 0.86], [0.2, 0.88], [0.12, 0.7]], lines: [[0, 1], [1, 2], [1, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10]] }
+  };
+  // ちょうど合う星座がない数（10・12 以上）：星の数がいちばん近くて少ない星座に、足りない分の「はぐれ星」を周りに足す
+  const STRAY_SPOTS = [[0.06, 0.92], [0.95, 0.9], [0.96, 0.06], [0.04, 0.06], [0.28, 0.96], [0.7, 0.97], [0.5, 0.03], [0.97, 0.5], [0.03, 0.5], [0.18, 0.06], [0.8, 0.04], [0.12, 0.82]];
+  const STAR_PARTS = [
+    { key: 'am', label: '午前', from: 0, to: 12 * 60 },
+    { key: 'pm', label: '午後', from: 12 * 60, to: 18 * 60 },
+    { key: 'night', label: '夜', from: 18 * 60, to: Infinity }
+  ];
+  const STAR_SEEN_KEY = 'fg_stars_seen_v1';   // 灯るところを見せた予定（日ごと）。済んだのにまだ見せていない星は、開いたときに下から昇って灯る
+  const STAR_RISE_MS = 1600;                  // 昇って灯る動きの長さ。このあいだに描き直しても動きを消さない
+  const starRising = new Map();               // 予定の id または '日付:午前' など → 動きを続ける時刻（ms）
 
-  // 道の上の色（これからの予定）。「生活」はもとの灰色だと済んだ予定と見分けにくいので、さんぽ道だけ藤色にする
-  const WALK_COLORS = { focus: '#e5484d', search: '#f5a524', paper: '#5b8def', break: '#3fb68b', life: '#a77bd6' };
-  const WALK_ROW = 108;     // 立ち寄り場所どうしの縦の間隔（px）
-  const WALK_TOP = 46;      // 道の入口から最初の立ち寄り場所まで
-  const WALK_BOTTOM = 96;   // 最後の立ち寄り場所から道の出口まで（左下の家のどんぐりの分も空ける）
+  function skyFor(n) {
+    if (STAR_SKIES[n]) return { name: STAR_SKIES[n].name, stars: STAR_SKIES[n].stars, lines: STAR_SKIES[n].lines, strays: 0 };
+    const k = Object.keys(STAR_SKIES).map(Number).filter((c) => c < n).sort((a, b) => b - a)[0];
+    const base = STAR_SKIES[k];
+    const extra = n - k;
+    const stars = base.stars.slice();
+    for (let i = 0; i < extra; i++) {
+      const s = STRAY_SPOTS[i % STRAY_SPOTS.length];
+      const lap = Math.floor(i / STRAY_SPOTS.length);   // 12 を超えたら少しずらして重ねない
+      stars.push([Math.min(0.97, s[0] + lap * 0.05), Math.min(0.97, s[1] + lap * 0.04)]);
+    }
+    return { name: base.name, stars: stars, lines: base.lines, strays: extra };
+  }
 
-  function dayOfMonth(dateStr) {
-    return Number(String(dateStr).slice(8, 10)) || parseDateStr(dateStr).getDate();
+  function starPartOf(b) {
+    const m = Number(b.startMinutes) || 0;
+    return STAR_PARTS.find((p) => m >= p.from && m < p.to) || STAR_PARTS[STAR_PARTS.length - 1];
+  }
+
+  function readStarSeen() {
+    try {
+      const o = JSON.parse(localStorage.getItem(STAR_SEEN_KEY) || '{}');
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function writeStarSeen(o) {
+    // 新しい日付の3日分だけ残す
+    const keep = Object.keys(o).sort().slice(-3);
+    const out = {};
+    keep.forEach((k) => { out[k] = o[k]; });
+    try { localStorage.setItem(STAR_SEEN_KEY, JSON.stringify(out)); } catch (e) { /* 入らなくても表示は続ける */ }
   }
 
   function renderWalkSign() {
     const prev = addDays(state.date, -1);
     const next = addDays(state.date, 1);
-    $('walk-sign-text').textContent = dayOfMonth(state.date) + '番道路';
+    $('walk-sign-text').textContent = dateLabel(state.date).replace(/（.*）/, '') + 'の星空';
     $('btn-prev-day').textContent = '‹' + dayOfMonth(prev);
     $('btn-next-day').textContent = dayOfMonth(next) + '›';
     $('btn-prev-day').setAttribute('aria-label', '前の日（' + dateLabel(prev) + '）');
     $('btn-next-day').setAttribute('aria-label', '次の日（' + dateLabel(next) + '）');
   }
 
-  // 立ち寄り場所の横の位置（道の幅に対する割合）。ゆるく左右にうねる
-  function walkX(i) {
-    return 0.5 + 0.27 * Math.sin(i * 1.15 + 0.75);
+  function dayOfMonth(dateStr) {
+    return Number(String(dateStr).slice(8, 10)) || parseDateStr(dateStr).getDate();
   }
 
-  // 点をなめらかに結ぶ（Catmull-Rom → 3次ベジェ）。区間ごとに [p0, c1, c2, p3]
-  function walkSegments(pts) {
-    const segs = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-      segs.push([p1,
-        { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 },
-        { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 },
-        p2]);
-    }
-    return segs;
-  }
+  const STAR_ICON = '<path d="M12 2.6l2.2 6.3 6.7.2-5.3 4.1 1.9 6.4L12 15.8 6.5 19.6l1.9-6.4-5.3-4.1 6.7-.2Z" fill="currentColor"/>';
 
-  function bezAt(s, t) {
-    const u = 1 - t;
-    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
-    const x = a * s[0].x + b * s[1].x + c * s[2].x + d * s[3].x;
-    const y = a * s[0].y + b * s[1].y + c * s[2].y + d * s[3].y;
-    const dx = 3 * u * u * (s[1].x - s[0].x) + 6 * u * t * (s[2].x - s[1].x) + 3 * t * t * (s[3].x - s[2].x);
-    const dy = 3 * u * u * (s[1].y - s[0].y) + 6 * u * t * (s[2].y - s[1].y) + 3 * t * t * (s[3].y - s[2].y);
-    return { x, y, ang: Math.atan2(dy, dx) };
-  }
-
-  // 足あと（左右ひと組）。ang は進む向き（道に沿って下＝次の予定の方へ）。
-  // 形は「つま先側（前）」が上（-y）：前は幅の広い足の裏と指3つ、後ろに小さなかかと。rotate で上を進む向きに合わせる
-  // v29：前は小さな丸1つ（指先）＋後ろに大きな楕円だったので、小さな丸がかかとに見えて向きが逆に見えた
-  function footprintSvg(p, side) {
-    const deg = (p.ang * 180) / Math.PI + 90;
-    const off = side * 5;
-    const ox = Math.cos(p.ang + Math.PI / 2) * off;
-    const oy = Math.sin(p.ang + Math.PI / 2) * off;
-    return '<g class="walk-foot" transform="translate(' + (p.x + ox).toFixed(1) + ' ' + (p.y + oy).toFixed(1) + ') rotate(' + deg.toFixed(0) + ')">' +
-      '<ellipse cx="0" cy="-1.2" rx="3.1" ry="3.4"/><ellipse cx="0" cy="4.3" rx="2.1" ry="2.3"/>' +
-      '<circle cx="-2.1" cy="-5.6" r="1.05"/><circle cx="0" cy="-6.3" r="1.1"/><circle cx="2.1" cy="-5.6" r="1.05"/></g>';
-  }
-
-  // v29：道の左はしから、家のどんぐり（とその名札）の右はし＋すき間までの幅（px）。どんぐりが見えないときは決まった値
-  function walkHomeGutter(field, W) {
-    const home = document.querySelector('.walk-home');
-    const fr = field.getBoundingClientRect();
-    const hr = home ? home.getBoundingClientRect() : null;
-    const g = hr && hr.width > 0 ? hr.right + 8 - fr.left : 14 + 58 + 8 - Math.max(0, fr.left);
-    return Math.max(0, Math.min(W * 0.3, Math.round(g)));
-  }
-
-  function renderWalk(model) {
+  function renderStars(model) {
     const box = $('walk-path');
-    const field = $('walk-field');
-    if (!box || !field) return;
+    if (!box) return;
     const blocks = state.blocks.slice().sort((a, b) => (a.startMinutes - b.startMinutes) || (a.id - b.id));
     if (blocks.length === 0) {
-      box.style.height = '';
       box.innerHTML = '<p class="walk-empty">この日の予定はありません</p>';
       return;
     }
-    const W = Math.max(240, field.clientWidth || 360);
-    const n = blocks.length;
-    const H = WALK_TOP + (n - 1) * WALK_ROW + WALK_BOTTOM;
-    // v29：左下の「家」のどんぐりは画面に固定なので、スクロールするとどの予定の札もその下を通る。
-    // 道の左はしに、どんぐりの幅の分（G）だけ札も立ち寄り場所も置かない帯を取り、道と札はその右に並べる
-    const G = walkHomeGutter(field, W);
-    const X = (f) => G + (W - G) * f;
-    const pts = [{ x: X(0.5), y: 0 }];
-    blocks.forEach((b, i) => pts.push({ x: X(walkX(i)), y: WALK_TOP + i * WALK_ROW }));
-    pts.push({ x: X(walkX(n)), y: H });
-    const segs = walkSegments(pts);
-    const d = 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1) +
-      segs.map((s) => ' C' + [s[1], s[2], s[3]].map((p) => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ')).join('');
-
-    // いまどこにいるか（今日だけ）：進行中の予定。なければ次の予定（一日が終わっていれば最後の済んだ予定）
     const runIds = new Set(model.isToday ? model.runningBlocks.map((b) => b.id) : []);
-    let hereIdx = -1;
+    // いまここ（今日だけ）：進行中の予定。なければ次の予定
+    let hereId = null;
     if (model.isToday) {
-      hereIdx = blocks.findIndex((b) => runIds.has(b.id));
-      if (hereIdx < 0 && !model.dayEnded) hereIdx = blocks.findIndex((b) => b.status !== 'done');
-      if (hereIdx < 0) {
-        for (let i = n - 1; i >= 0; i--) if (blocks[i].status === 'done') { hereIdx = i; break; }
+      const run = blocks.find((b) => runIds.has(b.id));
+      const next = model.dayEnded ? null : blocks.find((b) => b.status !== 'done');
+      hereId = run ? run.id : (next ? next.id : null);
+    }
+    const seenAll = readStarSeen();
+    const seen = seenAll[state.date] || { ids: [], done: [] };
+    const seenIds = new Set(seen.ids || []);
+    const seenDone = new Set(seen.done || []);
+    const nowSeen = { ids: [], done: [] };
+
+    let html = '';
+    STAR_PARTS.forEach((part) => {
+      const list = blocks.filter((b) => starPartOf(b) === part);
+      if (list.length === 0) {
+        html += '<section class="sky sky-empty" data-sky="' + part.key + '"><header class="sky-head"><span class="sky-part">' + part.label + '</span>' +
+          '<span class="sky-name">この時間の予定はありません</span></header></section>';
+        return;
       }
-    }
-
-    // 済んだ予定までの道に足あと
-    let feet = '';
-    blocks.forEach((b, i) => {
-      if (b.status !== 'done') return;
-      [0.3, 0.55, 0.8].forEach((t, k) => { feet += footprintSvg(bezAt(segs[i], t), k % 2 ? 1 : -1); });
-    });
-
-    let html =
-      '<svg class="walk-road" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
-        '<path class="walk-road-edge" d="' + d + '"/>' +
-        '<path class="walk-road-body" d="' + d + '"/>' +
-        '<path class="walk-road-line" d="' + d + '"/>' +
-        '<g class="walk-feet">' + feet + '</g>' +
-      '</svg>';
-
-    blocks.forEach((b, i) => {
-      const p = pts[i + 1];
-      const done = b.status === 'done';
-      const now = runIds.has(b.id);
-      const cls = done ? 'is-done' : (now ? 'is-now' : 'is-todo');
-      const color = WALK_COLORS[b.mode] || WALK_COLORS.focus;
-      const right = p.x < X(0.5);   // 道の広い側に名前を出す
-      const end = blockEndMin(b);
-      const stateText = done ? '済み' : (now ? 'いまここ' : '');
-      const icon = done
-        ? '<path fill="currentColor" d="M9.5 16.2 5.3 12l-1.6 1.6 5.8 5.8L20.4 8.5 18.8 7Z"/>'
-        : '<circle cx="12" cy="12" r="4.2" fill="currentColor"/>';
+      const sky = skyFor(list.length);
+      const lit = list.map((b) => b.status === 'done');
+      const complete = lit.every(Boolean);
+      const ck = state.date + ':' + part.key;
+      let completing = complete && !seenDone.has(part.key);
+      if (completing) starRising.set(ck, Date.now() + STAR_RISE_MS + 1800);
+      else if (complete && (starRising.get(ck) || 0) > Date.now()) completing = true;
+      if (complete) nowSeen.done.push(part.key);
+      // 線：両はしが灯ったら灯る
+      let lines = '';
+      sky.lines.forEach(([a, c]) => {
+        const on = lit[a] && lit[c];
+        lines += '<line class="sky-line' + (on ? ' is-on' : '') + '" x1="' + (sky.stars[a][0] * 100) + '" y1="' + (sky.stars[a][1] * 100) + '" x2="' + (sky.stars[c][0] * 100) + '" y2="' + (sky.stars[c][1] * 100) + '"/>';
+      });
+      let stars = '';
+      list.forEach((b, i) => {
+        const p = sky.stars[i];
+        const done = lit[i];
+        let arriving = done && !seenIds.has(b.id);
+        if (arriving) starRising.set(b.id, Date.now() + STAR_RISE_MS);
+        else if (done && (starRising.get(b.id) || 0) > Date.now()) arriving = true;
+        if (done) nowSeen.ids.push(b.id);
+        const here = b.id === hereId;
+        const end = blockEndMin(b);
+        const stateText = done ? '灯った' : (runIds.has(b.id) ? 'いまここ' : 'これから');
+        stars +=
+          '<button type="button" class="sky-star' + (done ? ' is-lit' : '') + (arriving ? ' is-arriving' : '') + (here ? ' is-here' : '') + (i >= sky.stars.length - sky.strays ? ' is-stray' : '') + '"' +
+            ' data-star-id="' + b.id + '" style="left:' + (p[0] * 100).toFixed(1) + '%;top:' + (p[1] * 100).toFixed(1) + '%;--rise:' + Math.round((1.08 - p[1]) * 190) + 'px;"' +
+            ' aria-label="' + escHtml(fmtMin(b.startMinutes) + '〜' + fmtMin(end) + ' ' + b.title + '（' + stateText + '）') + '">' +
+            '<span class="sky-star-core" aria-hidden="true"><svg viewBox="0 0 24 24">' + STAR_ICON + '</svg></span>' +
+            (here ? '<span class="sky-here-tag" aria-hidden="true">' + (runIds.has(b.id) ? 'いまここ' : 'つぎ') + '</span>' : '') +
+          '</button>';
+      });
+      // 下の一覧（星と同じ順。押すと今までどおり予定の詳しい画面）
+      let rows = '';
+      list.forEach((b, i) => {
+        const done = lit[i];
+        const now = runIds.has(b.id);
+        rows +=
+          '<li><button type="button" class="sky-row' + (done ? ' is-lit' : '') + (now ? ' is-now' : '') + '" data-star-id="' + b.id + '">' +
+            '<span class="sky-row-mark" aria-hidden="true"><svg viewBox="0 0 24 24">' + STAR_ICON + '</svg></span>' +
+            '<span class="sky-row-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(blockEndMin(b)) + '</span>' +
+            '<span class="sky-row-title">' + escHtml(b.title) + '</span>' +
+            (now ? '<span class="walk-now-tag">いまここ</span>' : '') +
+          '</button></li>';
+      });
       html +=
-        '<button type="button" class="walk-stop ' + cls + (right ? ' label-right' : ' label-left') + '" data-walk-id="' + b.id + '"' +
-          ' style="left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;--stop:' + color + ';"' +
-          ' aria-label="' + escHtml(fmtMin(b.startMinutes) + '〜' + fmtMin(end) + ' ' + b.title + (stateText ? '（' + stateText + '）' : '')) + '">' +
-          '<span class="walk-dot"><svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg></span>' +
-          '<span class="walk-card" style="max-width:' + Math.round((right ? W - p.x : p.x - G) - 34) + 'px;">' +
-            '<span class="walk-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(end) + (now ? '<span class="walk-now-tag">いまここ</span>' : '') + '</span>' +
-            '<span class="walk-title">' + escHtml(b.title) + '</span>' +
-          '</span>' +
-        '</button>';
+        '<section class="sky' + (complete ? ' is-complete' : '') + (completing ? ' is-completing' : '') + '" data-sky="' + part.key + '" data-sky-name="' + escHtml(sky.name) + '" data-sky-count="' + list.length + '">' +
+          '<header class="sky-head"><span class="sky-part">' + part.label + '</span>' +
+            '<span class="sky-name">' + escHtml(sky.name) + (sky.strays ? '<span class="sky-stray-note">とはぐれ星</span>' : '') + '</span>' +
+            (complete ? '<span class="sky-done">完成</span>' : '') +
+          '</header>' +
+          '<div class="sky-field">' +
+            '<svg class="sky-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + lines + '</svg>' +
+            stars +
+          '</div>' +
+          '<ul class="sky-list">' + rows + '</ul>' +
+        '</section>';
     });
-
-    if (hereIdx >= 0) {
-      const p = pts[hereIdx + 1];
-      const onLeft = p.x < X(0.5);   // 名前と反対の側に立つ（名前は道の広い側）
-      html += '<div class="walk-mini' + (onLeft ? ' stand-left' : ' stand-right') + (runIds.size ? '' : ' is-waiting') + '"' +
-        ' style="left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;" aria-hidden="true">' +
-        ((window.FGStage && window.FGStage.miniSilhouette) || '') + '</div>';
-    }
-
-    box.style.height = H + 'px';
+    box.style.height = '';
     box.innerHTML = html;
-    box.querySelectorAll('.walk-stop').forEach((btn) => {
+    box.querySelectorAll('[data-star-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const blk = state.blocks.find((x) => x.id === Number(btn.getAttribute('data-walk-id')));
+        const blk = state.blocks.find((x) => x.id === Number(btn.getAttribute('data-star-id')));
         if (blk) openDetailModal(blk);
       });
     });
-
-    // 取り込んだミニキャラ（待機ポーズ）がいれば、影の形と入れ替える
-    const mini = box.querySelector('.walk-mini');
-    if (mini && window.FGStage && window.FGStage.miniFigure) {
-      window.FGStage.miniFigure().then((url) => {
-        if (!url || !mini.isConnected) return;
-        mini.innerHTML = '<img class="walk-mini-img" alt="" src="' + url + '">';
-        mini.classList.add('has-img');
-      });
-    }
+    // 見せた分を覚える（昇って灯る動きは1回だけ）
+    seenAll[state.date] = nowSeen;
+    writeStarSeen(seenAll);
   }
 
   function scrollWalkToNow() {
-    const el = document.querySelector('#walk-path .walk-mini') || document.querySelector('#walk-path .walk-stop.is-todo');
+    const el = document.querySelector('#walk-path .sky-star.is-here') || document.querySelector('#walk-path .sky-star:not(.is-lit)');
     if (!el) return;
     const r = el.getBoundingClientRect();
     window.scrollTo({ top: Math.max(0, window.scrollY + r.top - (window.innerHeight || 800) * 0.4), behavior: 'smooth' });
   }
+
+  // 確かめる用：いまの星座（名前・星の数・灯った数・はぐれ星）
+  window.FGStars = {
+    skyFor: skyFor,
+    state: () => Array.from(document.querySelectorAll('#walk-path .sky')).map((s) => ({
+      part: s.getAttribute('data-sky'), name: s.getAttribute('data-sky-name'), count: Number(s.getAttribute('data-sky-count') || 0),
+      stars: s.querySelectorAll('.sky-star').length, lit: s.querySelectorAll('.sky-star.is-lit').length,
+      ids: Array.from(s.querySelectorAll('.sky-star')).map((b) => Number(b.getAttribute('data-star-id'))),
+      litIds: Array.from(s.querySelectorAll('.sky-star.is-lit')).map((b) => Number(b.getAttribute('data-star-id'))),
+      arriving: s.querySelectorAll('.sky-star.is-arriving').length, complete: s.classList.contains('is-complete')
+    }))
+  };
 
   /**
    * v16 タイムライン倍率適用（1.0x〜4.5x / step 0.25）：
@@ -4597,18 +4616,8 @@
         setTimeout(scrollFullTimelineToNow, 40);
       }
     });
-    // v26：さんぽ道の左下の「家」のどんぐり
+    // v26：予定（v39 星座）の左下の「家」のどんぐり
     $('btn-walk-home').addEventListener('click', () => $('tab-now').click());
-    if (typeof ResizeObserver === 'function') {
-      let lastW = 0;
-      new ResizeObserver(() => {
-        const w = $('walk-field').clientWidth;
-        if (w && Math.abs(w - lastW) > 1 && state.activeTab === 'timeline' && !state.editMode) {
-          lastW = w;
-          renderWalk(computeActiveModels());
-        }
-      }).observe($('walk-field'));
-    }
     $('tab-lab').addEventListener('click', () => {
       state.activeTab = 'lab';
       renderAll();
