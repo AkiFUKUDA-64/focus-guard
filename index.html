@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v41" />
-    <link rel="stylesheet" href="./style.css?v=41" />
-    <link rel="stylesheet" href="./camp.css?v=41" />
-    <link rel="stylesheet" href="./room.css?v=41" />
+    <meta name="fg-build" content="v42" />
+    <link rel="stylesheet" href="./style.css?v=42" />
+    <link rel="stylesheet" href="./camp.css?v=42" />
+    <link rel="stylesheet" href="./room.css?v=42" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,12 +29,12 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=41"></script>
-    <script src="./lines.js?v=41" defer></script>
-    <script src="./stage.js?v=41" defer></script>
-    <script src="./roomsound.js?v=41" defer></script>
-    <script src="./wardrobe.js?v=41" defer></script>
-    <script src="./app.js?v=41" defer></script>
+    <script src="./config.js?v=42"></script>
+    <script src="./lines.js?v=42" defer></script>
+    <script src="./stage.js?v=42" defer></script>
+    <script src="./roomsound.js?v=42" defer></script>
+    <script src="./wardrobe.js?v=42" defer></script>
+    <script src="./app.js?v=42" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -334,6 +334,17 @@
       </div>
     </div>
 
+    <!-- ===== Block Split Modal (v18) ===== -->
+    <div id="split-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="ブロックを分割">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2 id="split-modal-title">ブロックを分割</h2>
+          <button type="button" id="btn-close-split" class="icon-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div id="split-modal-body"></div>
+      </div>
+    </div>
+
     <!-- ===== Departure Reason Modal ===== -->
     <div id="reason-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="離脱の理由">
       <div class="modal-panel">
@@ -445,7 +456,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v41</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v42</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>
