@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v38" />
-    <link rel="stylesheet" href="./style.css?v=38" />
-    <link rel="stylesheet" href="./camp.css?v=38" />
-    <link rel="stylesheet" href="./room.css?v=38" />
+    <meta name="fg-build" content="v39" />
+    <link rel="stylesheet" href="./style.css?v=39" />
+    <link rel="stylesheet" href="./camp.css?v=39" />
+    <link rel="stylesheet" href="./room.css?v=39" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,12 +29,12 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=38"></script>
-    <script src="./lines.js?v=38" defer></script>
-    <script src="./stage.js?v=38" defer></script>
-    <script src="./roomsound.js?v=38" defer></script>
-    <script src="./wardrobe.js?v=38" defer></script>
-    <script src="./app.js?v=38" defer></script>
+    <script src="./config.js?v=39"></script>
+    <script src="./lines.js?v=39" defer></script>
+    <script src="./stage.js?v=39" defer></script>
+    <script src="./roomsound.js?v=39" defer></script>
+    <script src="./wardrobe.js?v=39" defer></script>
+    <script src="./app.js?v=39" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -194,13 +194,13 @@
           </div>
         </div>
 
-        <!-- ===== TAB 2: さんぽ道（タイムライン） ===== -->
+        <!-- ===== TAB 2: 予定（v39：星座。v26〜v38 はさんぽ道） ===== -->
         <div id="panel-timeline" class="hidden" role="tabpanel" aria-labelledby="tab-timeline">
-          <!-- v26：木の看板（日付の「日」だけ「15番道路」）。左右は前の日・次の日（「‹14」「16›」） -->
+          <!-- v39：真鍮の名札（「12月19日の星空」）。左右は前の日・次の日（「‹18」「20›」） -->
           <nav class="walk-sign-row" aria-label="日付の切り替え">
             <button type="button" id="btn-prev-day" class="walk-day-btn" aria-label="前の日">‹</button>
             <div class="walk-sign">
-              <div class="walk-sign-board"><span id="walk-sign-text">…番道路</span></div>
+              <div class="walk-sign-board"><span id="walk-sign-text">…の星空</span></div>
               <div class="walk-sign-posts" aria-hidden="true"><span></span><span></span></div>
               <p id="date-label" class="walk-sr">読み込み中…</p>
             </div>
@@ -263,7 +263,7 @@
             </div>
           </div>
 
-          <!-- v26：さんぽ道（草地の上の曲がりくねった道。予定は道の上の立ち寄り場所。中身は app.js の renderWalk） -->
+          <!-- v39：星座（午前・午後・夜で星座1つずつ。予定1つが星1つ。中身は app.js の renderStars） -->
           <div id="walk-field" class="walk-field">
             <div id="walk-path" class="walk-path" aria-label="この日の予定"></div>
           </div>
@@ -438,7 +438,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v38</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v39</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>
