@@ -1594,6 +1594,53 @@ button:disabled {
   color: var(--warn);
 }
 
+/* ---------- v18: Block Split UI ---------- */
+
+.badge-tag.split {
+  background: rgba(154, 108, 255, 0.16);
+  color: #9a6cff;
+  border: 1px solid rgba(154, 108, 255, 0.4);
+}
+
+.concurrent-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.split-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 13px;
+}
+
+.split-preview-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.split-preview-name {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.split-preview-time {
+  color: var(--dim);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
 .place-chip.is-unknown {
   color: var(--dim);
 }

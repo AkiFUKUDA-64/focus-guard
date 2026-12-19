@@ -1,11 +1,11 @@
-// app.js — 集中ガード 静的PWA v39（予定は星座：さんぽ道を夜空の星座に置き換え。午前・午後・夜で星座を1つずつ、予定1つが星1つ。予定の数と星の数が合う本物の星座（1 北極星・2 カストルとポルックス・3 夏の大三角・4 南十字・5 カシオペヤ座・6 冬の大六角形・7 北斗七星・8 オリオン座・9 しし座・11 さそり座）、合う星座がない数は少ない側の星座に「はぐれ星」を足す。済んだ予定の星が灯り（まだ見せていない星は下から昇って灯る）、全部灯ると完成。予定を足す・消すと数の合う星座に入れ替え、灯った星は灯ったまま。編集は今までの時間割。v38: おやすみ（ベッドの場面へ移る・右上の「おやすみ」）を 22時に（v37 までは 23時）。v37: 段階3 夜と朝：ベッドの場面（仮の形）・机とベッドの間のカメラの移動・寝る前は本を読み、おやすみで本を閉じてランプを消して眠る・朝は左から光・おはようで起きて着替えて机へ・ドラゴン（仮）・着替え（普段着7着を1週間で回す・寝間着3着・設定の「着替え」・服の .vrm の取り込み。wardrobe.js）・窓の朝昼夕夜の絵・同時に動いている作業ごとに机のタイマー装置を1台ずつ並べ、装置の輪を長押しでその作業を終わる（v36 の半透明の札はやめた）。v36: 机の場面の段階2の残り：キャラの吹き出し（状態が変わったときと集中中以外のタップ）・取り込んだ曲を小さく流す（roomsound.js）・ホログラムのチャイム・授業中と大学・図書館では鳴らさない。キャラは左利き（書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）。同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり）。v35: 新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
+// app.js — 集中ガード 静的PWA v42（ブロック分割「分割」「ここで区切る」＋splitBlock API連動。v40: 服10着の取り込み改善。v39（予定は星座：さんぽ道を夜空の星座に置き換え。午前・午後・夜で星座を1つずつ、予定1つが星1つ。予定の数と星の数が合う本物の星座（1 北極星・2 カストルとポルックス・3 夏の大三角・4 南十字・5 カシオペヤ座・6 冬の大六角形・7 北斗七星・8 オリオン座・9 しし座・11 さそり座）、合う星座がない数は少ない側の星座に「はぐれ星」を足す。済んだ予定の星が灯り（まだ見せていない星は下から昇って灯る）、全部灯ると完成。予定を足す・消すと数の合う星座に入れ替え、灯った星は灯ったまま。編集は今までの時間割。v38: おやすみ（ベッドの場面へ移る・右上の「おやすみ」）を 22時に（v37 までは 23時）。v37: 段階3 夜と朝：ベッドの場面（仮の形）・机とベッドの間のカメラの移動・寝る前は本を読み、おやすみで本を閉じてランプを消して眠る・朝は左から光・おはようで起きて着替えて机へ・ドラゴン（仮）・着替え（普段着7着を1週間で回す・寝間着3着・設定の「着替え」・服の .vrm の取り込み。wardrobe.js）・窓の朝昼夕夜の絵・同時に動いている作業ごとに机のタイマー装置を1台ずつ並べ、装置の輪を長押しでその作業を終わる（v36 の半透明の札はやめた）。v36: 机の場面の段階2の残り：キャラの吹き出し（状態が変わったときと集中中以外のタップ）・取り込んだ曲を小さく流す（roomsound.js）・ホログラムのチャイム・授業中と大学・図書館では鳴らさない。キャラは左利き（書く・キーボードの先の手・パズルは左手、腕時計とホログラムは右手首）。同時に動いている作業ごとのホログラムの札（長押しでその作業だけ終わり）。v35: 新しい版を自分で確かめる：開いたとき・前面に戻ったときに version.json を見て、作業中でなければ自動で切り替え、作業中は下の帯だけ（押すと切り替え）。同じ版への自動の切り替えは1回まで。戻ったときに Service Worker の更新も確かめる（updateViaCache none）。v34: ホームは3Dの机の場面だけ：2Dのホームと2Dへの切り替え・設定の軽量モードをやめた。three.js と three-vrm は vendor/ に同梱して電波がなくても3Dが出る。3Dを読めなかったときは短い知らせと再読み込みボタン。PCの作業のホログラムのキーボードを手の高さまで浮かせて手前に傾けた。v33: 机の場面の動き（段階2）：motion3d.js。集中中のタイピング・羽根ペン、PCの作業の魔法陣とホログラム、開始の光の輪、完了の星、空き時間の伸び・窓・結晶のパズル、エラー、タップでちらっと見る。PC か書く作業かは作業ごとのランダム。v32: 3Dの机の場面（段階1 土台）：room3d.js・room.css。左上の日付と時刻・右上の一時停止とこの作業終わり・右端の真鍮の丸ボタン・下の音のオンオフ・設定に軽量モード（今までの2D）と .vrm の取り込みと状態の確認。v31 は欠番（カメラ台の続き用に空けた）。v30: ホームの輪に青緑の「写真」どんぐり（音の出ない写真・共有）・研究所のカメラ台（写真と動画（教科書）のどんぐり・読み取りの進み具合を吊るした写真で）。v29: 研究所のポストの件数を通知バッジのような赤丸に。さんぽ道の足あとをつま先が進む向きに見える形に・予定の札が左下の家のどんぐりの下に入らないように。v28: 研究所の旗をポストの右肩に。v27: 研究所：取り込んだ部屋の絵・9つの機械のタップ場所・承認ポストの手紙と小包と貼り紙。中身は開いたときに読む lab.js。v26: さんぽ道の作り直し：木の看板「15番道路」・前の日／次の日・草地の曲がりくねった道に予定の立ち寄り場所・済んだ予定に足あと・今の予定にミニキャラ・左下の家のどんぐり。編集は今までの時間割。v25: ホーム：金色のどんぐり1つで おはよう・この作業終わり・おやすみ・回るどんぐりは4つ見える・弧の道筋。v24: ホーム：左上のタイマー・右上は時計の場所・下は金色のどんぐりのまわりを回るどんぐり・音の設定・再配置はさんぽ道へ。キャラのポーズ切り替え。v23: 背景を時間帯で切り替え・炎の根元は動かさず小さく揺らす・ミニキャラの目は目全体。v22: ヒノアラシの炎だけを切り出す・ミニキャラの目を自動で見つけてまばたき。v21: ホームのどんぐりを弧に・にぎやかし・状態が変わったときのひと言・研究所の赤い点の仕組み。v20: ホームの作り直し：背景を画面いっぱい・上の帯・木の実の丸ボタン・下タブなし・ヒノアラシの火。v19: 素材の取り込みの進み具合・音の形式・メニューの押した反応・版のそろい確認。v18: 下タブとキャンプのステージ。v17: 候補の手動×削除・タイムライン拡大スライダー）
 'use strict';
 
 (function () {
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v41';
+  const APP_BUILD = 'v42';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -90,6 +90,7 @@
 
     detailBlockId: null,
     editorEditingId: null,
+    splitBlockId: null,
     pendingReasonId: null,
 
     // Form draft state
@@ -119,7 +120,7 @@
   function getDefaultConfig() {
     const cfg = window.FG_CONFIG || {};
     return {
-      appVersion: String(cfg.APP_VERSION || 'v17').trim(),
+      appVersion: String(cfg.APP_VERSION || 'v42').trim(),
       gasUrl: String(cfg.GAS_WEB_APP_URL || '').trim(),
       clientId: String(cfg.GOOGLE_CLIENT_ID || '').trim()
     };
@@ -742,6 +743,8 @@
       if (tid) usedTaskIds.add(tid);
       const normTitle = normalizeCandidateTitle(b.title);
       if (normTitle) usedTitles.add(normTitle);
+      const normBaseTitle = normalizeCandidateTitle(b.split_base_title);
+      if (normBaseTitle) usedTitles.add(normBaseTitle);
     });
 
     const dismissedIds = new Set();
@@ -3375,6 +3378,9 @@
         if (b.status === 'done') {
           miniBtnsHtml += '<button type="button" class="cal-mini-btn" data-inline-act="uncomplete" data-id="' + b.id + '">取り消し</button>';
         }
+        if (!b.fixed && b.status === 'scheduled') {
+          miniBtnsHtml += '<button type="button" class="cal-mini-btn" data-inline-act="split" data-id="' + b.id + '">分割</button>';
+        }
         miniBtnsHtml += '<button type="button" class="cal-mini-btn" data-inline-act="edit" data-id="' + b.id + '">編集</button>';
         miniBtnsHtml += '<button type="button" class="cal-mini-btn danger" data-inline-act="delete" data-id="' + b.id + '">削除</button>';
         miniBtnsHtml += '</div>';
@@ -3388,6 +3394,7 @@
       const tags =
         (b.fixed ? '<span class="badge-tag">固定</span>' : '') +
         (b.pinned ? '<span class="badge-tag pin">ピン</span>' : '') +
+        (b.split_group_id ? '<span class="badge-tag split">分割#' + (b.split_index || 1) + '</span>' : '') +
         (b.taskId ? '<span class="badge-tag link">院試</span>' : '') +
         (b.end_reason === 'fixed_start' && b.tasks_synced ? '<span class="badge-tag synced-ok">Tasks完了済み</span>' : '') +
         (b.overlapped_during_run ? '<span class="badge-tag overlap">同時</span>' : '');
@@ -3465,6 +3472,7 @@
         const blk = state.blocks.find((x) => x.id === id);
         if (!blk) return;
         if (act === 'sync_task') doCompleteLinkedTask(blk);
+        else if (act === 'split') openSplitModal(blk, 'scheduled');
         else if (act === 'edit') openEditorModal(blk);
         else if (act === 'delete') doDeleteBlock(blk);
         else if (act === 'uncomplete') doUncompleteBlock(blk);
@@ -4022,6 +4030,7 @@
       (isHeld ? '<span class="badge-tag hold">' + escHtml(holdReasonText(b)) + '</span>' : '') +
       (b.fixed ? '<span class="badge-tag">固定枠</span>' : '') +
       (b.pinned ? '<span class="badge-tag pin">手動配置（ピン留め）</span>' : '') +
+      (b.split_group_id ? '<span class="badge-tag split">分割 #' + (b.split_index || 1) + '</span>' : '') +
       (b.taskId ? '<span class="badge-tag link">院試 Google Tasks 連動</span>' : '') +
       (b.overlapped_during_run ? '<span class="badge-tag overlap">同時進行あり</span>' : '');
 
@@ -4035,6 +4044,11 @@
         : (b.status === 'active' || (!isHeld && b.startMinutes <= nowM)));
     if (canFinishInSheet) {
       actionBtns += '<button type="button" id="btn-detail-complete" data-busy-lock class="btn btn-lg btn-primary btn-full">この作業終わり</button>';
+    }
+    if (!b.fixed && b.status === 'scheduled') {
+      actionBtns += '<button type="button" id="btn-detail-split" data-busy-lock class="btn btn-md btn-outline btn-full">分割</button>';
+    } else if (isActiveBusinessDay() && !b.fixed && b.status === 'active') {
+      actionBtns += '<button type="button" id="btn-detail-split" data-busy-lock class="btn btn-md btn-outline btn-full">ここで区切る</button>';
     }
     if (isUnsyncedFixedStart) {
       actionBtns += '<button type="button" id="btn-detail-sync-task" data-busy-lock class="btn btn-lg btn-primary btn-full">Tasksを完了にする</button>';
@@ -4084,6 +4098,13 @@
 
     const bComp = $('btn-detail-complete');
     if (bComp) bComp.addEventListener('click', () => doCompleteBlock(b));
+    const bSplit = $('btn-detail-split');
+    if (bSplit) {
+      bSplit.addEventListener('click', () => {
+        closeDetailModal();
+        openSplitModal(b, b.status === 'active' ? 'active' : 'scheduled');
+      });
+    }
     const bSyncTask = $('btn-detail-sync-task');
     if (bSyncTask) bSyncTask.addEventListener('click', () => doCompleteLinkedTask(b));
     const bArrHome = $('btn-detail-arrived-home');
@@ -4113,6 +4134,208 @@
   function closeDetailModal() {
     state.detailBlockId = null;
     $('detail-modal').classList.add('hidden');
+  }
+
+  // ---------- Block Split Modal (v18: scheduled 分割 / active ここで区切る) ----------
+
+  function closeSplitModal() {
+    state.splitBlockId = null;
+    const modal = $('split-modal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  async function doSplitBlock(block, params, mode) {
+    if (state.busy) return;
+    const prevSnap = captureStateSnapshot();
+    const reqId = newUuid();
+    const payload = Object.assign({ blockId: block.id, date: state.date }, params || {});
+    state.busy = true;
+    renderBusyButtons();
+    try {
+      const res = await apiCall('splitBlock', payload, Object.assign({ request_id: reqId }, payload));
+      closeSplitModal();
+      if (res && res.day) {
+        applyDayPayload(res.day, res);
+      }
+      renderAll();
+      if (mode === 'active') {
+        const secondPart = Array.isArray(res && res.parts)
+          ? res.parts.find((p) => p.id === res.second_block_id)
+          : null;
+        const whenStr = secondPart ? fmtMin(secondPart.startMinutes) : '10分後';
+        showToast('ここで区切りました（残りを ' + whenStr + ' に配置）');
+      } else {
+        const base = (res && res.split_base_title) || block.split_base_title || block.title;
+        showToast('「' + base + '」を分割しました');
+      }
+    } catch (err) {
+      if (!err.isAuthError) {
+        restoreStateSnapshot(prevSnap);
+        showToast(err.message || 'ブロックの分割に失敗しました。', { isError: true });
+      }
+    } finally {
+      state.busy = false;
+      renderBusyButtons();
+    }
+  }
+
+  function openSplitModal(block, modeOpt) {
+    if (!block || block.fixed || block.status === 'done') return;
+    const mode = modeOpt || (block.status === 'active' ? 'active' : 'scheduled');
+    state.splitBlockId = block.id;
+
+    const baseTitle = String(block.split_base_title || block.title || '').trim();
+    const curIndex = block.split_group_id ? Math.max(1, Math.floor(Number(block.split_index) || 1)) : 1;
+    const origDur = Math.max(1, Math.round(Number(block.durationMinutes) || 30));
+
+    const modalTitle = $('split-modal-title');
+    if (modalTitle) {
+      modalTitle.textContent = mode === 'active' ? 'ここで区切る（途中分割）' : 'ブロックを分割';
+    }
+
+    const bodyEl = $('split-modal-body');
+    if (!bodyEl) return;
+
+    if (mode === 'active') {
+      const startMs = (block.startedAt && !isNaN(Date.parse(block.startedAt)))
+        ? Date.parse(block.startedAt)
+        : blockStartMs(state.date, block.startMinutes);
+      const elapsed = Math.max(1, Math.round((Date.now() - startMs) / 60000));
+      const defaultSecond = Math.max(5, origDur - elapsed);
+      const nowMin = minutesOfDayNow();
+
+      const buildActivePreviewHtml = (secMin) => {
+        const safeSec = Math.max(5, Math.round(Number(secMin) || defaultSecond));
+        const secStart = Math.min(1440 - safeSec, nowMin + 10);
+        return (
+          '<div class="split-preview-item">' +
+            '<span class="split-preview-name">' + escHtml(baseTitle + '-' + curIndex) + '（完了）</span>' +
+            '<span class="split-preview-time mono">' + elapsed + '分（実績）</span>' +
+          '</div>' +
+          '<div class="split-preview-item">' +
+            '<span class="split-preview-name">' + escHtml(baseTitle + '-' + (curIndex + 1)) + '（予定）</span>' +
+            '<span class="split-preview-time mono">' + fmtMin(secStart) + '〜' + fmtMin(secStart + safeSec) + '（' + safeSec + '分）</span>' +
+          '</div>'
+        );
+      };
+
+      bodyEl.innerHTML =
+        '<form id="split-form" class="form-stack">' +
+          '<p class="dim-text-xs">いままでの経過時間（<strong>' + elapsed + '分</strong>）を完了し、残りを10分後に予定配置します。Google Tasks 連動と実績平均は最終パーツ完了時に反映されます。</p>' +
+          '<div id="split-preview" class="split-preview-box">' + buildActivePreviewHtml(defaultSecond) + '</div>' +
+          '<div>' +
+            '<label for="split-second-min" class="field-label">残りパーツの長さ（分・最小5分）</label>' +
+            '<input id="split-second-min" type="number" inputmode="numeric" min="5" max="720" class="field-input" value="' + defaultSecond + '" />' +
+          '</div>' +
+          '<p id="split-form-error" class="form-error hidden" role="alert"></p>' +
+          '<div class="form-buttons">' +
+            '<button type="submit" id="btn-split-confirm" data-busy-lock class="btn btn-md btn-primary">ここで区切る</button>' +
+            '<button type="button" id="btn-split-cancel" class="btn btn-md btn-outline">キャンセル</button>' +
+          '</div>' +
+        '</form>';
+
+      const secInput = $('split-second-min');
+      if (secInput) {
+        secInput.addEventListener('input', () => {
+          const prev = $('split-preview');
+          if (prev) prev.innerHTML = buildActivePreviewHtml(secInput.value);
+        });
+      }
+      const cancelBtn = $('btn-split-cancel');
+      if (cancelBtn) cancelBtn.addEventListener('click', closeSplitModal);
+      const form = $('split-form');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          const errEl = $('split-form-error');
+          const secVal = Math.round(Number($('split-second-min').value));
+          if (!isFinite(secVal) || secVal < 5 || secVal > 720) {
+            if (errEl) {
+              errEl.textContent = '残りパーツの長さは 5〜720 分で指定してください。';
+              errEl.classList.remove('hidden');
+            }
+            return;
+          }
+          if (errEl) errEl.classList.add('hidden');
+          doSplitBlock(block, { secondMinutes: secVal, nowMs: Date.now() }, 'active');
+        });
+      }
+    } else {
+      const defaultFirst = Math.max(5, Math.floor(origDur / 2));
+      const defaultSecond = Math.max(5, origDur - defaultFirst);
+
+      const buildScheduledPreviewHtml = (fMin, sMin) => {
+        const f = Math.max(5, Math.round(Number(fMin) || defaultFirst));
+        const s = Math.max(5, Math.round(Number(sMin) || defaultSecond));
+        const p1Start = block.startMinutes;
+        const p1End = p1Start + f;
+        const p2End = p1End + s;
+        return (
+          '<div class="split-preview-item">' +
+            '<span class="split-preview-name">' + escHtml(baseTitle + '-' + curIndex) + '</span>' +
+            '<span class="split-preview-time mono">' + fmtMin(p1Start) + '〜' + fmtMin(p1End) + '（' + f + '分）</span>' +
+          '</div>' +
+          '<div class="split-preview-item">' +
+            '<span class="split-preview-name">' + escHtml(baseTitle + '-' + (curIndex + 1)) + '</span>' +
+            '<span class="split-preview-time mono">' + fmtMin(p1End) + '〜' + fmtMin(p2End) + '（' + s + '分）</span>' +
+          '</div>'
+        );
+      };
+
+      bodyEl.innerHTML =
+        '<form id="split-form" class="form-stack">' +
+          '<p class="dim-text-xs">分割後の後半ブロックは直後に配置されます（タイムライン編集でドラッグ移動できます）。</p>' +
+          '<div id="split-preview" class="split-preview-box">' + buildScheduledPreviewHtml(defaultFirst, defaultSecond) + '</div>' +
+          '<div class="field-row">' +
+            '<div>' +
+              '<label for="split-first-min" class="field-label">前半（分・最小5分）</label>' +
+              '<input id="split-first-min" type="number" inputmode="numeric" min="5" max="720" class="field-input" value="' + defaultFirst + '" />' +
+            '</div>' +
+            '<div>' +
+              '<label for="split-second-min" class="field-label">後半（分・最小5分）</label>' +
+              '<input id="split-second-min" type="number" inputmode="numeric" min="5" max="720" class="field-input" value="' + defaultSecond + '" />' +
+            '</div>' +
+          '</div>' +
+          '<p id="split-form-error" class="form-error hidden" role="alert"></p>' +
+          '<div class="form-buttons">' +
+            '<button type="submit" id="btn-split-confirm" data-busy-lock class="btn btn-md btn-primary">分割する</button>' +
+            '<button type="button" id="btn-split-cancel" class="btn btn-md btn-outline">キャンセル</button>' +
+          '</div>' +
+        '</form>';
+
+      const firstInput = $('split-first-min');
+      const secInput = $('split-second-min');
+      const syncPreview = () => {
+        const prev = $('split-preview');
+        if (prev && firstInput && secInput) {
+          prev.innerHTML = buildScheduledPreviewHtml(firstInput.value, secInput.value);
+        }
+      };
+      if (firstInput) firstInput.addEventListener('input', syncPreview);
+      if (secInput) secInput.addEventListener('input', syncPreview);
+      const cancelBtn = $('btn-split-cancel');
+      if (cancelBtn) cancelBtn.addEventListener('click', closeSplitModal);
+      const form = $('split-form');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          const errEl = $('split-form-error');
+          const fVal = Math.round(Number($('split-first-min').value));
+          const sVal = Math.round(Number($('split-second-min').value));
+          if (!isFinite(fVal) || fVal < 5 || fVal > 720 || !isFinite(sVal) || sVal < 5 || sVal > 720) {
+            if (errEl) {
+              errEl.textContent = '前半・後半はそれぞれ 5〜720 分で指定してください。';
+              errEl.classList.remove('hidden');
+            }
+            return;
+          }
+          if (errEl) errEl.classList.add('hidden');
+          doSplitBlock(block, { firstMinutes: fVal, secondMinutes: sVal }, 'scheduled');
+        });
+      }
+    }
+
+    $('split-modal').classList.remove('hidden');
   }
 
   // ---------- Place / Location Manual Switch Modal (v13) ----------
@@ -4827,11 +5050,13 @@
     $('btn-toast-undo').addEventListener('click', doUndoMove);
     $('btn-toast-close').addEventListener('click', hideToast);
 
-    // Detail & Editor modals
+    // Detail, Editor & Split modals
     $('btn-close-detail').addEventListener('click', closeDetailModal);
     $('detail-modal').addEventListener('click', (e) => { if (e.target === $('detail-modal')) closeDetailModal(); });
     $('btn-close-editor').addEventListener('click', closeEditorModal);
     $('editor-modal').addEventListener('click', (e) => { if (e.target === $('editor-modal')) closeEditorModal(); });
+    $('btn-close-split').addEventListener('click', closeSplitModal);
+    $('split-modal').addEventListener('click', (e) => { if (e.target === $('split-modal')) closeSplitModal(); });
 
     // Menu (≡) & Force Update
     $('btn-open-menu').addEventListener('click', openMenuModal);
