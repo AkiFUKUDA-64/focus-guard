@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v42" />
-    <link rel="stylesheet" href="./style.css?v=42" />
-    <link rel="stylesheet" href="./camp.css?v=42" />
-    <link rel="stylesheet" href="./room.css?v=42" />
+    <meta name="fg-build" content="v43" />
+    <link rel="stylesheet" href="./style.css?v=43" />
+    <link rel="stylesheet" href="./camp.css?v=43" />
+    <link rel="stylesheet" href="./room.css?v=43" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,12 +29,12 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=42"></script>
-    <script src="./lines.js?v=42" defer></script>
-    <script src="./stage.js?v=42" defer></script>
-    <script src="./roomsound.js?v=42" defer></script>
-    <script src="./wardrobe.js?v=42" defer></script>
-    <script src="./app.js?v=42" defer></script>
+    <script src="./config.js?v=43"></script>
+    <script src="./lines.js?v=43" defer></script>
+    <script src="./stage.js?v=43" defer></script>
+    <script src="./roomsound.js?v=43" defer></script>
+    <script src="./wardrobe.js?v=43" defer></script>
+    <script src="./app.js?v=43" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -196,6 +196,8 @@
 
         <!-- ===== TAB 2: 予定（v39：星座。v26〜v38 はさんぽ道） ===== -->
         <div id="panel-timeline" class="hidden" role="tabpanel" aria-labelledby="tab-timeline">
+          <!-- v43：日付の札・離脱と検知の記録・ボタン列は、下へスクロールしても上に残す（tl-head） -->
+          <div class="tl-head">
           <!-- v39：真鍮の名札（「12月19日の星空」）。左右は前の日・次の日（「‹18」「20›」） -->
           <nav class="walk-sign-row" aria-label="日付の切り替え">
             <button type="button" id="btn-prev-day" class="walk-day-btn" aria-label="前の日">‹</button>
@@ -261,6 +263,7 @@
                 未完了・非固定ブロックの右端の <strong>歯車</strong> を長押しして上下ドラッグ（5分刻み・即時保存）
               </p>
             </div>
+          </div>
           </div>
 
           <!-- v39：星座（午前・午後・夜で星座1つずつ。予定1つが星1つ。中身は app.js の renderStars） -->
@@ -399,6 +402,11 @@
           <input type="file" id="room-vrm-file" class="hidden" />
           <p id="room-vrm-status" class="dim-text-xs">取り込んでいません（仮の形で表示）</p>
           <button type="button" id="btn-room-vrm-remove" class="btn btn-sm btn-outline hidden">取り込んだキャラを外す（仮の形に戻す）</button>
+          <!-- v43：段階5の形（ドラゴン・クッション・ゴーグル・椅子の .glb）。この端末にだけ保存。名前で入れ替える先を決める -->
+          <button type="button" id="btn-room-glb" class="btn btn-md btn-outline btn-full">3Dの小物（.glb）の取り込み（まとめて選べる）</button>
+          <input type="file" id="room-glb-file" class="hidden" accept=".glb" multiple />
+          <p id="room-glb-status" class="dim-text-xs">取り込んでいません（仮の形で表示）</p>
+          <button type="button" id="btn-room-glb-remove" class="btn btn-sm btn-outline hidden">取り込んだ小物を外す（仮の形に戻す）</button>
           <button type="button" id="btn-room-preview" class="btn btn-md btn-outline btn-full">状態の確認（机の場面を1つずつ試す）</button>
           <!-- v36：音量（曲・チャイム・鳴き声。最初から小さめ）。曲は「素材の取り込み」で入れる -->
           <label class="sound-row"><span class="sound-name">音量</span><input type="range" id="room-vol" class="sound-vol" min="0" max="100" step="5" value="60" /><span id="room-vol-text" class="mono sound-vol-text">60%</span></label>
@@ -456,7 +464,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v42</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v43</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

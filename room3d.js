@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v42';
+const BUILD = 'v43';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -40,6 +40,7 @@ const CAM = {
   offsetDeg: 52,          // キャラの体の向きから、カメラがキャラの左へずれる角度（45〜60°）
   dist: 1.95,             // キャラ（腰の真上）からカメラまでの水平の距離
   aboveEye: 0.1,          // カメラの高さ＝キャラの目の高さ＋これ（目線より少し上から少し見下ろす）
+  aboveEyePortrait: 0.6,  // v43：縦画面はもっと上から見下ろす（机の手前の端が画面の一番下に来る。タイマー装置が机からはみ出さない）
   fovLandscape: 26,       // 横画面の上下の視野角（望遠寄り）
   portraitWidth: 0.84,    // 小さいほど縦画面の下（机の手前と床）が詰まり、キャラと机が大きくなる    // 縦画面で、キャラの位置で横に見える幅（キャラ＋椅子の背＋左の机とランプの一部）
   // 目と頭のてっぺんの高さは、キャラ（仮の形・取り込んだ .vrm）から測る（R.fit）
@@ -119,6 +120,23 @@ const WINDOW_KEYS = { morning: 'win_morning', day: 'win_day', evening: 'win_even
 
 const FPS = 30;
 const MAX_DPR = 1.5;             // 細かすぎる描画をしない（電池のため）
+
+// ---------- v43：端末の力に合わせた重さ（high：ふちのギザギザを消す・ほこりと雨粒を多めに／low：少なめ・解像度も少し下げる） ----------
+// 手で決めるときは localStorage の fg_room_quality に 'high' か 'low'。重いと分かったら（1コマの描画が続けて遅い）その場で low へ下げる
+const QUALITY_KEY = 'fg_room_quality';
+const QUALITY = {
+  high: { aa: true, dpr: MAX_DPR, motes: 70, rain: 140, snow: 90 },
+  low: { aa: false, dpr: 1.15, motes: 26, rain: 50, snow: 36 }
+};
+function pickQuality() {
+  try {
+    const v = localStorage.getItem(QUALITY_KEY);
+    if (v === 'high' || v === 'low') return v;
+  } catch (e) {}
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = navigator.deviceMemory || 4;
+  return cores >= 6 && mem >= 4 ? 'high' : 'low';
+}
 
 // 時間帯ごとの窓の外（仮の絵：木だけ。段階3で本人の絵4枚に差し替え）
 const SKY = {
@@ -298,6 +316,163 @@ async function removeVrm() {
   await idb('readwrite', (st) => st.delete(VRM_KEY));
   await refreshVrmKeys();
   if (R.started) await syncOutfit(true);
+}
+
+// ---------- v43：段階5の Blender の形（.glb）を取り込んで、仮の形と入れ替える ----------
+// ・.glb はリポジトリに置かない。設定の「3Dの小物（.glb）の取り込み」で選んだものを、この端末（IndexedDB の glb:名前）にだけ保存する
+// ・ファイルの名前（dragon.glb など）で、どの仮の形と入れ替えるかを決める。いま入れ替えるのは MODEL_SLOTS の4つ。
+//   ほかの名前（desk・lamp・clock・bed・blanketfit など）は保存だけして、次の段階で使う
+// ・形は実寸（メートル）・正面は +Z で作ってある。置き場所は仮の形の位置に合わせ、床（または机の面）に下をそろえる
+const MODEL_SLOTS = {
+  dragon: { label: 'ドラゴン' },
+  cushion: { label: 'クッション', floor: () => LAYOUT.deskTop, group: () => R.parts.cushionGroup },
+  goggles: { label: 'ゴーグル', floor: () => LAYOUT.deskTop, group: () => R.parts.gogglesGroup },
+  // 椅子は座面まである形なので、背もたれの後ろの面を仮の椅子の背の後ろの面にそろえる（backZ：仮の椅子の枠で）
+  chair: { label: '椅子', floor: () => 0, group: () => R.parts.chairGroup, backZ: () => -LAYOUT.chair.t / 2 }
+};
+const MODEL_PREFIX = 'glb:';
+
+async function importModels(files) {
+  const list = Array.from(files || []);
+  if (!list.length) throw new Error('ファイルが選ばれていません');
+  const saved = [], skipped = [];
+  for (const f of list) {
+    const name = String(f.name || '').replace(/^.*[\\/]/, '').replace(/\.glb$/i, '').toLowerCase();
+    if (!/\.glb$/i.test(String(f.name || '')) || !name) { skipped.push(f.name); continue; }
+    const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
+    if (String.fromCharCode(head[0], head[1], head[2], head[3]) !== 'glTF') { skipped.push(f.name); continue; }
+    try {
+      await idb('readwrite', (st) => st.put({ blob: f, name: f.name, size: f.size, at: Date.now() }, MODEL_PREFIX + name));
+    } catch (err) {
+      throw quotaError(err);
+    }
+    saved.push(name);
+  }
+  if (R.started) await applyModels(true);
+  return { saved: saved, skipped: skipped };
+}
+
+async function removeModels() {
+  const keys = await idb('readonly', (st) => st.getAllKeys());
+  const del = (keys || []).map(String).filter((k) => k.indexOf(MODEL_PREFIX) === 0);
+  if (del.length) await idb('readwrite', (st) => { del.forEach((k) => st.delete(k)); return null; });
+  if (R.started) await applyModels(true);
+}
+
+async function modelInfo() {
+  const keys = await idb('readonly', (st) => st.getAllKeys()).catch(() => []);
+  const names = (keys || []).map(String).filter((k) => k.indexOf(MODEL_PREFIX) === 0).map((k) => k.slice(MODEL_PREFIX.length)).sort();
+  return { names: names, used: names.filter((n) => MODEL_SLOTS[n]), applied: Object.keys(R.models || {}) };
+}
+
+// 仮の形の中身を隠して、.glb を入れる（外したときは元に戻す）
+function swapIn(group, model, floorY, backZ) {
+  const T = R.T;
+  group.children.forEach((c) => { if (!c.userData.glb) { c.userData.wasVisible = c.visible; c.visible = false; } });
+  // 形そのものの大きさ（まだどこにも付けていないので、形の座標のまま）
+  model.updateWorldMatrix(true, true);
+  const b = new T.Box3().setFromObject(model);
+  const c = b.getCenter(new T.Vector3());
+  const holder = new T.Group();
+  holder.userData.glb = true;
+  holder.add(model);
+  group.add(holder);
+  // 下を床（机の面）に、横と奥行きは仮の形の真ん中に（backZ があれば後ろの面をそこに）。仮の形の枠は傾いていない
+  const gy = group.getWorldPosition(new T.Vector3()).y;
+  holder.position.set(-c.x, floorY - gy - b.min.y, backZ != null ? backZ - b.min.z : -c.z);
+  return holder;
+}
+function swapOut(group) {
+  if (!group) return;
+  group.children.slice().forEach((c) => { if (c.userData.glb) { group.remove(c); disposeTree(c); } });
+  group.children.forEach((c) => { if (c.userData.wasVisible !== undefined) { c.visible = c.userData.wasVisible; delete c.userData.wasVisible; } });
+}
+
+async function applyModels(force) {
+  if (R.modelsLoading) return R.modelsLoading;
+  R.modelsLoading = (async () => {
+    const T = R.T;
+    const keys = (await idb('readonly', (st) => st.getAllKeys()).catch(() => [])) || [];
+    const have = new Set(keys.map(String));
+    R.models = R.models || {};
+    // 外されたものは仮の形に戻す
+    Object.keys(R.models).forEach((n) => {
+      if (have.has(MODEL_PREFIX + n) && !force) return;
+      const M = R.models[n];
+      if (n === 'dragon') dragonModelOff(); else swapOut(MODEL_SLOTS[n].group());
+      delete R.models[n];
+      void M;
+    });
+    const todo = Object.keys(MODEL_SLOTS).filter((n) => have.has(MODEL_PREFIX + n) && !R.models[n]);
+    if (!todo.length) return;
+    const [{ GLTFLoader }, V] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('@pixiv/three-vrm')]);
+    for (const n of todo) {
+      const rec = await idb('readonly', (st) => st.get(MODEL_PREFIX + n));
+      if (!rec || !rec.blob) continue;
+      const loader = new GLTFLoader();
+      // 段階5の .glb は VRM と同じアニメ風の材質（MToon）
+      loader.register((parser) => new V.MToonMaterialLoaderPlugin(parser));
+      const url = URL.createObjectURL(rec.blob);
+      try {
+        const g = await loader.loadAsync(url);
+        g.scene.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+        if (n === 'dragon') dragonModelOn(g);
+        else {
+          const S = MODEL_SLOTS[n];
+          const grp = S.group();
+          if (!grp) continue;
+          swapIn(grp, g.scene, S.floor(), S.backZ ? S.backZ() : null);
+        }
+        R.models[n] = { at: rec.at };
+      } catch (err) {
+        console.warn('[room3d] glb', n, err);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    void T;
+  })();
+  try { await R.modelsLoading; } finally { R.modelsLoading = null; }
+}
+
+// ドラゴン：体の骨と動き（idle・sleep・fly・spin・curl）つき。仮のドラゴンの体（D.body）の中に入れて、寝返りなどの動きはそのまま使う
+function dragonModelOn(g) {
+  const T = R.T;
+  const D = R.parts.dragon;
+  D.body.children.forEach((c) => { if (!c.userData.glb) { c.userData.wasVisible = c.visible; c.visible = false; } });
+  const holder = new T.Group();
+  holder.userData.glb = true;
+  holder.rotation.y = Math.PI / 2;   // .glb の正面（+Z）を、仮のドラゴンの頭の向き（+X）へ
+  holder.add(g.scene);
+  D.body.add(holder);
+  // 足の裏（いちばん下）を、仮のドラゴンの体の原点（クッション・布団の上）にそろえる
+  D.group.updateWorldMatrix(true, true);
+  const b = new T.Box3().setFromObject(g.scene);
+  g.scene.position.y = (D.body.getWorldPosition(new T.Vector3()).y - b.min.y) / (D.group.getWorldScale(new T.Vector3()).y || 1);
+  D.glb = { holder: holder, mixer: new T.AnimationMixer(g.scene), clips: g.animations || [], clip: '' };
+}
+function dragonModelOff() {
+  const D = R.parts.dragon;
+  if (!D || !D.glb) return;
+  D.body.remove(D.glb.holder);
+  disposeTree(D.glb.holder);
+  D.body.children.forEach((c) => { if (c.userData.wasVisible !== undefined) { c.visible = c.userData.wasVisible; delete c.userData.wasVisible; } });
+  D.glb = null;
+}
+function dragonModelPlay(name, dt) {
+  const G = R.parts.dragon && R.parts.dragon.glb;
+  if (!G) return;
+  if (G.clip !== name) {
+    const clip = G.clips.find((c) => c.name === name) || G.clips.find((c) => c.name === 'idle');
+    if (clip) {
+      const next = G.mixer.clipAction(clip);
+      next.reset().play();
+      if (G.action && G.action !== next) G.action.crossFadeTo(next, 0.6, false);
+      G.action = next;
+    }
+    G.clip = name;
+  }
+  G.mixer.update(dt);
 }
 
 // ---------- 場面 ----------
@@ -508,6 +683,7 @@ function buildRoom() {
   buildBedTable();
   buildMorningLight();
   buildDragon();
+  buildAmbience();
 }
 
 // 壁掛け時計（真鍮の歯車・紫の魔法陣・水色のホログラムの歯車。正確な時刻は読めなくてよい）
@@ -638,6 +814,7 @@ function buildChair() {
   g.position.set(x, C.bottom, z);
   g.rotation.y = LAYOUT.charYaw;
   R.scene.add(g);
+  R.parts.chairGroup = g;   // v43：取り込んだ .glb と入れ替える
 }
 
 // ランプ（真鍮の台座とアームにガラスの球。中で魔法の石が浮いて回る。夜だけ点く）
@@ -952,6 +1129,176 @@ function placeDragon(at) {
   }
 }
 
+// ---------- v43：空気（ランプの光の中のほこり・ランプのにじむ光・ときどき窓の外の雨や雪） ----------
+function softDotTex(inner, outer) {
+  const T = R.T;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, inner);
+  grad.addColorStop(0.35, outer);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
+function buildAmbience() {
+  const T = R.T;
+  const Q = QUALITY[R.quality || 'low'];
+  const lampPos = R.parts.lampLight.getWorldPosition(new T.Vector3());
+  // ランプのにじむ光（足し算で明るくする板。ブルームの代わりに軽く）
+  const halo = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(255,214,150,0.9)', 'rgba(255,170,80,0.25)'), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+  halo.position.copy(lampPos);
+  halo.scale.setScalar(0.55);
+  R.scene.add(halo);
+  // ほこり（ランプのまわりの箱の中をゆっくり漂う）
+  const N = Q.motes;
+  const box = { c: lampPos.clone().add(new T.Vector3(0.12, -0.18, 0.1)), sx: 0.7, sy: 0.55, sz: 0.6 };
+  const pos = new Float32Array(N * 3);
+  const seed = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    seed[i * 3] = Math.random(); seed[i * 3 + 1] = Math.random(); seed[i * 3 + 2] = Math.random();
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  const motes = new T.Points(geo, new T.PointsMaterial({ map: softDotTex('rgba(255,240,210,1)', 'rgba(255,220,170,0.5)'), size: 0.012, color: 0xffe2b8, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+  motes.frustumCulled = false;
+  R.scene.add(motes);
+  // 窓の外の雨（短い線）と雪（点）。窓の外の絵と窓ガラスの間に降らせる
+  const w = LAYOUT.window;
+  const wz = LAYOUT.wallZ;
+  const RN = Q.rain, SN = Q.snow;
+  const rainGeo = new T.BufferGeometry();
+  rainGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(RN * 6), 3));
+  const rain = new T.LineSegments(rainGeo, new T.LineBasicMaterial({ color: 0xc8d8f0, transparent: true, opacity: 0.45, depthWrite: false }));
+  rain.frustumCulled = false;
+  rain.visible = false;
+  R.scene.add(rain);
+  const snowGeo = new T.BufferGeometry();
+  snowGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(SN * 3), 3));
+  const snow = new T.Points(snowGeo, new T.PointsMaterial({ map: softDotTex('rgba(255,255,255,1)', 'rgba(255,255,255,0.6)'), size: 0.035, color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
+  snow.frustumCulled = false;
+  snow.visible = false;
+  R.scene.add(snow);
+  const drops = [];
+  for (let i = 0; i < Math.max(RN, SN); i++) drops.push({ x: Math.random(), y: Math.random(), z: Math.random(), v: 0.8 + Math.random() * 0.4, ph: Math.random() * 6.28 });
+  R.parts.amb44 = { halo, motes, seed, box, rain, snow, drops, win: { x0: w.x - w.w / 2, x1: w.x + w.w / 2, y0: w.y - w.h / 2, y1: w.y + w.h / 2, z0: wz - 0.5, z1: wz - 0.05 }, weather: 'none' };
+}
+
+// 天気：3時間ごとに決まる（読み直しても同じ）。だいたい5回に1回、雨か雪（12〜2月は雪）
+function weatherNow() {
+  const p = R.preview && R.preview.weather;
+  if (p) return p;
+  const d = new Date();
+  const slot = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() + Math.floor(d.getHours() / 3) * 0.1;
+  let h = Math.floor(slot * 10) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+  if ((h % 5) !== 0) return 'none';
+  return [12, 1, 2].indexOf(d.getMonth() + 1) >= 0 ? 'snow' : 'rain';
+}
+
+function animateAmbience(t, dt) {
+  const A = R.parts.amb44;
+  if (!A) return;
+  // ランプの明るさ（0〜1）。昼はほこりを窓の光の中で少しだけ見せる
+  const lampOn = Math.min(1, (R.parts.lampLight.intensity || 0) / 2.2);
+  const deskView = R.camBlend < 0.98;
+  A.halo.material.opacity = 0.55 * lampOn;
+  A.halo.visible = lampOn > 0.01 && deskView;
+  const mo = deskView ? 0.25 + 0.6 * lampOn : 0;
+  A.motes.material.opacity = mo;
+  A.motes.visible = mo > 0.01 && !R.lowAuto;
+  if (A.motes.visible) {
+    const p = A.motes.geometry.attributes.position.array, s = A.seed, b = A.box;
+    for (let i = 0; i < s.length; i += 3) {
+      // ゆっくり漂って、少しずつ下りる（箱の中を回る）
+      const yy = (s[i + 1] - t * 0.012 * (0.5 + s[i])) % 1;
+      p[i] = b.c.x + (s[i] - 0.5) * b.sx + Math.sin(t * 0.21 + s[i + 2] * 9) * 0.03;
+      p[i + 1] = b.c.y + ((yy + 1) % 1 - 0.5) * b.sy;
+      p[i + 2] = b.c.z + (s[i + 2] - 0.5) * b.sz + Math.cos(t * 0.17 + s[i] * 7) * 0.03;
+    }
+    A.motes.geometry.attributes.position.needsUpdate = true;
+  }
+  // 窓の外の天気
+  const wt = weatherNow();
+  A.weather = wt;
+  A.rain.visible = wt === 'rain';
+  A.snow.visible = wt === 'snow';
+  const W = A.win;
+  if (A.rain.visible) {
+    const p = A.rain.geometry.attributes.position.array;
+    const n = p.length / 6;
+    for (let i = 0; i < n; i++) {
+      const d = A.drops[i];
+      const y = W.y1 - ((d.y + t * 1.6 * d.v) % 1) * (W.y1 - W.y0 + 0.3);
+      const x = W.x0 + d.x * (W.x1 - W.x0) - (W.y1 - y) * 0.06;
+      const z = W.z0 + d.z * (W.z1 - W.z0);
+      p[i * 6] = x; p[i * 6 + 1] = y; p[i * 6 + 2] = z;
+      p[i * 6 + 3] = x - 0.012; p[i * 6 + 4] = y - 0.09; p[i * 6 + 5] = z;
+    }
+    A.rain.geometry.attributes.position.needsUpdate = true;
+  }
+  if (A.snow.visible) {
+    const p = A.snow.geometry.attributes.position.array;
+    const n = p.length / 3;
+    for (let i = 0; i < n; i++) {
+      const d = A.drops[i];
+      const y = W.y1 - ((d.y + t * 0.08 * d.v) % 1) * (W.y1 - W.y0 + 0.2);
+      p[i * 3] = W.x0 + d.x * (W.x1 - W.x0) + Math.sin(t * 0.6 + d.ph) * 0.05;
+      p[i * 3 + 1] = y;
+      p[i * 3 + 2] = W.z0 + d.z * (W.z1 - W.z0);
+    }
+    A.snow.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+// 重さの見張り：low でない端末で、描画が続けて遅い（1コマ 45ms 超が 3 秒ぶん）ときは、その場で軽くする
+function watchCost(ms) {
+  if (R.quality === 'low' || R.lowAuto) return;
+  R.costAvg = R.costAvg == null ? ms : R.costAvg * 0.97 + ms * 0.03;
+  R.costN = (R.costN || 0) + 1;
+  if (R.costN > 90 && R.costAvg > 45) {
+    R.lowAuto = true;
+    R.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY.low.dpr));
+    resize();
+  }
+}
+
+// ---------- v43：作業の小さな音（キーを打つ・ペンで書く・ページをめくる。鳴らす決まりは roomsound.js） ----------
+function workSounds(t) {
+  const S = window.FGSound;
+  if (!S || !S.work || !R.motion || !R.motion.activity || !R.visible) return;
+  const a = R.motion.activity();
+  const W = R.wsnd || (R.wsnd = { next: 0, burst: 0, page: t + 20, swiped: false });
+  const rnd = Math.random;
+  if (a.phase === 'work' && a.kind === 'pc' && a.pc && !a.act && !a.gest) {
+    if (t >= W.next) {
+      if (W.burst <= 0) W.burst = 4 + Math.floor(rnd() * 14);
+      S.work('key');
+      W.burst--;
+      W.next = t + (W.burst > 0 ? 0.08 + rnd() * 0.15 : 0.9 + rnd() * 2.6);
+    }
+  } else if (a.phase === 'work' && a.kind === 'write' && !a.act) {
+    if (t >= W.next) {
+      S.work('pen');
+      W.next = t + (rnd() < 0.15 ? 2 + rnd() * 3 : 0.3 + rnd() * 0.7);
+    }
+    if (t >= W.page) { S.work('page'); W.page = t + 40 + rnd() * 50; }
+  } else if (a.phase === 'bedtime') {
+    if (t >= W.page) { S.work('page'); W.page = t + 25 + rnd() * 25; }
+  } else {
+    W.next = t + 0.5;
+  }
+  if (a.gest === 'swipe' || a.gest === 'swap') {
+    if (!W.swiped) { W.swiped = true; S.work('page'); }
+  } else W.swiped = false;
+}
+
 // 丸くなって寝る（awake 0）↔ 起きて伸び（awake 1・stretch で体と翼をのばす）
 function animateDragon(t, dt) {
   const D = R.parts.dragon;
@@ -969,6 +1316,74 @@ function animateDragon(t, dt) {
   D.eyes.forEach((e) => e.scale.set(1, Math.max(0.12, D.awake), 1));
   D.wings.forEach((w, i) => { const sz = i ? 1 : -1; w.rotation.set(sz * (0.4 + st * 0.9), 0, 0.3 + st * 0.5); });
   D.gear.rotation.z = t * (0.3 + st * 4);
+  dragonIdle(t, dt, D);
+}
+
+// v43：机のクッションの上でのドラゴンの暮らし（ときどき寝返り・あくび・キャラの手元をのぞき込む）。
+// ベッドの上（夜、おなかの上で丸くなる）はこれまでどおりで、ここでは何もしない
+const DRAGON_IDLE = { gap: [25, 60], roll: 3.2, yawn: 3.0, peek: 5.0 };
+function dragonIdle(t, dt, D) {
+  const T = R.T;
+  if (D.at !== 'desk' || (R.seq && R.seq.name === 'wake')) {
+    D.idle = null; D.body.rotation.set(0, 0, 0); D.head.rotation.y = 0;
+    // 取り込んだドラゴン：ベッド（夜）は丸くなる（curl）、起きるときは idle
+    if (D.glb) { dragonModelPlay(D.awake > 0.5 ? 'idle' : 'curl', dt); D.glb.holder.rotation.y = Math.PI / 2; }
+    return;
+  }
+  const want = R.preview && R.preview.dragon;
+  if (D.idleNext == null) D.idleNext = t + 8 + Math.random() * 15;
+  if (!D.idle && (t >= D.idleNext || (want && want !== D.lastWant))) {
+    const kinds = ['roll', 'yawn', 'peek', 'peek'];
+    const k = want && DRAGON_IDLE[want] ? want : kinds[Math.floor(Math.random() * kinds.length)];
+    D.idle = { kind: k, u: 0, side: D.rolled ? -1 : 1 };
+    D.idleNext = Infinity;
+    D.lastWant = want || null;
+  }
+  if (!want) D.lastWant = null;
+  let rollZ = D.rolled ? 0.5 : 0, headUp = 0, eye = 0, yaw = 0, mouth = 0;
+  const I = D.idle;
+  if (I) {
+    I.u += dt;
+    const dur = DRAGON_IDLE[I.kind];
+    const env = Math.min(1, I.u / 0.5, (dur - I.u) / 0.6);
+    const e = Math.max(0, env);
+    if (I.kind === 'roll') {
+      // 寝返り：体を横へ転がして、反対の向きで落ち着く
+      const f = Math.min(1, I.u / dur);
+      const from = D.rolled ? 0.5 : 0, to = D.rolled ? 0 : 0.5;
+      rollZ = from + (to - from) * (f * f * (3 - 2 * f));
+      rollZ += Math.sin(f * Math.PI) * 0.35;
+      if (I.u >= dur) D.rolled = !D.rolled;
+    } else if (I.kind === 'yawn') {
+      // あくび：頭を上げて、目を細く開けて、体を少しのばす
+      const y = Math.sin(Math.min(1, I.u / dur) * Math.PI);
+      headUp = y * 0.6;
+      eye = y * 0.35;
+      mouth = y;
+    } else if (I.kind === 'peek') {
+      // のぞき込む：目を開けて、キャラの手元の方へ首をのばす
+      eye = 0.9 * e;
+      headUp = 0.25 * e;
+      const hp = R.motion && R.motion.handPos ? R.motion.handPos(new T.Vector3()) : null;
+      if (hp) {
+        D.body.updateWorldMatrix(true, false);
+        const l = D.body.worldToLocal(hp);
+        yaw = Math.max(-1.1, Math.min(1.1, Math.atan2(-l.z, l.x))) * e;
+      }
+    }
+    if (I.u >= dur) { D.idle = null; D.idleNext = t + DRAGON_IDLE.gap[0] + Math.random() * (DRAGON_IDLE.gap[1] - DRAGON_IDLE.gap[0]); }
+  }
+  D.body.rotation.x = rollZ;
+  D.head.rotation.y = yaw;
+  if (D.glb) {
+    // 取り込んだドラゴン：寝ている（sleep）・目を覚ましている（idle）は動きの名前で。のぞき込む向きは体ごと
+    dragonModelPlay(I && I.kind !== 'roll' ? 'idle' : 'sleep', dt);
+    D.glb.holder.rotation.y = Math.PI / 2 + yaw * 0.6;
+  }
+  D.head.rotation.z += headUp;
+  D.head.position.y += headUp * 0.02;
+  D.body.scale.y *= 1 + mouth * 0.06;
+  if (eye > 0) D.eyes.forEach((el) => el.scale.set(1, Math.max(0.12, eye), 1));
 }
 
 function buildCushion() {
@@ -984,6 +1399,7 @@ function buildCushion() {
   rim.scale.set(1, 0.82, 1);
   g.add(rim);
   R.scene.add(g);
+  R.parts.cushionGroup = g;
 }
 
 function buildGoggles() {
@@ -1007,6 +1423,7 @@ function buildGoggles() {
   strap.rotation.z = Math.PI;
   g.add(strap);
   R.scene.add(g);
+  R.parts.gogglesGroup = g;
 }
 
 // ホログラムのタイマー装置（真鍮の小さな台座から水色のホログラム。作業中だけ残り時間と光の輪）
@@ -1042,6 +1459,21 @@ function makeTimerDevice() {
 
 // 並べ方：台の位置を画面の上の場所（幅と高さの割合）で決め、そこから机の上へ下ろす。
 // 顔・PC のホログラムの画面とキーボード・右と下のボタンにかぶらない所（LAYOUT.timerSpots）。2台以上は少し小さくする
+// v43：机の上の点（ワールド）を、机の天板の内側（端から margin）へ寄せる
+function clampToDesk(v, margin) {
+  const D = LAYOUT.desk, y = LAYOUT.charYaw, p = LAYOUT.charPos;
+  const dx = v.x - p[0], dz = v.z - p[2];
+  // ワールド → キャラから見た位置（左+・前+）。charLocal の逆
+  let lx = dx * Math.cos(y) - dz * Math.sin(y);
+  let lz = dx * Math.sin(y) + dz * Math.cos(y);
+  lx = Math.max(D.x - D.w / 2 + margin, Math.min(D.x + D.w / 2 - margin, lx));
+  lz = Math.max(D.z - D.d / 2 + margin, Math.min(D.z + D.d / 2 - margin, lz));
+  const [x, z] = charLocal(lx, lz);
+  v.x = x;
+  v.z = z;
+  return v;
+}
+
 function layoutTimers(n) {
   const T = R.T;
   if (!R.camDesk || !R.camera) return;
@@ -1066,6 +1498,7 @@ function layoutTimers(n) {
     const sp = spots[i] || [spots[spots.length - 1][0] - 0.12 * (i - spots.length + 1), spots[spots.length - 1][1]];
     ray.setFromCamera(new T.Vector2(sp[0] * 2 - 1, 1 - sp[1] * 2), cam);
     if (!ray.ray.intersectPlane(plane, hit)) return;
+    clampToDesk(hit, 0.16);   // v43：台が机の端からはみ出さないように（机の上に収める）
     tm.group.position.copy(hit);
     tm.group.scale.setScalar(k > 2 ? S.threeScale : k > 1 ? S.multiScale : S.oneScale);
     // 横画面は台が画面の下の外にあるので、ホログラムを高く上げる（光の柱ものばす）
@@ -1219,6 +1652,7 @@ async function loadVrm(key) {
     if (V.VRMUtils.combineSkeletons) V.VRMUtils.combineSkeletons(gltf.scene);
     V.VRMUtils.rotateVRM0(vrm);
     vrm.scene.traverse((o) => { o.frustumCulled = false; });
+    const first = !R.vrm;   // v43：何も出ていない所に出すときだけ、ふわっと出す（着替えのときは今まで通り）
     dropVrm();
     poseVrm(vrm);
     vrm.scene.userData.fgVrm = key;
@@ -1228,6 +1662,7 @@ async function loadVrm(key) {
     R.failedKey = null;
     badKeys().delete(key);
     if (R.placeholder) R.placeholder.root.visible = false;
+    if (first) startVrmFade(vrm);
     if (R.motion) R.motion.setRig(R.Mo.vrmRig(vrm));
     placeChar(true);
     resize();
@@ -1241,7 +1676,9 @@ async function loadVrm(key) {
     R.failedKey = key;
     badKeys().add(key);
     window.dispatchEvent(new Event('fgroom-outfit'));   // v40：設定画面が開いていれば書き直す
-    if (R.placeholder && !R.vrm) R.placeholder.root.visible = true;
+    // v43：もとのキャラで代わりに出せるときは、仮の形（灰色の人の形）を出さない
+    const next = resolveKey(outfitId());
+    if (R.placeholder && !R.vrm && (!next || badKeys().has(next))) R.placeholder.root.visible = true;
     throw err;
   } finally {
     if (R.vrmLoading === job) R.vrmLoading = null;
@@ -1249,7 +1686,36 @@ async function loadVrm(key) {
   }
 }
 
+// v43：取り込んだキャラをふわっと出す（0.9秒）。終わったら材質を元に戻す
+function startVrmFade(vrm) {
+  const mats = [];
+  vrm.scene.traverse((o) => {
+    const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    ms.forEach((m) => {
+      if (mats.some((x) => x.m === m)) return;
+      mats.push({ m: m, transparent: m.transparent, opacity: m.opacity });
+      m.transparent = true;
+      m.opacity = 0;
+      m.needsUpdate = true;
+    });
+  });
+  R.vrmFade = { u: 0, mats: mats };
+}
+
+function stepVrmFade(dt) {
+  const F = R.vrmFade;
+  if (!F) return;
+  F.u = Math.min(1, F.u + dt / 0.9);
+  const e = smoothStep(F.u);
+  F.mats.forEach((x) => { x.m.opacity = x.opacity * e; });
+  if (F.u >= 1) {
+    F.mats.forEach((x) => { x.m.transparent = x.transparent; x.m.opacity = x.opacity; x.m.needsUpdate = true; });
+    R.vrmFade = null;
+  }
+}
+
 function dropVrm() {
+  R.vrmFade = null;
   if (R.vrm) {
     if (R.motion && R.phRig) R.motion.setRig(R.phRig);   // 手首の時計と羽根ペンを仮のキャラへ戻してから片づける
     R.scene.remove(R.vrm.scene);
@@ -1300,7 +1766,17 @@ function poseVrm(vrm) {
     const box = new R.T.Box3().setFromObject(vrm.scene);
     const top = isFinite(box.max.y) && box.max.y > headY && box.max.y < headY + 0.45 ? box.max.y : headY + 0.17;
     R.fit = { eye: eyeY, headTop: top };
+    // v43：次に開いたとき、読み終わる前から同じ構図にする（読み終わってカメラが跳ねないように）
+    try { localStorage.setItem(FIT_KEY, JSON.stringify({ eye: +eyeY.toFixed(3), headTop: +top.toFixed(3) })); } catch (e) {}
   }
+}
+
+const FIT_KEY = 'fg_room_fit_v1';
+function savedFit() {
+  try {
+    const f = JSON.parse(localStorage.getItem(FIT_KEY) || 'null');
+    return f && isFinite(f.eye) && isFinite(f.headTop) && f.headTop > f.eye ? { eye: f.eye, headTop: f.headTop } : null;
+  } catch (e) { return null; }
 }
 
 function animateVrm(t, dt) {
@@ -1313,6 +1789,12 @@ function animateVrm(t, dt) {
     const ph = t % 4.2;
     const asleep = (d.phase === 'sleep' || d.phase === 'before') && !(R.seq && R.seq.name === 'wake');
     em.setValue('blink', asleep ? 1 : ph < 0.12 ? 1 - Math.abs(ph - 0.06) / 0.06 : 0);
+    // v43：表情（完了の笑顔・長い集中のあとの穏やかな顔・目が合ったときの小さな笑顔）。表情のない .vrm では何も起きない
+    const ex = R.motion && R.motion.expression ? R.motion.expression() : null;
+    if (ex) {
+      em.setValue('happy', asleep ? 0 : ex.happy);
+      em.setValue('relaxed', asleep ? 0 : ex.relaxed);
+    }
   }
   vrm.update(dt);
 }
@@ -1347,7 +1829,8 @@ function motionCtx() {
     timerYaw: Math.atan2(tl.x, tl.z),
     windowYaw: Math.atan2(win.x, win.z),
     camYaw: Math.atan2(cam.x, cam.z),
-    camQuat: R.camera.quaternion
+    camQuat: R.camera.quaternion,
+    portrait: R.camera.aspect < 1   // v43：縦画面（ホログラムの画面の置き場所を変える）
   };
 }
 
@@ -1356,7 +1839,7 @@ function deskCam(aspect) {
   // カメラの位置はどの画面でも同じ（キャラの左前・目線の少し上）。目と頭の高さは机に座ったときの値（R.fit）
   const p = LAYOUT.charPos;
   const shift = aspect < 1 ? CAM.shiftPortrait : CAM.shiftLandscape;
-  const pos = [p[0] + shift, R.fit.eye + CAM.aboveEye, p[2] + CAM.dist];
+  const pos = [p[0] + shift, R.fit.eye + (aspect < 1 ? CAM.aboveEyePortrait : CAM.aboveEye), p[2] + CAM.dist];
   // 画角：横画面は望遠寄りの決まった値。縦画面は「キャラの位置で portraitWidth の幅が見える」ように上下を広げる
   let fov = CAM.fovLandscape;
   if (aspect < 1) {
@@ -1548,7 +2031,7 @@ function resize() {
   if (!R.renderer) return;
   const w = R.el.clientWidth || window.innerWidth;
   const h = R.el.clientHeight || window.innerHeight;
-  R.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+  R.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[R.quality || 'low'].dpr));
   R.renderer.setSize(w, h, false);
   const aspect = w / h;
   R.camera.aspect = aspect;
@@ -1569,6 +2052,7 @@ function frame(now, force) {
   R.last = now;
   R.frames = (R.frames || 0) + 1;
   applyTimeOfDay(false);
+  stepVrmFade(dt);
   updateClockHands();
   updateTimer(Date.now());
   R.parts.clockHolo.rotation.z = t * 0.4;
@@ -1594,7 +2078,11 @@ function frame(now, force) {
     R.motion.update(t, dt, d, motionCtx());
   }
   animateVrm(t, dt);
+  animateAmbience(t, dt);
+  workSounds(t);
+  const c0 = performance.now();
   R.renderer.render(R.scene, R.camera);
+  watchCost(performance.now() - c0 + (c0 - now > 0 && c0 - now < 200 ? c0 - now : 0));
 }
 
 function loop(now) {
@@ -1674,7 +2162,8 @@ async function start(el) {
     R.el = el;
     let renderer;
     try {
-      renderer = new T.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'low-power' });
+      R.quality = pickQuality();
+      renderer = new T.WebGLRenderer({ antialias: QUALITY[R.quality].aa, alpha: false, powerPreference: 'low-power' });
     } catch (e) {
       throw new Error('この端末では3Dを表示できません（WebGL が使えない）');
     }
@@ -1693,8 +2182,9 @@ async function start(el) {
     R.phRig.root.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
     R.phRig.root.rotation.y = LAYOUT.charYaw;
     R.scene.add(R.phRig.root);
+    R.phRig.root.visible = false;   // v43：取り込んだキャラを読み終わるまで、仮の形（亡霊のような人の形）は出さない
     R.placeholder = { root: R.phRig.root };
-    R.fit = Object.assign({}, R.phRig.fit);
+    R.fit = savedFit() || Object.assign({}, R.phRig.fit);   // v43：前に読んだキャラの背の高さ（なければ仮の形）
     R.motion = R.Mo.createMotion(env);
     R.motion.setRig(R.phRig);
     applyTimeOfDay(true);
@@ -1720,9 +2210,19 @@ async function start(el) {
     placeDragon(R.charAt === 'bed' ? 'bed' : 'desk');
     resize();
     updateLoop();
+    // v43：取り込んだ段階5の形（.glb）があれば入れ替える
+    applyModels(false).catch((err) => console.warn('[room3d] models', err));
     // v37：取り込んだ絵が変わったら窓の絵を読み直す
     window.addEventListener('fg-assets-changed', () => { R.winCache = {}; applyTimeOfDay(true); });
-    refreshVrmKeys().then(() => syncOutfit()).catch(() => {
+    refreshVrmKeys().then(() => {
+      // v43：取り込んだキャラがないときだけ、仮の形を出す
+      if (!resolveKey(outfitId()) && R.placeholder && !R.vrm) {
+        R.placeholder.root.visible = true;
+        R.fit = Object.assign({}, R.phRig.fit);
+        resize();
+      }
+      return syncOutfit();
+    }).catch(() => {
       // v40：服だけ読めなかったときは、もとのキャラで出す（知らせは設定の「着替え」に出す）
       if (R.failedKey && R.failedKey !== VRM_KEY && R.vrmKeys && R.vrmKeys.has(VRM_KEY)) return;
       if (window.FGRoomOnError) window.FGRoomOnError('取り込んだキャラ（.vrm）を読めなかったので、仮の形で表示しています。');
@@ -1790,7 +2290,7 @@ function avoidRects() {
     [-0.13, 0.13].forEach((dx) => [-0.06, 0.24].forEach((dy) => [-0.1, 0.1].forEach((dz) => pts.push(new T.Vector3(c.x + dx, c.y + dy, c.z + dz)))));
     out.push(rectOf(pts, 'face'));
   }
-  if (R.motion && R.motion.avoidObjects) R.motion.avoidObjects().forEach((o, i) => { const x = boxRect(o, i ? 'keyboard' : 'screen'); if (x) out.push(x); });
+  if (R.motion && R.motion.avoidObjects) R.motion.avoidObjects().forEach((o) => { const x = boxRect(o, o.name || 'screen'); if (x) out.push(x); });
   (R.parts.timers || []).forEach((tm) => { if (tm.panel.visible) { const x = boxRect(tm.panel, 'timer'); if (x) out.push(x); } });
   return out;
 }
@@ -1825,6 +2325,10 @@ window.FGRoom = {
   importVrm: importVrm,
   removeVrm: removeVrm,
   vrmInfo: vrmInfo,
+  // v43：段階5の形（.glb）
+  importModels: importModels,
+  removeModels: removeModels,
+  modelInfo: modelInfo,
   // v37：着替えの服（.vrm）
   importOutfit: importOutfit,
   removeOutfit: removeOutfit,
@@ -1834,6 +2338,7 @@ window.FGRoom = {
   sceneState: sceneState,
   hasVrm: () => Boolean(R.vrm),
   // 確かめる用
-  _debug: () => ({ frames: R.frames || 0, started: R.started, running: Boolean(R.raf), visible: R.visible, tod: R.tod, vrm: Boolean(R.vrm), placeholder: Boolean(R.placeholder && R.placeholder.root.visible), timerOn: Boolean(R.parts.timer && R.parts.timer.panel.visible), dpr: R.renderer ? R.renderer.getPixelRatio() : 0, cam: R.camera ? { pos: R.camera.position.toArray().map((x) => +x.toFixed(3)), fov: +R.camera.fov.toFixed(1), fit: R.fit } : null })
+  _setSlots: (c) => { const S = R.motion && R.motion._slots; if (S && c) c.forEach((x, i) => Object.assign(S[i], x)); },
+  _debug: () => ({ frames: R.frames || 0, started: R.started, running: Boolean(R.raf), visible: R.visible, tod: R.tod, vrm: Boolean(R.vrm), placeholder: Boolean(R.placeholder && R.placeholder.root.visible), timerOn: Boolean(R.parts.timer && R.parts.timer.panel.visible), dpr: R.renderer ? R.renderer.getPixelRatio() : 0, quality: R.quality || null, lowAuto: Boolean(R.lowAuto), weather: R.parts.amb44 ? R.parts.amb44.weather : null, motes: Boolean(R.parts.amb44 && R.parts.amb44.motes.visible), halo: Boolean(R.parts.amb44 && R.parts.amb44.halo.visible), dragonIdle: R.parts.dragon && R.parts.dragon.idle ? R.parts.dragon.idle.kind : null, dragonRolled: Boolean(R.parts.dragon && R.parts.dragon.rolled), cam: R.camera ? { pos: R.camera.position.toArray().map((x) => +x.toFixed(3)), fov: +R.camera.fov.toFixed(1), fit: R.fit } : null })
 };
 window.dispatchEvent(new Event('fgroom-ready'));
