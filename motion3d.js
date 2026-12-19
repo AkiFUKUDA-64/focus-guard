@@ -33,7 +33,8 @@ export const ACTIONS = {
   start: 3.6,     // 腕の計器時計をたたく → 光の輪 → 机のタイマー装置へはじく
   done: 3.8,      // 背もたれにもたれて小さくガッツポーズ・手首から星が上がる（仮）
   error: 3.4,     // 首をかしげて頭をかく（仮）
-  glance: 1.6,    // ちらっとこちらを見る
+  glance: 1.6,    // ちらっとこちらを見る（v43：見る長さ・首のかしげ方は毎回少し変わる。glanceKinds）
+  nod: 1.9,       // v43：開始の光の輪を飛ばしたあと、こちらを見て小さくうなずく
   stretch: 4.8,   // 伸び
   window: 8,      // 窓の外を見る
   puzzle: 16,     // 宙に浮く結晶のパズル
@@ -42,6 +43,20 @@ export const ACTIONS = {
 // 空き時間：この分数以下なら「伸び・窓」だけ。長いときは「伸び・窓・パズル」（パズルは選ばれやすく、長め）
 export const FREE_SHORT_MIN = 10;
 const FREE_GAP = [6, 12];   // 空き時間の動きと動きの間（秒）
+
+// ---------- v43：一緒に作業している感じ ----------
+export const LONG_WORK_MIN = 45;      // 集中がこの分数続いたら、穏やかな顔で伸びをする
+export const EYE_GAP = [150, 360];    // ときどき目が合う間隔（秒。毎回この間でばらつく）
+// 目が合うときの見方（長さ・首の向きの深さ・かしげ・うなずき・笑顔の強さ）
+const GLANCE_KINDS = {
+  peek: { dur: 1.2, depth: 0.7, tilt: 0, nod: 0, smile: 0.1 },
+  look: { dur: 2.0, depth: 1, tilt: 0, nod: 0, smile: 0.3 },
+  tilt: { dur: 2.4, depth: 1, tilt: 0.16, nod: 0, smile: 0.45 },
+  nod: { dur: 2.2, depth: 1, tilt: 0, nod: 1, smile: 0.35 }
+};
+// PC の作業のホログラム画面を手で動かす身ぶり（左手）。長さ（秒）
+export const GESTURES = { swipe: 1.5, pull: 3.4, swap: 2.2 };
+const GESTURE_GAP = [8, 16];   // 身ぶりと身ぶりの間（秒）
 
 // ---------- 利き手（本人と同じ左利き。v36） ----------
 // 書く・キーボードで先に動く・パズルを触るのは左手。計器の腕時計は右手首（開始・完了の光の輪と星も右手首から）。
@@ -235,11 +250,15 @@ function poseStart(u, ctx) {
 }
 
 // 完了（仮）：背もたれにもたれて、右手で小さくガッツポーズ
-export function poseDone(u) {
+// v43：カメラの方へ顔と体を少し向けて（ctx.camYaw）、目を合わせてガッツポーズ
+export function poseDone(u, ctx) {
   const p = poseRest();
-  p.spine = [-0.16, 0, 0];
-  p.chest = [-0.06, 0, 0];
-  p.head = [-0.08, 0.18, 0];
+  const yaw = ctx && typeof ctx.camYaw === 'number' ? Math.max(-1.2, Math.min(1.2, ctx.camYaw)) : 0.3;
+  const turn = smooth01((u - 0.2) / 0.6);
+  p.spine = [-0.16, yaw * 0.12 * turn, 0];
+  p.chest = [-0.06, yaw * 0.18 * turn, 0];
+  p.neck = [0, yaw * 0.22 * turn, 0];
+  p.head = [-0.06, 0.18 + (yaw * 0.45 - 0.18) * turn, 0];
   const pump = u > 0.7 && u < 2.2 ? Math.max(0, Math.sin((u - 0.7) * 9)) * 0.18 : 0;
   p.R.up = V(-0.5, -0.4, 0.25);
   p.R.low = V(0.12, 0.95 + pump, 0.25 - pump);
@@ -391,7 +410,9 @@ export function createMotion(env) {
   const M = {
     rig: null, act: null, overlay: null, freeNext: 0, lastFree: '', t: 0,
     kind: 'write', phase: 'free', props: {}, pcShow: 0, particles: null, starList: [],
-    ring: null, timerFlash: 0, timerReady: true, puzzle: null, wasPc: false, wasWrite: false
+    ring: null, timerFlash: 0, timerReady: true, puzzle: null, wasPc: false, wasWrite: false,
+    // v43：集中が続いた秒・次に目が合う時刻・手の身ぶり・表情（happy・relaxed の重み）・進み具合
+    workRun: 0, eyeNext: -1, gest: null, gestNext: -1, expr: { happy: 0, relaxed: 0 }, progress: null
   };
   const tmpQ = new T.Quaternion();
   const tmpQ2 = new T.Quaternion();
@@ -472,16 +493,65 @@ export function createMotion(env) {
   const keyboard = mesh(new T.PlaneGeometry(0.32, 0.12), new T.MeshBasicMaterial({ map: keysTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + KEYBOARD.fallbackLift, 0.34);
   keyboard.rotation.x = -Math.PI / 2 - KEYBOARD.tilt;
   pc.add(keyboard);
+  // v43：横に浮かぶ小さめの画面（2〜3枚目。グラフと一覧の絵。左手でつまんで並べ替える）
+  const sideScreen = (kind) => {
+    const tex = canvasTex(192, 128, (g, w, h) => {
+      g.translate(w, 0); g.scale(-1, 1);
+      g.fillStyle = 'rgba(40,170,210,0.16)';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(120,236,255,0.9)';
+      g.lineWidth = 3;
+      g.strokeRect(2, 2, w - 4, h - 4);
+      g.fillStyle = 'rgba(150,240,255,0.9)';
+      if (kind === 'graph') {
+        for (let i = 0; i < 7; i++) { const bh = 18 + ((i * 53) % 61); g.fillRect(16 + i * 24, h - 14 - bh, 14, bh); }
+      } else {
+        for (let i = 0; i < 5; i++) { g.fillRect(14, 16 + i * 21, 14, 12); g.fillRect(36, 19 + i * 21, (w - 60) * (0.45 + ((i * 29) % 10) / 20), 6); }
+      }
+    });
+    const m = mesh(new T.PlaneGeometry(0.25, 0.165), new T.MeshBasicMaterial({ map: tex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + 0.28, 0.5);
+    m.add(mesh(new T.PlaneGeometry(0.26, 0.175), additive(COLORS.cyan, 0.07), 0, 0, -0.001));
+    m.visible = false;
+    pc.add(m);
+    return m;
+  };
+  const screens = [screen, sideScreen('graph'), sideScreen('list')];
+  screen.name = 'screen'; screens[1].name = 'screen2'; screens[2].name = 'screen3'; keyboard.name = 'keyboard';
   pc.visible = false;
   frame.add(pc);
-  M.props.pc = { group: pc, circle, screen, keyboard, screenTex, lines: [], lastLine: 0 };
+  M.props.pc = { group: pc, circle, screen, keyboard, screenTex, lines: [], lastLine: 0, screens: screens, order: [0, 1, 2], n: 1, baseZ: 0.52, screenY: LAYOUT.deskTop + 0.28, grab: null };
+
+  // v43：進み具合（0〜1。作業の残り時間から。分からないときは null）
+  function progressOf(d) {
+    if (typeof d.progress === 'number') return Math.max(0, Math.min(1, d.progress));
+    if (typeof d.remainSec === 'number' && d.totalSec > 0) return Math.max(0, Math.min(1, 1 - d.remainSec / d.totalSec));   // 確認用の画面
+    if (d.endMs && d.totalSec > 0) return Math.max(0, Math.min(1, 1 - (d.endMs - Date.now()) / (d.totalSec * 1000)));
+    return null;
+  }
+  // 行の長さ（決まった並び。読み直しても同じ）
+  const rowLen = (i) => 0.35 + (((i * 37 + 11) % 17) / 17) * 0.55;
 
   function drawScreen(t) {
     const P = M.props.pc;
     if (t - P.lastLine < 0.45) return;
     P.lastLine = t;
-    if (P.lines.length > 7) P.lines.shift();
-    P.lines.push(0.25 + Math.random() * 0.65);
+    const ROWS = 8;
+    let rows;   // [長さ] 上から
+    let cursorRow = -1;
+    if (M.progress != null) {
+      // v43：進むほど行が増える（最後の行は打っている途中）。最初の1行は短く出しておく
+      const filled = 0.4 + M.progress * (ROWS - 0.4);
+      const full = Math.min(ROWS, Math.floor(filled));
+      rows = [];
+      for (let i = 0; i < full; i++) rows.push(rowLen(i));
+      if (full < ROWS) { rows.push(rowLen(full) * Math.max(0.08, filled - full)); cursorRow = full; }
+      else cursorRow = ROWS - 1;
+    } else {
+      if (P.lines.length > 7) P.lines.shift();
+      P.lines.push(0.25 + Math.random() * 0.65);
+      rows = P.lines;
+      cursorRow = rows.length - 1;
+    }
     const c = P.screenTex.userData.canvas;
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
@@ -493,9 +563,9 @@ export function createMotion(env) {
     g.lineWidth = 3;
     g.strokeRect(2, 2, c.width - 4, c.height - 4);
     g.fillStyle = 'rgba(150,240,255,0.95)';
-    P.lines.forEach((len, i) => g.fillRect(16 + (i % 3 === 1 ? 14 : 0), 18 + i * 17, (c.width - 40) * len, 7));
+    rows.forEach((len, i) => g.fillRect(16 + (i % 3 === 1 ? 14 : 0), 18 + i * 17, (c.width - 40) * len, 7));
     // 打っている所（点滅する四角）
-    if (Math.floor(t * 2) % 2 === 0) g.fillRect(16 + (c.width - 40) * P.lines[P.lines.length - 1] + 4, 18 + (P.lines.length - 1) * 17, 8, 8);
+    if (cursorRow >= 0 && Math.floor(t * 2) % 2 === 0) g.fillRect(16 + (cursorRow % 3 === 1 ? 14 : 0) + (c.width - 40) * rows[cursorRow] + 4, 18 + cursorRow * 17, 8, 8);
     g.restore();
     P.screenTex.needsUpdate = true;
   }
@@ -507,10 +577,26 @@ export function createMotion(env) {
   paper.rotation.z = LEFT_HANDED ? -0.12 : 0.12;   // 紙は利き手の側へ少し傾ける
   write.add(paper);
   // 紙の文字（黒いインクの線）
-  const inkTex = canvasTex(128, 168, (g, w, h) => {
+  // v43：進むほど文字の行が増える（drawInk。進み具合が分からないときは全部）
+  const inkTex = canvasTex(128, 168, () => {});
+  let inkKey = '';
+  function drawInk(progress) {
+    const q = progress == null ? 1 : Math.round(progress * 90) / 90;
+    const key = String(q);
+    if (key === inkKey) return;
+    inkKey = key;
+    const c = inkTex.userData.canvas, g = c.getContext('2d'), w = c.width;
+    g.clearRect(0, 0, c.width, c.height);
     g.fillStyle = 'rgba(20,16,14,0.85)';
-    for (let i = 0; i < 9; i++) g.fillRect(12, 14 + i * 16, (w - 30) * (0.5 + ((i * 37) % 10) / 20), 3);
-  });
+    const filled = q * 9;
+    for (let i = 0; i < 9; i++) {
+      const f = Math.max(0, Math.min(1, filled - i));
+      if (f <= 0) break;
+      g.fillRect(12, 14 + i * 16, (w - 30) * (0.5 + ((i * 37) % 10) / 20) * f, 3);
+    }
+    inkTex.needsUpdate = true;
+  }
+  drawInk(null);
   const ink = mesh(new T.PlaneGeometry(0.24, 0.32), new T.MeshBasicMaterial({ map: inkTex, transparent: true, depthWrite: false }), 0, 0, 0.001);
   paper.add(ink);
   const well = new T.Group();
@@ -705,8 +791,8 @@ export function createMotion(env) {
     kbTarget.y = Math.max(LAYOUT.deskTop + 0.03, kbTarget.y);
     if (snap) kb.position.copy(kbTarget);
     else kb.position.lerp(kbTarget, 1 - Math.exp(-dt * 4));
-    // 画面はキーボードの少し奥に（手が画面に刺さらないように）
-    M.props.pc.screen.position.z = Math.min(KEYBOARD.screenMaxZ, kb.position.z + KEYBOARD.screenBehind);
+    // 画面はキーボードの少し奥に（手が画面に刺さらないように。v43：横の画面もこれに合わせて並べる）
+    M.props.pc.baseZ = Math.min(KEYBOARD.screenMaxZ, kb.position.z + KEYBOARD.screenBehind);
   }
 
   // 確認用：キーボードと手のひらの離れ具合（下へ・横へ。メートル）と傾き
@@ -721,8 +807,16 @@ export function createMotion(env) {
 
   // ---------- できごと ----------
   function play(name, opt) {
+    if (GESTURES[name]) { startGesture(name); return; }
     if (!ACTIONS[name]) return;
-    if (name === 'glance') { M.overlay = { name, u: 0 }; return; }
+    // v43：目が合う（見方は opt.look か、ばらばらに選ぶ）・うなずく
+    if (name === 'glance' || name === 'nod') {
+      const keys = Object.keys(GLANCE_KINDS);
+      const look = name === 'nod' ? 'nod' : (opt && GLANCE_KINDS[opt.look] ? opt.look : (opt && opt.random ? keys[Math.floor(Math.random() * keys.length)] : 'look'));
+      const k = GLANCE_KINDS[look];
+      M.overlay = { name: name, look: look, u: 0, dur: name === 'nod' ? ACTIONS.nod : (opt && opt.random ? k.dur : ACTIONS.glance), k: k };
+      return;
+    }
     // 開始・完了・エラーは、空き時間の動きより優先
     M.act = { name, u: 0, opt: opt || {}, fired: {} };
     if (name === 'start') { M.timerReady = false; }
@@ -731,9 +825,133 @@ export function createMotion(env) {
 
   function hidePc(burst) {
     const P = M.props.pc;
-    if (burst && P.group.visible && M.pcShow > 0.3) burstFrom([P.screen, P.keyboard, P.circle]);
+    if (burst && P.group.visible && M.pcShow > 0.3) burstFrom([P.keyboard, P.circle].concat(P.screens.filter((o) => o.visible)));
     P.group.visible = false;
     M.pcShow = 0;
+    M.gest = null;
+  }
+
+  // ---------- v43：ホログラムの画面を並べる・左手で動かす ----------
+  // 置き場所（キャラから見て。0 が正面、1 が正面の上、2 が正面の右奥。yk：キャラの方へ向ける割合）
+  // キャラの左（+X）はカメラの側なので、そこに置くと体に重なる。縦画面は左右が狭いので、2 を上へ（portrait）
+  const SLOTS = [
+    { x: 0, dy: 0, dz: 0, s: 1, yk: 1 },
+    { x: 0.02, dy: 0.21, dz: -0.02, s: 0.95, yk: 1 },
+    { x: -0.22, dy: 0.1, dz: 0.04, s: 0.95, yk: 0.4, portrait: { x: 0.12, dy: 0.3, dz: -0.05, yk: 1 } }
+  ];
+  const slotOf = (i) => { const S = SLOTS[i]; return M.portrait && S.portrait ? Object.assign({}, S, S.portrait) : S; };
+  const slotPos = (i, out) => {
+    const P = M.props.pc, S = slotOf(i);
+    return out.set(S.x, P.screenY + S.dy, P.baseZ + S.dz);
+  };
+  // 画面がキャラの方を向くように（裏がカメラ側）
+  const faceChar = (o, yk) => { o.rotation.set(-0.22, Math.PI + (Math.atan2(-o.position.x, -o.position.z) - Math.PI * Math.sign(-o.position.x || 1)) * yk, 0, 'YXZ'); };
+  function screenCount(d) {
+    if (d.holoCount) return Math.max(1, Math.min(3, d.holoCount));
+    const s = String(d.taskKey != null ? d.taskKey : d.title || '');
+    let h = 7;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return 2 + (h % 2);
+  }
+  function startGesture(type) {
+    const P = M.props.pc;
+    if (!P.group.visible || P.n < 2 || M.act) return false;
+    // 動かす画面：横の画面（左手の側を先に）
+    const sideSlot = P.n >= 3 && Math.random() < 0.4 ? 2 : 1;
+    M.gest = { type: type, u: 0, dur: GESTURES[type], slot: sideSlot, swapped: false, from: new T.Vector3(), hand: new T.Vector3() };
+    if (type === 'swipe') M.gest.slot = 0;
+    return true;
+  }
+  const lsh = new T.Vector3(), gp = new T.Vector3(), gq = new T.Vector3();
+  // 身ぶり：画面を動かして、左手の向かう所（キャラの枠の座標）を返す
+  function stepGesture(dt) {
+    const P = M.props.pc, G = M.gest;
+    G.u += dt;
+    const u = G.u;
+    const scr = P.screens[P.order[G.slot]];
+    let reach = 0;
+    if (G.type === 'pull') {
+      // 横の画面に手をのばしてつまみ（0.4〜0.9秒）、手前の真ん中へ引き寄せて眺め、元へ戻す
+      reach = smooth01((u - 0.2) / 0.6) * (1 - smooth01((u - 2.7) / 0.5));
+      const pull = smooth01((u - 0.9) / 0.6) * (1 - smooth01((u - 2.2) / 0.6));
+      slotPos(G.slot, gp);
+      gq.set(gp.x * 0.35, P.screenY - 0.02, P.baseZ - 0.12);
+      scr.position.copy(gp).lerp(gq, pull);
+      scr.userData.big = 1 + pull * 0.25;
+      G.hand.copy(scr.position).add(tmpV.set(scr.position.x > 0 ? 0.1 : -0.06, -0.06, -0.03));
+    } else if (G.type === 'swap') {
+      // 横の画面をつまんで正面へ。正面の画面は空いた横へ流れる
+      reach = smooth01((u - 0.2) / 0.5) * (1 - smooth01((u - 1.7) / 0.45));
+      if (!G.swapped && u >= 0.75) {
+        G.swapped = true;
+        const a = P.order[G.slot];
+        P.order[G.slot] = P.order[0];
+        P.order[0] = a;
+        P.grab = a;
+        G.from.copy(P.screens[a].position);
+      }
+      if (G.swapped) {
+        const f = smooth01((u - 0.75) / 0.8);
+        const g = P.screens[P.order[0]];
+        slotPos(0, gp);
+        g.position.copy(G.from).lerp(gp, f);
+        g.position.y += Math.sin(f * Math.PI) * 0.04;
+        G.hand.copy(g.position).add(tmpV.set(0.08 * (1 - f) + 0.04, -0.06, -0.03));
+        if (f >= 1) P.grab = null;
+      } else {
+        G.hand.copy(scr.position).add(tmpV.set(0.08, -0.06, -0.03));
+      }
+    } else {
+      // swipe：正面の画面の前を左手でなでて、横の画面を順に回す（並べ替え）
+      reach = smooth01((u - 0.1) / 0.4) * (1 - smooth01((u - 1.1) / 0.4));
+      const f = smooth01((u - 0.35) / 0.6);
+      slotPos(0, gp);
+      G.hand.copy(gp).add(tmpV.set(0.16 - f * 0.26, -0.05, -0.08));
+      if (!G.swapped && u >= 0.65) {
+        G.swapped = true;
+        if (P.n >= 3) { const a = P.order[1]; P.order[1] = P.order[2]; P.order[2] = a; }
+        else { const a = P.order[1]; P.order[1] = P.order[0]; P.order[0] = a; }
+      }
+    }
+    if (u >= G.dur) { M.gest = null; P.grab = null; P.screens.forEach((o) => { o.userData.big = 1; }); }
+    return reach;
+  }
+  // 左腕を、手の向かう所へ（肩からの向き）
+  function reachPose(pose, reach, handLocal) {
+    if (reach <= 0 || !M.rig) return pose;
+    const sh = bonePos('leftUpperArm', lsh);
+    if (!sh) return pose;
+    const dir = handLocal.clone().sub(toLocal(sh)).normalize();
+    const p = clonePose(pose);
+    const up = lerpArr([0.35, -0.5, 0.55], [dir.x, dir.y, dir.z], 0.55);
+    p.L.up = lerpArr(p.L.up, up, reach);
+    p.L.low = lerpArr(p.L.low, [dir.x, dir.y + 0.05, dir.z], reach);
+    p.L.hand = lerpArr(p.L.hand, [0, 0, -0.3], reach);
+    p.curlL = p.curlL + (0.45 - p.curlL) * reach;
+    // 動かしている画面を目で追う
+    p.head = lerpArr(p.head, [0.22, Math.atan2(dir.x, dir.z) * 0.35, 0], reach * 0.6);
+    return p;
+  }
+  // 画面を置き場所へ（つまんでいる画面は身ぶりが動かす）
+  function layoutHolo(dt, s) {
+    const P = M.props.pc;
+    const k = 1 - Math.exp(-dt * 5);
+    P.screens.forEach((o, idx) => {
+      const slot = P.order.indexOf(idx);
+      const on = slot < P.n;
+      o.visible = on;
+      if (!on) return;
+      const S = slotOf(slot);
+      const big = o.userData.big || 1;
+      const sc = Math.max(0.001, s * S.s * big);
+      o.scale.set(sc, sc, 1);
+      const dragging = M.gest && ((M.gest.type === 'pull' && slot === M.gest.slot) || (M.gest.type === 'swap' && P.grab === idx));
+      if (!dragging) {
+        slotPos(slot, gp);
+        if (o.userData.placed) o.position.lerp(gp, k); else { o.position.copy(gp); o.userData.placed = true; }
+      }
+      faceChar(o, S.yk == null ? 1 : S.yk);
+    });
   }
 
   // 光の粒：画面とキーボードの上の点から、上へふわっと消える
@@ -772,6 +990,23 @@ export function createMotion(env) {
     const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
     M.phase = phase;
     M.kind = kind;
+    M.progress = phase === 'work' ? progressOf(d) : null;
+    M.portrait = Boolean(ctx.portrait);
+    const atDesk = phase === 'work' || phase === 'free';
+
+    // v43：集中が長く続いたら、穏やかな顔で伸びをする（作業が変わる・空き時間になると数え直し）
+    if (phase === 'work') {
+      if (!M.act) M.workRun += dt;
+      const limit = (d.longWorkMin || LONG_WORK_MIN) * 60;
+      if (M.workRun >= limit && !M.act && !M.gest) { play('stretch', { forced: true, calm: true }); M.workRun = 0; }
+    } else M.workRun = 0;
+    // v43：ときどき目が合う（間隔も見方も毎回ちがう）
+    const gap = d.eyeGap || EYE_GAP;
+    if (M.eyeNext < 0) M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
+    if (atDesk && t >= M.eyeNext) {
+      if (!M.act && !M.overlay && !M.gest) play('glance', { random: true });
+      M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
+    }
 
     // 空き時間の動き（できごとの動きがないときだけ選ぶ）
     if (phase === 'free') {
@@ -806,7 +1041,7 @@ export function createMotion(env) {
       let r = null;
       // 利き手を使う動きは左右を入れ替える（handed）。場所の手がかりも鏡に映して渡す（handedCtx）
       if (a.name === 'start') r = handed(poseStart(a.u, handedCtx(ctx)));
-      else if (a.name === 'done') r = handed(poseDone(a.u));
+      else if (a.name === 'done') r = handed(poseDone(a.u, handedCtx(ctx)));
       else if (a.name === 'error') r = handed(poseError(a.u));
       else if (a.name === 'stretch') r = poseStretch(a.u);
       else if (a.name === 'wake') r = poseWake(a.u);
@@ -816,20 +1051,48 @@ export function createMotion(env) {
       actionEffects(a, ctx);
       if (a.u >= dur) {
         M.act = null;
-        if (a.name === 'start') M.timerReady = true;
+        if (a.name === 'start') { M.timerReady = true; play('nod'); }   // v43：はじいたら、こちらを見てうなずく
         if (phase === 'free') M.freeNext = t + FREE_GAP[0] + Math.random() * (FREE_GAP[1] - FREE_GAP[0]);
         M.puzzle.group.visible = false;
       }
     }
-    // ちらっとこちらを見る（首から上だけ重ねる）
+    // ちらっとこちらを見る（首から上だけ重ねる。v43：見方・うなずき・笑顔は overlay.k）
+    let smile = 0;
     if (M.overlay) {
-      M.overlay.u += dt;
-      const w = envelope(M.overlay.u, ACTIONS.glance, 0.25, 0.5);
+      const O = M.overlay, k = O.k || GLANCE_KINDS.look, dur = O.dur || ACTIONS.glance;
+      O.u += dt;
+      const w = envelope(O.u, dur, 0.25, 0.5) * k.depth;
+      const nod = k.nod ? Math.max(0, Math.sin((O.u - 0.45) * 2 * Math.PI / 0.55)) * 0.2 * (O.u > 0.45 && O.u < 1.55 ? 1 : 0) : 0;
       pose = clonePose(pose);
-      pose.head = lerpArr(pose.head, [0.02, ctx.camYaw * 0.55, 0], w);
+      pose.head = lerpArr(pose.head, [0.02 + nod, ctx.camYaw * 0.55, k.tilt], w);
       pose.neck = lerpArr(pose.neck, [0, ctx.camYaw * 0.25, 0], w);
-      if (M.overlay.u >= ACTIONS.glance) M.overlay = null;
+      smile = k.smile * envelope(O.u, dur, 0.4, 0.5);
+      if (O.u >= dur) M.overlay = null;
     }
+    // v43：PC の作業中は、ときどき左手でホログラムの画面を動かす
+    const P = M.props.pc;
+    let reach = 0;
+    if (M.gest) {
+      if (!P.group.visible || M.act) { M.gest = null; P.grab = null; }
+      else { const G = M.gest; reach = stepGesture(dt); pose = reachPose(pose, reach, G.hand); }
+    }
+    if (phase === 'work' && kind === 'pc' && P.group.visible && M.pcShow >= 1.2 && !M.act && !M.gest && !M.overlay) {
+      const gg = d.gestGap || GESTURE_GAP;
+      if (M.gestNext < 0 || M.gestNext - t > gg[1]) M.gestNext = t + gg[0] + Math.random() * (gg[1] - gg[0]);
+      if (t >= M.gestNext) {
+        const types = Object.keys(GESTURES);
+        startGesture(d.gesture && GESTURES[d.gesture] ? d.gesture : types[Math.floor(Math.random() * types.length)]);
+        M.gestNext = t + gg[0] + Math.random() * (gg[1] - gg[0]);
+      }
+    }
+    // v43：表情（完了は笑顔・長い集中のあとの伸びは穏やかな顔・目が合うと少し笑う）
+    const A = M.act;
+    let happy = smile, relaxed = 0;
+    if (A && A.name === 'done') happy = Math.max(happy, 0.7 * envelope(A.u, ACTIONS.done, 0.5, 0.9));
+    if (A && A.name === 'stretch' && A.opt.calm) relaxed = 0.8 * envelope(A.u, ACTIONS.stretch, 0.8, 1.2);
+    if (A && A.name === 'stretch' && !A.opt.calm) relaxed = 0.35 * envelope(A.u, ACTIONS.stretch, 0.8, 1.2);
+    M.expr.happy += (happy - M.expr.happy) * Math.min(1, dt * 6);
+    M.expr.relaxed += (relaxed - M.expr.relaxed) * Math.min(1, dt * 6);
     setTargets(pose);
     applyTargets(dt);
 
@@ -837,7 +1100,6 @@ export function createMotion(env) {
     const startBusy = M.act && M.act.name === 'start';
     const doneBusy = M.act && M.act.name === 'done';
     const wantPc = phase === 'work' && kind === 'pc' && !startBusy && !doneBusy;
-    const P = M.props.pc;
     if (wantPc) {
       if (!P.group.visible) { P.group.visible = true; M.pcShow = 0; }
       M.pcShow = Math.min(1.2, M.pcShow + dt);
@@ -846,11 +1108,12 @@ export function createMotion(env) {
       P.circle.scale.setScalar(Math.max(0.001, c));
       P.circle.rotation.z = t * 0.25;
       P.circle.material.opacity = 0.55 + Math.sin(t * 1.8) * 0.15;
-      P.screen.scale.set(Math.max(0.001, s), Math.max(0.001, s), 1);
-      P.screen.position.y = LAYOUT.deskTop + 0.08 + 0.2 * s;
+      P.screenY = LAYOUT.deskTop + 0.08 + 0.2 * s;
+      P.n = screenCount(d);
+      layoutHolo(dt, s);
       P.keyboard.scale.set(Math.max(0.001, s), Math.max(0.001, s), 1);
-      // 打っているときだけ手に合わせる（エラーで頭をかく・ちらっと見るときは、その場に残す）
-      if (!M.act) { fitTypingHands(dt); placeKeyboard(dt, M.pcShow < 0.6); }
+      // 打っているときだけ手に合わせる（エラーで頭をかく・ちらっと見る・画面を動かすときは、その場に残す）
+      if (!M.act && !M.gest) { fitTypingHands(dt); placeKeyboard(dt, M.pcShow < 0.6); }
       drawScreen(t);
     } else if (P.group.visible) {
       hidePc(true);
@@ -858,6 +1121,7 @@ export function createMotion(env) {
     const wantWrite = phase === 'work' && kind === 'write' && !startBusy && !doneBusy;
     M.props.write.group.visible = wantWrite;
     M.props.write.quill.visible = wantWrite;
+    if (wantWrite) drawInk(M.progress);   // v43：進むほど羊皮紙の行が増える
 
     // v37：本（ベッドで読む。おやすみで閉じて、手から消える）
     const B = M.props.book;
@@ -1013,8 +1277,16 @@ export function createMotion(env) {
     tap: () => play('glance'),
     timerFlash: () => { const v = M.timerFlash; M.timerFlash = Math.max(0, M.timerFlash - 0.05); return v; },
     timerReady: () => M.timerReady,
+    // v43：表情の重み（room3d.js が .vrm の happy・relaxed に入れる）
+    expression: () => M.expr,
+    // v43：いま何をしているか（作業の小さな音を鳴らす room3d.js の workSounds 用。軽い）
+    activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
+    // v43：左手（ドラゴンがのぞき込む先）
+    handPos: (out) => bonePos(LEFT_HANDED ? 'leftHand' : 'rightHand', out),
     // v36：画面の上の札（同時に動いているブロック）で隠してはいけない道具（見えているものだけ）
-    avoidObjects: () => [M.props.pc.screen, M.props.pc.keyboard].filter((o) => o && M.props.pc.group.visible && o.visible && o.scale.x > 0.01),
-    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null } })
+    // v43：横の画面も（名前で見分ける）
+    avoidObjects: () => [M.props.pc.keyboard].concat(M.props.pc.screens).filter((o) => o && M.props.pc.group.visible && o.visible && o.scale.x > 0.01),
+    _slots: SLOTS,
+    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null }, overlayLook: M.overlay ? M.overlay.look || null : null, gest: M.gest ? M.gest.type : null, holo: { n: M.props.pc.n, order: M.props.pc.order.slice(), visible: M.props.pc.screens.filter((o) => o.visible).length }, progress: M.progress == null ? null : +M.progress.toFixed(3), workRun: +M.workRun.toFixed(1), expr: { happy: +M.expr.happy.toFixed(2), relaxed: +M.expr.relaxed.toFixed(2) } })
   };
 }

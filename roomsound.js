@@ -4,11 +4,13 @@
 // ・鳴らさないとき：音オフ・音量0・画面が隠れている・FGStage の鳴らさない理由（class 授業中／place 大学や図書館／photo 写真）がある
 // ・iPhone は最初のタップまで鳴らせないので、最初のタップで音を使える状態にする
 // ・チャイムはファイルを使わず、その場で作る柔らかい2音（ホログラムが出るとき・消えるとき）
+// ・v43：作業の小さな音（キーを打つ・ペンで書く・ページをめくる）。これもファイルなしでその場で作る（ごく小さく。WORK_SCALE）
 'use strict';
 
 (function () {
   const BGM_SCALE = 0.25;
   const CHIME_SCALE = 0.35;
+  const WORK_SCALE = 0.1;
   const FADE_SEC = 1.2;
 
   const snd = {
@@ -100,6 +102,50 @@
         o.stop(t + 1.2);
       });
     });
+    return true;
+  }
+
+  // ---------- v43：作業の小さな音 ----------
+  // ざらざらの音のもと（白い雑音 1 秒）を1つ作って使い回す
+  let noiseBuf = null;
+  function noise(ctx) {
+    if (noiseBuf) return noiseBuf;
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+  // kind：key（キーを打つ、短いカチ）・pen（羽根ペンのさらさら）・page（ページをめくる、ふわっ）
+  const WORK_SHAPES = {
+    key: { type: 'bandpass', f0: 3200, f1: 2600, q: 1.4, dur: 0.035, amp: 0.9 },
+    pen: { type: 'bandpass', f0: 5200, f1: 4200, q: 0.9, dur: 0.22, amp: 0.35 },
+    page: { type: 'lowpass', f0: 900, f1: 3800, q: 0.7, dur: 0.38, amp: 0.55 }
+  };
+  function work(kind) {
+    if (!allowed() || !snd.wantBgm) return false;
+    const S = WORK_SHAPES[kind];
+    const ctx = snd.ctx;
+    if (!S || !ctx || ctx.state !== 'running') return false;
+    const vol = settings().vol * WORK_SCALE * S.amp * (0.75 + Math.random() * 0.5);
+    const t = ctx.currentTime + 0.01;
+    const src = ctx.createBufferSource();
+    src.buffer = noise(ctx);
+    const f = ctx.createBiquadFilter();
+    f.type = S.type;
+    f.Q.value = S.q;
+    f.frequency.setValueAtTime(S.f0 * (0.9 + Math.random() * 0.2), t);
+    f.frequency.linearRampToValueAtTime(S.f1, t + S.dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.006, S.dur / 4) + (kind === 'page' ? 0.08 : 0));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + S.dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(ctx.destination);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + S.dur + 0.02);
+    snd.lastWork = kind;
+    snd.workCount = (snd.workCount || 0) + 1;
     return true;
   }
 
@@ -232,6 +278,7 @@
   window.FGSound = {
     allowed: allowed,
     chime: chime,
+    work: work,
     refresh: refresh,
     // 机の場面を見ているか（ほかの画面のあいだは曲を止める）
     setScene: (on) => {
@@ -256,7 +303,9 @@
       wantBgm: snd.wantBgm,
       bgmVolume: snd.bgmGain ? snd.bgmGain.gain.value : (snd.audio ? snd.audio.volume : 0),
       ctx: snd.ctx ? snd.ctx.state : null,
-      lastChime: snd.lastChime
+      lastChime: snd.lastChime,
+      lastWork: snd.lastWork || null,
+      workCount: snd.workCount || 0
     })
   };
 })();

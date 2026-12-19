@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v42';
+  const APP_BUILD = 'v43';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -3081,6 +3081,20 @@
         $('btn-room-vrm-remove').classList.toggle('hidden', !info);
       })
       .catch((err) => { $('room-vrm-status').textContent = err.message || String(err); });
+    // v43：段階5の形（.glb）
+    loadRoomModule()
+      .then((R) => (R.modelInfo ? R.modelInfo() : null))
+      .then((m) => {
+        if (!m) return;
+        const LABEL = { dragon: 'ドラゴン', cushion: 'クッション', goggles: 'ゴーグル', chair: '椅子' };
+        const used = m.used.map((n) => LABEL[n] || n);
+        const kept = m.names.length - m.used.length;
+        $('room-glb-status').textContent = m.names.length
+          ? '取り込み済み：' + (used.length ? used.join('・') + 'を入れ替え中' : '入れ替える形はまだありません') + (kept > 0 ? '（ほか' + kept + '個は保存のみ）' : '')
+          : '取り込んでいません（仮の形で表示）';
+        $('btn-room-glb-remove').classList.toggle('hidden', !m.names.length);
+      })
+      .catch((err) => { $('room-glb-status').textContent = err.message || String(err); });
   }
 
   function bindRoomSettings() {
@@ -3094,6 +3108,27 @@
       if (window.FGSound) window.FGSound.refresh();
     });
     $('btn-room-reload').addEventListener('click', () => window.location.reload());
+    $('btn-room-glb').addEventListener('click', () => $('room-glb-file').click());
+    $('room-glb-file').addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length) return;
+      $('room-glb-status').textContent = '取り込み中…（' + files.length + '個）';
+      loadRoomModule()
+        .then((R) => R.importModels(files))
+        .then((r) => {
+          showToast(r.saved.length + '個の小物を取り込みました' + (r.skipped.length ? '（.glb でない ' + r.skipped.length + '個は飛ばしました）' : ''));
+          refreshRoomSettings();
+        })
+        .catch((err) => { showToast(err.message || String(err), { isError: true }); refreshRoomSettings(); });
+    });
+    $('btn-room-glb-remove').addEventListener('click', () => {
+      if (!window.confirm('取り込んだ小物（.glb）をこの端末から消して、仮の形に戻しますか？')) return;
+      loadRoomModule()
+        .then((R) => R.removeModels())
+        .then(() => { showToast('仮の形に戻しました'); refreshRoomSettings(); })
+        .catch((err) => showToast(err.message || String(err), { isError: true }));
+    });
     $('btn-room-vrm').addEventListener('click', () => $('room-vrm-file').click());
     $('room-vrm-file').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -3683,7 +3718,7 @@
     const el = document.querySelector('#walk-path .sky-star.is-here') || document.querySelector('#walk-path .sky-star:not(.is-lit)');
     if (!el) return;
     const r = el.getBoundingClientRect();
-    window.scrollTo({ top: Math.max(0, window.scrollY + r.top - (window.innerHeight || 800) * 0.4), behavior: 'smooth' });
+    window.scrollTo({ top: Math.max(0, window.scrollY + r.top - Math.max((window.innerHeight || 800) * 0.4, tlHeadBottom() + 24)), behavior: 'smooth' });
   }
 
   // 確かめる用：いまの星座（名前・星の数・灯った数・はぐれ星）
@@ -3796,6 +3831,12 @@
     applyTimelineZoom(nextZoom, { persist: true });
   }
 
+  // v43：上に残る日付の札・記録・ボタン列の下端（画面の上からの距離）。スクロール先がその下に来るように
+  function tlHeadBottom() {
+    const head = document.querySelector('#panel-timeline .tl-head');
+    return head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
+  }
+
   function scrollFullTimelineToNow() {
     if (!state.editMode) {
       scrollWalkToNow();
@@ -3808,7 +3849,7 @@
     const grid = $('full-timeline-grid');
     if (!grid) return;
     const rect = grid.getBoundingClientRect();
-    const absTop = window.scrollY + rect.top + Math.round(targetMin * getFullPxPerMin()) - 160;
+    const absTop = window.scrollY + rect.top + Math.round(targetMin * getFullPxPerMin()) - Math.max(160, tlHeadBottom() + 24);
     window.scrollTo({ top: Math.max(0, absTop), behavior: 'smooth' });
   }
 
@@ -3890,7 +3931,7 @@
       // v18: 下タブの高さぶん、下端の自動スクロール位置を上げる
       const tabBar = $('tab-bar-wrap');
       const vh = window.innerHeight - (tabBar && !tabBar.classList.contains('hidden') ? tabBar.offsetHeight : 0);
-      if (ev.clientY < 130) window.scrollBy(0, -10);
+      if (ev.clientY < Math.max(130, tlHeadBottom() + 40)) window.scrollBy(0, -10);
       else if (ev.clientY > vh - 90) window.scrollBy(0, 10);
 
       const curWrapScrollTop = (wrapEl && typeof wrapEl.scrollTop === 'number') ? wrapEl.scrollTop : 0;
