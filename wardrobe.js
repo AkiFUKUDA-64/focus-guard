@@ -5,6 +5,7 @@
 //   どの晩に何を着たかはこの端末に残す（fg_wardrobe_v1）
 // ・設定の「着替え」で手で選んだ日は、その日だけその服。残りの順番は変えない（寝間着も使ったことにしない）
 // ・一日の途中では着替えない（服が変わるのは、ベッドへ行くときと、朝起きたときだけ。room3d.js が決める）
+// ・v40：服の名前と、入れるファイル名（服01_工房のベスト.vrm など）。まとめて取り込むときは、ファイル名の先頭（服01_〜服07_・寝01_〜寝03_）で枠を決める
 'use strict';
 
 (function () {
@@ -12,6 +13,24 @@
   const DAY = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7'];
   const NIGHT = ['n1', 'n2', 'n3'];
   const LABEL = { d1: '服01', d2: '服02', d3: '服03', d4: '服04', d5: '服05', d6: '服06', d7: '服07', n1: '寝01', n2: '寝02', n3: '寝03' };
+  // v40：服の名前（入れるファイル名は「服01_工房のベスト.vrm」の形）
+  const NAME = { d1: '工房のベスト', d2: '星読みのローブコート', d3: '航法士の短いジャケット', d4: '魔導研究所の白衣', d5: '星図のケープ',
+    d6: 'ルーン編みの大きなニット', d7: '錬金術師のエプロン', n1: '月相のパジャマ', n2: '星糸のナイトシャツ', n3: 'キルトのフードつきルームウェア' };
+
+  function fileName(id) {
+    return LABEL[id] ? LABEL[id] + '_' + NAME[id] + '.vrm' : '';
+  }
+
+  // ファイル名の先頭（服01_〜服07_・寝01_〜寝03_）から枠を決める。合わなければ null
+  function idFromFileName(name) {
+    let n = String(name || '');
+    try { n = n.normalize('NFC'); } catch (e) {}
+    const m = /^(服|寝)(\d\d)_/.exec(n);
+    if (!m) return null;
+    const label = m[1] + m[2];
+    const id = Object.keys(LABEL).find((k) => LABEL[k] === label);
+    return id || null;
+  }
 
   function load() {
     try {
@@ -162,7 +181,10 @@
     DAY: DAY.slice(),
     NIGHT: NIGHT.slice(),
     LABEL: LABEL,
+    NAME: NAME,
     label: (id) => LABEL[id] || id,
+    fileName: fileName,
+    idFromFileName: idFromFileName,
     weekKey: weekKey,
     weekOrder: weekOrder,
     dayOutfit: dayOutfit,

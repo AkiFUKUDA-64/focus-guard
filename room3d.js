@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v39';
+const BUILD = 'v40';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -175,20 +175,98 @@ async function checkVrmFile(file) {
 
 // v37：服の .vrm（id は d1〜d7＝服01〜07、n1〜n3＝寝01〜03）。画面に読むのはその日の1着だけ
 const OUTFIT_IDS = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'n1', 'n2', 'n3'];
-async function importOutfit(id, file) {
+// v40：opts.sync === false なら、保存だけして読み直さない（まとめて取り込むとき。最後に syncOutfitNow を1回）
+async function importOutfit(id, file, opts) {
   if (OUTFIT_IDS.indexOf(id) < 0) throw new Error('服の番号が違います');
+  if (!file) throw new Error('ファイルが選ばれていません');
+  if (!/\.vrm$/i.test(String(file.name || ''))) throw new Error('.vrm のファイルではありません（名前の最後が .vrm のファイルを選んでください）');
   await checkVrmFile(file);
+  await testLoadVrm(file);   // 読めないものは「取り込み済み」にしない
   const rec = { blob: file, name: file.name || (id + '.vrm'), size: file.size, at: Date.now() };
-  await idb('readwrite', (st) => st.put(rec, 'outfit:' + id));
+  try {
+    await idb('readwrite', (st) => st.put(rec, 'outfit:' + id));
+  } catch (err) {
+    throw quotaError(err);
+  }
+  badKeys().delete('outfit:' + id);
   await refreshVrmKeys();
-  if (R.started) await syncOutfit(true);
+  if (R.started && !(opts && opts.sync === false)) await syncOutfit(true, 'outfit:' + id);
   return { id: id, name: rec.name, size: rec.size, at: rec.at };
 }
 
 async function removeOutfit(id) {
   await idb('readwrite', (st) => st.delete('outfit:' + id));
+  badKeys().delete('outfit:' + id);
   await refreshVrmKeys();
   if (R.started) await syncOutfit(true);
+}
+
+// v40：保存に失敗したわけ（容量不足は分かる言い方にする）
+function quotaError(err) {
+  const name = err && err.name;
+  const msg = String((err && err.message) || '');
+  if (name === 'QuotaExceededError' || /quota/i.test(msg) || /容量/.test(msg)) {
+    return new Error('端末の空き容量が足りず保存できませんでした（使っていない服を外すか、端末の空きを増やしてください）');
+  }
+  return new Error('保存できませんでした（' + (msg || '理由不明') + '）');
+}
+
+// v40：保存の前に、一度だけ読んでみる（画面には出さない）。読めたらすぐ片づけて、メモリに残さない
+async function testLoadVrm(blob) {
+  const [{ GLTFLoader }, V] = await Promise.all([
+    import('three/addons/loaders/GLTFLoader.js'),
+    import('@pixiv/three-vrm')
+  ]);
+  const loader = new GLTFLoader();
+  loader.register((parser) => new V.VRMLoaderPlugin(parser));
+  const url = URL.createObjectURL(blob);
+  let gltf = null;
+  try {
+    gltf = await loader.loadAsync(url);
+  } catch (err) {
+    console.warn('[room3d] test load', err);
+    throw new Error('VRM として読み込めませんでした（ファイルが壊れているか、VRM の形ではないかもしれません）');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  const ok = Boolean(gltf && gltf.userData && gltf.userData.vrm && gltf.userData.vrm.humanoid);
+  disposeTree(gltf && gltf.scene, V);
+  gltf = null;
+  if (!ok) throw new Error('VRM として読み込めませんでした（キャラの骨組みが入っていないファイルです）');
+}
+
+function disposeTree(root, V) {
+  if (!root) return;
+  const seen = new Set();
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    mats.forEach((m) => {
+      Object.values(m).forEach((v) => {
+        if (v && v.isTexture && !seen.has(v)) {
+          seen.add(v);
+          const img = v.source && v.source.data;
+          if (img && typeof img.close === 'function') { try { img.close(); } catch (e) {} }   // ImageBitmap
+          v.dispose();
+        }
+      });
+      m.dispose();
+    });
+  });
+  if (V && V.VRMUtils && V.VRMUtils.deepDispose) { try { V.VRMUtils.deepDispose(root); } catch (e) {} }
+}
+
+// v40：読めなかった .vrm の名前（読めない服は、もとのキャラで代わりに出す）
+function badKeys() {
+  if (!R.badKeys) R.badKeys = new Set();
+  return R.badKeys;
+}
+
+// v40：設定画面へ出す、いまの服のようす
+function outfitStatus() {
+  const want = resolveKey(outfitId(), true);
+  const failed = want && want.indexOf('outfit:') === 0 && badKeys().has(want) ? want.slice(7) : null;
+  return { failedId: failed, loadedKey: R.loadedKey || null };
 }
 
 function outfitInfo() {
@@ -1077,9 +1155,10 @@ function outfitId() {
   return night ? (d.outfitNight || null) : (d.outfitDay || null);
 }
 
-function resolveKey(id) {
+function resolveKey(id, raw) {
   const keys = R.vrmKeys || new Set();
-  if (id && keys.has('outfit:' + id)) return 'outfit:' + id;
+  // v40：読めなかった服は、もとのキャラへ（raw は設定画面で「どの服を読むはずだったか」を知るため）
+  if (id && keys.has('outfit:' + id) && (raw || !badKeys().has('outfit:' + id))) return 'outfit:' + id;
   return keys.has(VRM_KEY) ? VRM_KEY : null;
 }
 
@@ -1092,7 +1171,7 @@ async function syncOutfit(force, changedKey) {
   const reload = force && changedKey && changedKey === key;
   if (key === R.loadedKey && !reload) return null;
   if (!key) { dropVrm(); return null; }
-  if (key === R.failedKey && !reload) return null;
+  if (badKeys().has(key) && !reload) return null;
   return loadVrm(key);
 }
 
@@ -1127,6 +1206,7 @@ async function loadVrm(key) {
     R.vrm = vrm;
     R.loadedKey = key;
     R.failedKey = null;
+    badKeys().delete(key);
     if (R.placeholder) R.placeholder.root.visible = false;
     if (R.motion) R.motion.setRig(R.Mo.vrmRig(vrm));
     placeChar(true);
@@ -1139,6 +1219,8 @@ async function loadVrm(key) {
   } catch (err) {
     console.warn('[room3d] vrm', err);
     R.failedKey = key;
+    badKeys().add(key);
+    window.dispatchEvent(new Event('fgroom-outfit'));   // v40：設定画面が開いていれば書き直す
     if (R.placeholder && !R.vrm) R.placeholder.root.visible = true;
     throw err;
   } finally {
@@ -1411,7 +1493,7 @@ function updateScene(t, dt) {
   // 服（読むのは1つだけ。変わったときだけ読み直す）
   if (R.vrmKeys && !R.vrmLoading) {
     const key = resolveKey(outfitId());
-    if (key !== R.loadedKey && key !== R.failedKey) syncOutfit().catch(() => {});
+    if (key !== R.loadedKey && !badKeys().has(key)) syncOutfit().catch(() => {});
   }
   // 枕元のランプ：本を読んでいるあいだだけ点く（おやすみで消す）
   const lampOn = R.charAt === 'bed' && d.phase === 'bedtime' ? 1 : 0;
@@ -1615,6 +1697,8 @@ async function start(el) {
     // v37：取り込んだ絵が変わったら窓の絵を読み直す
     window.addEventListener('fg-assets-changed', () => { R.winCache = {}; applyTimeOfDay(true); });
     refreshVrmKeys().then(() => syncOutfit()).catch(() => {
+      // v40：服だけ読めなかったときは、もとのキャラで出す（知らせは設定の「着替え」に出す）
+      if (R.failedKey && R.failedKey !== VRM_KEY && R.vrmKeys && R.vrmKeys.has(VRM_KEY)) return;
       if (window.FGRoomOnError) window.FGRoomOnError('取り込んだキャラ（.vrm）を読めなかったので、仮の形で表示しています。');
     });
     return true;
@@ -1719,6 +1803,8 @@ window.FGRoom = {
   importOutfit: importOutfit,
   removeOutfit: removeOutfit,
   outfitInfo: outfitInfo,
+  outfitStatus: outfitStatus,
+  syncOutfitNow: () => (R.started ? refreshVrmKeys().then(() => syncOutfit(true, resolveKey(outfitId()))) : Promise.resolve(null)),
   sceneState: sceneState,
   hasVrm: () => Boolean(R.vrm),
   // 確かめる用

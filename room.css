@@ -454,14 +454,41 @@ body.fg-room.tab-now.home-live #notice-banner {
   gap: 8px;
   font-size: 13px;
 }
-.wardrobe-row .wardrobe-name {
-  flex: 0 0 3.2em;
-  font-weight: 600;
-}
-.wardrobe-row .wardrobe-state {
+/* v40：1行目に服の名前と入れるファイル名、2行目に入っているファイル */
+.wardrobe-row .wardrobe-text {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.wardrobe-row .wardrobe-name {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.wardrobe-row .wardrobe-state {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.wardrobe-row .wardrobe-state.warn,
+.wardrobe-error,
+.wardrobe-bulk .bad {
+  color: var(--danger);
+}
+.wardrobe-count {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.wardrobe-error {
+  margin: 4px 0;
+  font-size: 13px;
+}
+.wardrobe-bulk {
+  margin: 6px 0;
+  font-size: 12px;
+  display: grid;
+  gap: 2px;
+}
+.wardrobe-bulk ul {
+  margin: 2px 0;
+  padding-left: 1.2em;
 }
