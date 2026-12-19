@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v40';
+  const APP_BUILD = 'v41';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -1817,6 +1817,7 @@
     const walk = state.activeTab === 'timeline' && !state.editMode;
     $('panel-timeline').classList.toggle('is-editing', state.editMode);
     document.body.classList.toggle('tl-walk', walk);
+    document.body.classList.toggle('tl-edit', state.activeTab === 'timeline' && state.editMode);   // v41：編集の画面も夜空と真鍮
 
     // 編集モードUI
     const editBtn = $('btn-toggle-edit');

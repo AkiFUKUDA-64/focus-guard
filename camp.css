@@ -2217,3 +2217,360 @@ body.photo-open { overflow: hidden; }
 .ph-btn-main { background: #19a693; color: #fff; }
 .ph-btn-sub { background: #3a3a3c; color: #fff; }
 .ph-btn:disabled { opacity: 0.5; }
+
+/* ---------- v41：予定の「編集」の画面も今の世界観に（夜空・真鍮の定規・羊皮紙の札・真鍮のプレート）。動き・機能は変えない ---------- */
+/* 色：真鍮＝スチームパンク、紫＝魔法、シアン＝SF、明かり＝暖かいオレンジ */
+
+/* 背景：星座の画面と同じ夜空 */
+html:has(body.tl-edit),
+body.tl-edit {
+  background-color: #0d1430;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255, 244, 220, 0.55) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 70% 65%, rgba(220, 232, 255, 0.4) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 45% 85%, rgba(255, 236, 200, 0.35) 0 1px, transparent 1.6px),
+    linear-gradient(180deg, #0b1129 0%, #16204a 55%, #22264a 100%);
+  background-size: 83px 71px, 57px 61px, 131px 97px, 100% 100%;
+  background-attachment: scroll, scroll, scroll, fixed;
+  color: #efe6d2;
+}
+
+/* 上に留まるボタンの列：夜空の色の帯 */
+body.tl-edit .tl-toolbar {
+  background: linear-gradient(180deg, rgba(11, 17, 41, 0.96), rgba(13, 20, 48, 0.9));
+  box-shadow: 0 6px 12px -6px rgba(0, 0, 0, 0.6);
+}
+
+/* 離脱・検知の記録：星座の画面と同じ暗い板に真鍮の縁 */
+body.tl-edit .stats-details {
+  background: rgba(14, 20, 44, 0.75);
+  border-color: #a8772c;
+  color: #efe6d2;
+}
+
+body.tl-walk .stats-details > summary,
+body.tl-edit .stats-details > summary {
+  color: #e9c77e;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 230, 170, 0.15);
+}
+
+/* 上のボタン（追加・現在時刻・再配置・編集／完了）：真鍮のプレートに刻んだ文字。四隅にびょう */
+#panel-timeline .tl-toolbar-row .btn {
+  border: 1.5px solid #7a5520;
+  border-radius: 7px;
+  background:
+    radial-gradient(circle at 5px 5px, #6a4a18 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 5px) 5px, #6a4a18 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 5px calc(100% - 5px), #6a4a18 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 5px) calc(100% - 5px), #6a4a18 0 1.6px, transparent 2.2px),
+    linear-gradient(180deg, #ecd08f, #c99a4c 58%, #a8772c);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.65),
+    inset 0 -2px 0 rgba(90, 58, 16, 0.35),
+    0 2px 0 #5e4115,
+    0 4px 8px rgba(0, 0, 0, 0.4);
+  color: #3b2608;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6), 0 -1px 0 rgba(90, 58, 16, 0.45);
+}
+
+#panel-timeline .tl-toolbar-row .btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.5),
+    inset 0 -1px 0 rgba(90, 58, 16, 0.35),
+    0 0 0 #5e4115,
+    0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* 編集中の「完了」：同じ真鍮に、灯った印（シアンの細い光） */
+#panel-timeline .tl-toolbar-row .tl-edit-btn.is-editing {
+  border-color: #7a5520;
+  background:
+    radial-gradient(circle at 5px 5px, #6a4a18 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 5px) 5px, #6a4a18 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 5px calc(100% - 5px), #6a4a18 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 5px) calc(100% - 5px), #6a4a18 0 1.6px, transparent 2.2px),
+    linear-gradient(180deg, #ecd08f, #c99a4c 58%, #a8772c);
+  color: #3b2608;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.65),
+    inset 0 -2px 0 rgba(90, 58, 16, 0.35),
+    0 2px 0 #5e4115,
+    0 0 0 2px rgba(95, 227, 255, 0.75),
+    0 0 12px rgba(95, 227, 255, 0.55);
+}
+
+/* 拡大：暗い板に真鍮の縁。目盛りの溝と真鍮のつまみ */
+body.tl-edit .tl-zoom-row {
+  border: 1.5px solid #a8772c;
+  background: rgba(14, 20, 44, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 170, 0.08);
+}
+
+body.tl-edit .zoom-slider-label {
+  color: #e9c77e;
+  letter-spacing: 0.08em;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6);
+}
+
+body.tl-edit .zoom-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  accent-color: #c99a4c;
+}
+
+body.tl-edit .zoom-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #5e4115, #a8772c);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+
+body.tl-edit .zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  border: 1.5px solid #7a5520;
+  background: radial-gradient(circle at 35% 30%, #fff3cf 0 14%, #e9c77e 40%, #a8772c 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+body.tl-edit .zoom-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #5e4115, #a8772c);
+}
+
+body.tl-edit .zoom-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid #7a5520;
+  background: radial-gradient(circle at 35% 30%, #fff3cf 0 14%, #e9c77e 40%, #a8772c 100%);
+}
+
+body.tl-edit .zoom-value-btn {
+  border: 1.5px solid #7a5520;
+  background: linear-gradient(180deg, #ecd08f, #c99a4c 58%, #a8772c);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.65), 0 2px 0 #5e4115;
+  color: #3b2608;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6);
+}
+
+body.tl-edit .zoom-value-btn.is-zoomed {
+  border-color: #7a5520;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.65), 0 2px 0 #5e4115, 0 0 0 2px rgba(95, 227, 255, 0.6);
+}
+
+/* 「今日に戻る」：星座の画面と同じ真鍮の札 */
+body.tl-edit .today-jump {
+  margin: 4px 0 2px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(240, 211, 149, 0.9);
+  color: #3b2608;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* 押し出し／重なり：暗い真鍮の溝に、選んだ方だけ明るい真鍮のプレート */
+body.tl-edit .edit-mode-bar {
+  border: 1.5px solid #a8772c;
+  background: rgba(14, 20, 44, 0.8);
+  color: #efe6d2;
+}
+
+body.tl-edit .mode-switch {
+  border: 1px solid #5e4115;
+  background: linear-gradient(180deg, #2c2010, #3d2c14);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+
+body.tl-edit .mode-switch-btn {
+  background: transparent;
+  color: #e9c77e;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.7);
+}
+
+body.tl-edit .mode-switch-btn.active {
+  border: 1.5px solid #7a5520;
+  background: linear-gradient(180deg, #ecd08f, #c99a4c 58%, #a8772c);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.65), 0 1px 0 #5e4115;
+  color: #3b2608;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6), 0 -1px 0 rgba(90, 58, 16, 0.45);
+}
+
+body.tl-edit .edit-mode-hint {
+  color: #d9c9a6;
+}
+
+body.tl-edit .edit-mode-hint strong {
+  color: #e9c77e;
+}
+
+/* 時刻の目盛り：真鍮の定規（左に細い真鍮の線、時刻ごとに目盛り、細い数字） */
+body.tl-edit .cal-wrap {
+  border: 1.5px solid #a8772c;
+  background: rgba(10, 15, 36, 0.62);
+}
+
+body.tl-edit .cal-grid::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 44px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(233, 199, 126, 0.75), rgba(168, 119, 44, 0.75));
+  pointer-events: none;
+}
+
+body.tl-edit .cal-hour-row {
+  border-top: 1px solid rgba(214, 170, 92, 0.22);
+}
+
+body.tl-edit .cal-hour-row.half,
+body.tl-edit .cal-hour-row.quarter {
+  border-top: 1px solid rgba(214, 170, 92, 0.09);
+}
+
+/* 目盛りの刻み（正時は長く、30分・15分は短く） */
+body.tl-edit .cal-hour-row::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 34px;
+  width: 11px;
+  height: 1px;
+  background: #e0bd72;
+}
+
+body.tl-edit .cal-hour-row.half::before {
+  left: 39px;
+  width: 6px;
+  background: rgba(224, 189, 114, 0.8);
+}
+
+body.tl-edit .cal-hour-row.quarter::before {
+  left: 41px;
+  width: 4px;
+  background: rgba(224, 189, 114, 0.6);
+}
+
+body.tl-edit .cal-hour-label {
+  left: 3px;
+  width: 30px;
+  background: transparent;
+  color: #e9c77e;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+body.tl-edit .cal-hour-label.cal-sub-label {
+  font-size: 9px;
+  color: rgba(233, 199, 126, 0.75);
+}
+
+/* 予定の帯：羊皮紙の札に真鍮の縁（左の色の線は今まで通り、種類の色） */
+body.tl-edit .cal-event {
+  border: 1.5px solid #a8772c;
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f4e7c5, #e7d3a1);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 246, 220, 0.55),
+    inset 0 -6px 10px -8px rgba(120, 80, 30, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+  color: #3a2a14;
+}
+
+body.tl-edit .cal-event-title {
+  color: #3a2a14;
+}
+
+body.tl-edit .cal-event-time {
+  color: #6b5233;
+}
+
+body.tl-edit .cal-event.is-active {
+  background: linear-gradient(180deg, #fbefcf, #efdcab);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 246, 220, 0.6),
+    0 0 0 2px rgba(255, 160, 74, 0.85),
+    0 0 14px rgba(255, 160, 74, 0.45);
+}
+
+body.tl-edit .cal-event.is-dragging {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 2px #e9c77e;
+}
+
+body.tl-edit .cal-mini-btn {
+  border: 1px solid #8a6326;
+  background: linear-gradient(180deg, #f0d395, #c99a4c);
+  color: #3b2608;
+}
+
+body.tl-edit .cal-mini-btn.danger {
+  color: #8f1d1d;
+}
+
+body.tl-edit .cal-drag-ghost {
+  border: 2px dashed #e9c77e;
+  background: rgba(233, 199, 126, 0.14);
+}
+
+/* つかむところ：≡ の代わりに小さな真鍮の歯車（文字は隠す。長押しで動かすのは今まで通り） */
+body.tl-edit .drag-handle {
+  border-left: 1px solid rgba(168, 119, 44, 0.55);
+  font-size: 0;
+  color: transparent;
+}
+
+body.tl-edit .drag-handle::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: linear-gradient(160deg, #c99a4c, #6e4a1c);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10.6 2h2.8l.5 2.6c.7.2 1.3.5 1.9.9l2.3-1.4 2 2-1.4 2.3c.4.6.7 1.2.9 1.9l2.6.5v2.8l-2.6.5c-.2.7-.5 1.3-.9 1.9l1.4 2.3-2 2-2.3-1.4c-.6.4-1.2.7-1.9.9l-.5 2.6h-2.8l-.5-2.6c-.7-.2-1.3-.5-1.9-.9l-2.3 1.4-2-2 1.4-2.3c-.4-.6-.7-1.2-.9-1.9L2 13.4v-2.8l2.6-.5c.2-.7.5-1.3.9-1.9L4.1 5.9l2-2 2.3 1.4c.6-.4 1.2-.7 1.9-.9L10.6 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10.6 2h2.8l.5 2.6c.7.2 1.3.5 1.9.9l2.3-1.4 2 2-1.4 2.3c.4.6.7 1.2.9 1.9l2.6.5v2.8l-2.6.5c-.2.7-.5 1.3-.9 1.9l1.4 2.3-2 2-2.3-1.4c-.6.4-1.2.7-1.9.9l-.5 2.6h-2.8l-.5-2.6c-.7-.2-1.3-.5-1.9-.9l-2.3 1.4-2-2 1.4-2.3c-.4-.6-.7-1.2-.9-1.9L2 13.4v-2.8l2.6-.5c.2-.7.5-1.3.9-1.9L4.1 5.9l2-2 2.3 1.4c.6-.4 1.2-.7 1.9-.9L10.6 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+body.tl-edit .drag-handle:active {
+  background: rgba(233, 199, 126, 0.25);
+}
+
+body.tl-edit .drag-handle:active::before {
+  transform: rotate(30deg);
+}
+
+/* 左下の「家」：ホームの右端と同じ真鍮ボタン。押すとシアンに光る */
+.walk-home.room-side-item {
+  display: flex;
+}
+
+#panel-timeline.hidden .walk-home.room-side-item {
+  display: none;
+}
+
+.walk-home-btn:active:not(:disabled) {
+  color: #0b4f5e;
+  box-shadow:
+    inset 0 0 0 3px rgba(110, 74, 28, 0.55),
+    inset 0 0 0 5px rgba(241, 208, 138, 0.55),
+    0 0 0 3px rgba(95, 227, 255, 0.85),
+    0 0 18px rgba(95, 227, 255, 0.75);
+}
+
+.walk-home-btn:active:not(:disabled) svg {
+  filter: drop-shadow(0 0 4px rgba(95, 227, 255, 0.95));
+}

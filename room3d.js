@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v40';
+const BUILD = 'v41';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -41,14 +41,14 @@ const CAM = {
   dist: 1.95,             // キャラ（腰の真上）からカメラまでの水平の距離
   aboveEye: 0.1,          // カメラの高さ＝キャラの目の高さ＋これ（目線より少し上から少し見下ろす）
   fovLandscape: 26,       // 横画面の上下の視野角（望遠寄り）
-  portraitWidth: 0.68,    // 小さいほど縦画面の下（机の手前と床）が詰まり、キャラと机が大きくなる    // 縦画面で、キャラの位置で横に見える幅（キャラ＋椅子の背＋左の机とランプの一部）
+  portraitWidth: 0.84,    // 小さいほど縦画面の下（机の手前と床）が詰まり、キャラと机が大きくなる    // 縦画面で、キャラの位置で横に見える幅（キャラ＋椅子の背＋左の机とランプの一部）
   // 目と頭のてっぺんの高さは、キャラ（仮の形・取り込んだ .vrm）から測る（R.fit）
   headTopFrac: 0.15,      // 頭のてっぺんを画面の上端から何割下に置くか
   lookXLandscape: -0.04,   // 見る点の横のずれ（プラスでキャラが少し左寄りになる）
   lookXPortrait: 0.06,
   // 角度はそのまま、カメラと見る点を画面の左へ平行移動（机と小物をもっと入れる。キャラは中央より右寄り）
   shiftLandscape: 0,
-  shiftPortrait: -0.27
+  shiftPortrait: -0.13
 };
 
 const LAYOUT = {
@@ -126,6 +126,14 @@ const SKY = {
   day:     { top: '#5ea7e3', bottom: '#cfe7f5', tree: '#3b7444', far: '#7fae8a', light: 0xfff4e0, sun: 1.1, amb: 0.65 },
   evening: { top: '#39457a', bottom: '#f0955a', tree: '#2c3a2d', far: '#5d5a5e', light: 0xffb27a, sun: 0.7, amb: 0.45 },
   night:   { top: '#0a0f2c', bottom: '#1c2a4e', tree: '#0d1915', far: '#18263a', light: 0x6f86c8, sun: 0.18, amb: 0.28 }
+};
+// v41：部屋が暗すぎた（壁がほぼ黒・顔が影に沈む）。机の場面と、ベッドで本を読むあいだだけ足す明るさ。
+// おやすみのあと（枕元のランプを消したあと）は足さない（今までの暗さのまま）
+const LIFT = {
+  amb: { morning: 0.45, day: 0.45, evening: 0.55, night: 0.55 },   // 部屋全体（暖かい白）
+  fill: 0.55,              // カメラ側からの補助光に足す分（顔を読めるように）
+  lamp: -0.8,              // 机のランプの強さに足す分（キャラのすぐ横なので、強いと顔と服がオレンジに白くとぶ。少し弱めて、届く距離で周りを照らす）
+  lampReach: 1.6           // ランプの光が届く距離に足す分（周りの壁・机も照らす）
 };
 
 // ---------- 取り込んだ .vrm の保存（IndexedDB。stage.js の素材とは別の箱） ----------
@@ -408,13 +416,24 @@ function applyTimeOfDay(force) {
   drawWindow(tod);
   R.parts.sun.color.setHex(s.light);
   R.parts.sun.intensity = s.sun;
-  R.parts.amb.intensity = s.amb;
-  // ランプは夜だけ点く（暖かいオレンジ。台座のルーン模様は点けたときだけかすかに紫）
-  const on = tod === 'night';
-  R.parts.lampLight.intensity = on ? 2.2 : 0;
+  // ランプは夕方と夜に点く（暖かいオレンジ。台座のルーン模様は点けたときだけかすかに紫）。v41：夕方も点ける
+  const on = tod === 'night' || tod === 'evening';
+  R.lampBase = on ? 2.2 : 0;
+  applyLift();
   R.parts.lampStone.material.emissiveIntensity = on ? 1.6 : 0.05;
   R.parts.lampGlass.material.opacity = on ? 0.35 : 0.18;
   R.parts.lampRune.material.emissiveIntensity = on ? 0.55 : 0;
+}
+
+// v41：時間帯の明るさに、部屋の明るさ（R.lift：0〜1）を足す
+function applyLift() {
+  const s = SKY[R.tod] || SKY.day;
+  const k = R.lift == null ? 1 : R.lift;
+  R.parts.amb.intensity = s.amb + k * (LIFT.amb[R.tod] || 0);
+  R.parts.fill.intensity = 0.35 + k * LIFT.fill;
+  const on = R.lampBase > 0 ? 1 : 0;
+  R.parts.lampLight.intensity = on * (R.lampBase + k * LIFT.lamp);
+  R.parts.lampLight.distance = 3.2 + k * LIFT.lampReach;
 }
 
 function buildRoom() {
@@ -431,6 +450,7 @@ function buildRoom() {
   const fill = new T.DirectionalLight(0xffd9b0, 0.35);   // カメラ側からの弱い補助光（顔が真っ暗にならないように）
   fill.position.set(1.5, 1.6, 2.5);
   sc.add(fill);
+  R.parts.fill = fill;
 
   // 壁と窓
   const L = LAYOUT;
@@ -1507,6 +1527,12 @@ function updateScene(t, dt) {
   M.patch.material.opacity = 0.55 * M.level;
   M.patch.visible = M.level > 0.01;
   R.parts.bedFill.intensity = 1.1 * smoothStep(R.camBlend) * (1 - M.level * 0.6);
+  // v41：部屋の明るさ。ベッドにいて本を読んでいないとき（おやすみのあと・朝の起きる前）は足さない
+  const liftTo = R.charAt === 'bed' && d.phase !== 'bedtime' ? 0 : 1;
+  const liftWas = R.lift == null ? liftTo : R.lift;
+  R.lift = liftWas + (liftTo - liftWas) * Math.min(1, dt * 2.5);
+  if (Math.abs(R.lift - liftTo) < 0.002) R.lift = liftTo;
+  if (R.lift !== liftWas || R.liftTod !== R.tod) { R.liftTod = R.tod; applyLift(); }
   // ベッドの場面の明かりは、ベッドを見ている・カメラが移っているあいだだけ入れる（机の場面の絵を重くしない）
   const bedLights = R.camBlend > 0.001 || R.charAt === 'bed';
   [R.parts.bedFill, M.sun, R.parts.bedLamp.light].forEach((L) => { if (L.visible !== bedLights) L.visible = bedLights; });
