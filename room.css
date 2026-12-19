@@ -23,6 +23,17 @@ body.fg-room.tab-now.home-live .room-3d {
   inset: 0;
   z-index: 0;
   background: #1a1512;
+  /* v41：縦画面で下に白い帯が出た。画面の下の端（ホームバーの所）まで部屋を描く */
+  bottom: auto;
+  height: 100vh;
+  height: 100lvh;
+  min-height: 100%;
+}
+
+/* v41：それでも隙間ができる端末のために、ホームの下地も部屋と同じ暗い色にする（白を見せない） */
+html:has(body.fg-room.tab-now.home-live),
+body.fg-room.tab-now.home-live {
+  background: #1a1512;
 }
 
 body.fg-room.tab-now.home-live .room-3d canvas {
