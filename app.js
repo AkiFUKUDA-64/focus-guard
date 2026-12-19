@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v39';
+  const APP_BUILD = 'v40';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -2856,7 +2856,37 @@
   }
 
   // ---------- v37：設定の「着替え」（手で選んだ服はその日だけ。服の .vrm の取り込み） ----------
-  const wardrobeUi = { target: null };
+  const wardrobeUi = { target: null, busy: false };
+
+  // v40：服の欄の名前（「服01 工房のベスト（服01_工房のベスト.vrm）」）
+  function outfitTitle(W, id) {
+    return W.label(id) + ' ' + (W.NAME ? W.NAME[id] : '') + '（' + W.fileName(id) + '）';
+  }
+
+  // v40：端末の保存場所（分かる端末だけ）
+  function refreshWardrobeStorage() {
+    const el = $('wardrobe-storage');
+    if (!el) return;
+    if (!navigator.storage || !navigator.storage.estimate) { el.classList.add('hidden'); return; }
+    navigator.storage.estimate().then((e) => {
+      const used = e.usage || 0;
+      const quota = e.quota || 0;
+      if (!quota) { el.classList.add('hidden'); return; }
+      el.textContent = 'この端末の保存場所：使っている量 ' + fmtBytes(used) + '・空き およそ ' + fmtBytes(Math.max(0, quota - used));
+      el.classList.remove('hidden');
+    }).catch(() => el.classList.add('hidden'));
+  }
+
+  // v40：取り込みの結果（まとめて取り込み・1着ずつ取り込みのあと、設定を開いているあいだ残す）
+  function showWardrobeResult(ok, bad) {
+    const el = $('wardrobe-bulk');
+    if (!el) return;
+    let html = '';
+    if (ok.length) html += '<div>取り込めた：' + ok.length + '着<ul>' + ok.map((t) => '<li>' + escHtml(t) + '</li>').join('') + '</ul></div>';
+    if (bad.length) html += '<div class="bad">入らなかったファイル：' + bad.length + '個<ul>' + bad.map((b) => '<li>' + escHtml(b.name) + '：' + escHtml(b.why) + '</li>').join('') + '</ul></div>';
+    el.innerHTML = html;
+    el.classList.toggle('hidden', !html);
+  }
 
   function refreshWardrobe() {
     const W = window.FGWardrobe;
@@ -2870,22 +2900,43 @@
     $('wardrobe-day').innerHTML = opts(W.DAY, autoDay, man.day || '');
     $('wardrobe-night').innerHTML = opts(W.NIGHT, autoNight, man.night || '');
     $('wardrobe-now').textContent = '今日の服：' + W.label(W.dayOutfit(date)) + (man.day ? '（手で選んだ）' : '') + '・今夜の寝間着：' + W.label(W.nightOutfit(date, false)) + (man.night ? '（手で選んだ）' : '');
+    refreshWardrobeStorage();
     loadRoomModule()
-      .then((R) => R.outfitInfo())
-      .then((list) => {
-        $('wardrobe-list').innerHTML = list.map((o) =>
-          '<div class="wardrobe-row">' +
-            '<span class="wardrobe-name">' + escHtml(W.label(o.id)) + '</span>' +
-            '<span class="wardrobe-state dim-text-xs">' + (o.has ? '取り込み済み（' + fmtBytes(o.size) + '）' : 'なし') + '</span>' +
+      .then((R) => Promise.all([R.outfitInfo(), R]))
+      .then(([list, R]) => {
+        const n = list.filter((o) => o.has).length;
+        $('wardrobe-count').textContent = '取り込み済み ' + n + '/' + list.length + '着';
+        // v40：その日の服が読めず、もとのキャラで出しているとき
+        let st = null;
+        try { st = R.outfitStatus ? R.outfitStatus() : null; } catch (e) { st = null; }
+        const err = $('wardrobe-error');
+        if (st && st.failedId) {
+          err.textContent = W.label(st.failedId) + 'を読み込めませんでした。取り込み直してください';
+          err.classList.remove('hidden');
+        } else {
+          err.textContent = '';
+          err.classList.add('hidden');
+        }
+        $('wardrobe-list').innerHTML = list.map((o) => {
+          const wrong = o.has && W.idFromFileName(o.name) !== o.id;
+          return '<div class="wardrobe-row">' +
+            '<span class="wardrobe-text">' +
+              '<span class="wardrobe-name">' + escHtml(outfitTitle(W, o.id)) + '</span>' +
+              '<span class="wardrobe-state dim-text-xs' + (wrong ? ' warn' : '') + '">' +
+                (o.has ? '取り込み済み：' + escHtml(o.name || '名前なし') + '（' + fmtBytes(o.size || 0) + '）' + (wrong ? '　※この欄のファイル名ではありません' : '') : 'まだ入っていません') +
+              '</span>' +
+            '</span>' +
             '<button type="button" class="btn btn-xs btn-outline" data-outfit-import="' + o.id + '">取り込む</button>' +
             (o.has ? '<button type="button" class="btn btn-xs btn-outline" data-outfit-remove="' + o.id + '">外す</button>' : '') +
-          '</div>'
-        ).join('');
+          '</div>';
+        }).join('');
         $('wardrobe-list').querySelectorAll('[data-outfit-import]').forEach((b) => b.addEventListener('click', () => {
+          if (wardrobeUi.busy) return;
           wardrobeUi.target = b.getAttribute('data-outfit-import');
           $('wardrobe-file').click();
         }));
         $('wardrobe-list').querySelectorAll('[data-outfit-remove]').forEach((b) => b.addEventListener('click', () => {
+          if (wardrobeUi.busy) return;
           const id = b.getAttribute('data-outfit-remove');
           if (!window.confirm(W.label(id) + ' の .vrm をこの端末から消しますか？')) return;
           loadRoomModule().then((R) => R.removeOutfit(id)).then(() => { showToast(W.label(id) + ' を外しました'); refreshWardrobe(); })
@@ -2893,6 +2944,74 @@
         }));
       })
       .catch((err) => { $('wardrobe-list').textContent = err.message || String(err); });
+  }
+
+  // v40：まとめて取り込み。ファイル名の頭で入れる場所を決め、1つずつ取り込む（同時に読まない）
+  async function importWardrobeFiles(files) {
+    const W = window.FGWardrobe;
+    if (!W || !files.length || wardrobeUi.busy) return;
+    const bad = [];
+    const byId = {};
+    files.forEach((f) => {
+      const name = f.name || '名前なし';
+      if (!/\.vrm$/i.test(name)) { bad.push({ name: name, why: '.vrm のファイルではありません' }); return; }
+      const id = W.idFromFileName(name);
+      if (!id) { bad.push({ name: name, why: 'ファイル名の頭が「服01_〜服07_」「寝01_〜寝03_」ではないので、入れる場所が決まりません' }); return; }
+      (byId[id] = byId[id] || []).push(f);
+    });
+    const plan = [];
+    Object.keys(byId).forEach((id) => {
+      if (byId[id].length > 1) {
+        byId[id].forEach((f) => bad.push({ name: f.name, why: W.label(id) + ' に入るファイルが ' + byId[id].length + '個あるので、どれも入れませんでした（1つだけ選んでください）' }));
+      } else {
+        plan.push({ id: id, file: byId[id][0] });
+      }
+    });
+    const order = W.DAY.concat(W.NIGHT);
+    plan.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    let R;
+    try {
+      R = await loadRoomModule();
+    } catch (err) {
+      showToast(err.message || String(err), { isError: true });
+      return;
+    }
+    const info = await R.outfitInfo().catch(() => []);
+    const has = new Set(info.filter((o) => o.has).map((o) => o.id));
+    const over = plan.filter((p) => has.has(p.id));
+    let todo = plan;
+    if (over.length) {
+      const ok = window.confirm('すでに入っている ' + over.length + '着（' + over.map((p) => W.label(p.id)).join('・') + '）を新しいファイルで置き換えます。\n\n［OK］置き換える\n［キャンセル］入っている服はそのまま（空いている場所にだけ入れます）');
+      if (!ok) {
+        todo = plan.filter((p) => !has.has(p.id));
+        over.forEach((p) => bad.push({ name: p.file.name, why: W.label(p.id) + ' はもう入っているので、置き換えませんでした' }));
+      }
+    }
+    const done = [];
+    wardrobeUi.busy = true;
+    $('btn-wardrobe-bulk').disabled = true;
+    const box = $('wardrobe-bulk');
+    try {
+      for (let i = 0; i < todo.length; i++) {
+        const p = todo[i];
+        box.textContent = '取り込み中 ' + (i + 1) + '/' + todo.length + '：' + p.file.name + '（' + fmtBytes(p.file.size) + '）';
+        box.classList.remove('hidden');
+        try {
+          await R.importOutfit(p.id, p.file, { sync: false });
+          done.push(W.label(p.id) + '：' + p.file.name);
+        } catch (err) {
+          bad.push({ name: p.file.name, why: (err && err.message) || String(err) });
+        }
+        await new Promise((r) => setTimeout(r, 30));   // 1つ終わるごとに、片づけの時間をとる
+      }
+    } finally {
+      wardrobeUi.busy = false;
+      $('btn-wardrobe-bulk').disabled = false;
+    }
+    if (done.length && R.syncOutfitNow) await R.syncOutfitNow().catch(() => {});
+    showWardrobeResult(done, bad);
+    showToast('取り込み：' + done.length + '着' + (bad.length ? '・入らなかったファイル ' + bad.length + '個' : ''), { isError: bad.length > 0 });
+    refreshWardrobe();
   }
 
   function bindWardrobe() {
@@ -2913,13 +3032,28 @@
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
       const id = wardrobeUi.target;
-      if (!file || !id) return;
+      if (!file || !id || wardrobeUi.busy) return;
+      wardrobeUi.busy = true;
       showToast(W().label(id) + ' を取り込み中…（' + fmtBytes(file.size) + '）');
       loadRoomModule()
         .then((R) => R.importOutfit(id, file))
-        .then(() => { showToast(W().label(id) + ' を取り込みました'); refreshWardrobe(); })
-        .catch((err) => { showToast(err.message || String(err), { isError: true }); refreshWardrobe(); });
+        .then(() => { showToast(W().label(id) + ' を取り込みました'); showWardrobeResult([W().label(id) + '：' + file.name], []); })
+        .catch((err) => {
+          const why = (err && err.message) || String(err);
+          showToast(W().label(id) + ' に「' + file.name + '」を取り込めませんでした：' + why, { isError: true });
+          showWardrobeResult([], [{ name: file.name, why: why }]);
+        })
+        .then(() => { wardrobeUi.busy = false; refreshWardrobe(); });
     });
+    // v40：まとめて取り込み
+    $('btn-wardrobe-bulk').addEventListener('click', () => { if (!wardrobeUi.busy) $('wardrobe-files').click(); });
+    $('wardrobe-files').addEventListener('change', (e) => {
+      const files = Array.prototype.slice.call(e.target.files || []);
+      e.target.value = '';
+      importWardrobeFiles(files);
+    });
+    // v40：その日の服が読めなかったら、設定の「着替え」を書き直す
+    window.addEventListener('fgroom-outfit', () => refreshWardrobe());
   }
 
   // v36：設定の音量と、いま鳴らさない理由

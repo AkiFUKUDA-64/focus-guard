@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v39" />
-    <link rel="stylesheet" href="./style.css?v=39" />
-    <link rel="stylesheet" href="./camp.css?v=39" />
-    <link rel="stylesheet" href="./room.css?v=39" />
+    <meta name="fg-build" content="v40" />
+    <link rel="stylesheet" href="./style.css?v=40" />
+    <link rel="stylesheet" href="./camp.css?v=40" />
+    <link rel="stylesheet" href="./room.css?v=40" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,12 +29,12 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=39"></script>
-    <script src="./lines.js?v=39" defer></script>
-    <script src="./stage.js?v=39" defer></script>
-    <script src="./roomsound.js?v=39" defer></script>
-    <script src="./wardrobe.js?v=39" defer></script>
-    <script src="./app.js?v=39" defer></script>
+    <script src="./config.js?v=40"></script>
+    <script src="./lines.js?v=40" defer></script>
+    <script src="./stage.js?v=40" defer></script>
+    <script src="./roomsound.js?v=40" defer></script>
+    <script src="./wardrobe.js?v=40" defer></script>
+    <script src="./app.js?v=40" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -398,12 +398,20 @@
         <!-- v37：着替え（普段着7着・寝間着3着。服の .vrm はこの端末にだけ保存し、読むのはその日の1着だけ。中身は app.js と wardrobe.js） -->
         <section class="room-settings wardrobe" aria-label="着替え">
           <h3>着替え</h3>
+          <p id="wardrobe-count" class="wardrobe-count"></p>
           <p id="wardrobe-now" class="dim-text-xs"></p>
           <label class="wardrobe-pick"><span>今日の服</span><select id="wardrobe-day" class="field-input"></select></label>
           <label class="wardrobe-pick"><span>今夜の寝間着</span><select id="wardrobe-night" class="field-input"></select></label>
           <p class="dim-text-xs">手で選ぶと、その日だけその服になります（残りの順番は変わりません）。服の .vrm がないときは、いまのキャラのままです。</p>
+          <!-- v40：読めなかった服・空き容量・まとめて取り込み（取り込みの数は見出しの下） -->
+          <p id="wardrobe-error" class="wardrobe-error hidden"></p>
+          <p id="wardrobe-storage" class="dim-text-xs hidden"></p>
+          <button type="button" id="btn-wardrobe-bulk" class="btn btn-sm btn-outline btn-full">まとめて取り込む（複数選べます）</button>
+          <p class="dim-text-xs">ファイル名の頭（服01_〜服07_、寝01_〜寝03_）で入れる場所を決めます。</p>
+          <div id="wardrobe-bulk" class="wardrobe-bulk hidden"></div>
           <div id="wardrobe-list" class="wardrobe-list"></div>
-          <input type="file" id="wardrobe-file" class="hidden" />
+          <input type="file" id="wardrobe-file" class="hidden" accept=".vrm" />
+          <input type="file" id="wardrobe-files" class="hidden" accept=".vrm" multiple />
         </section>
 
         <div class="form-stack" style="margin-bottom: 14px;">
@@ -438,7 +446,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v39</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v40</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>
