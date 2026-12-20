@@ -178,26 +178,6 @@ body.fg-room.tab-now.home-live #notice-banner {
   letter-spacing: 0.03em;
 }
 
-.room-clock-tools {
-  display: flex;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.room-mini {
-  min-width: 40px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 4px;
-  border: 1px solid rgba(127, 232, 255, 0.7);
-  background: rgba(40, 160, 200, 0.16);
-  color: #a8f2ff;
-  font-size: 15px;
-  line-height: 28px;
-  text-shadow: inherit;
-  box-shadow: 0 0 6px rgba(80, 220, 255, 0.35);
-}
-
 /* お知らせは額の中に、ホロの文字で（もとの丸い札・ぼかしはやめる） */
 .room-info .home-notes {
   position: static;
@@ -275,6 +255,110 @@ body.fg-room.tab-now.home-live #notice-banner {
 
 .room-act:disabled {
   opacity: 0.45;
+}
+
+/* v45.2：現在地と更新（右上の丸い小さなボタン） */
+.room-act-icon {
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+  font-size: 17px;
+}
+
+/* ---------- v45.2：右上の丸いタイマー（Chill with you のように。中身は app.js の renderRoomCards） ---------- */
+:root {
+  --dial: 120px;
+}
+
+html.fg-dial-on .room-actions {
+  right: calc(var(--safe-r) + 18px + var(--dial));
+}
+
+.room-cards > .room-dial {
+  top: calc(var(--safe-t) + 8px);
+  right: calc(var(--safe-r) + 8px);
+  left: auto;
+  width: var(--dial);
+  height: var(--dial);
+  color: #eafcff;
+  background: radial-gradient(circle at 50% 45%, rgba(24, 30, 40, 0.62), rgba(10, 12, 18, 0.72));
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  transition: opacity 0.4s;
+}
+
+.room-dial-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.room-dial-track,
+.room-dial-bar {
+  fill: none;
+  stroke-width: 3.2;
+}
+
+.room-dial-track {
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.room-dial-bar {
+  stroke: #8ff0ff;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgba(110, 235, 255, 0.9));
+  transition: stroke-dashoffset 0.9s linear;
+}
+
+.room-dial.over .room-dial-bar {
+  stroke: #ffb37a;
+  filter: drop-shadow(0 0 3px rgba(255, 170, 110, 0.9));
+}
+
+.room-dial-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+  text-shadow: 0 0 6px rgba(80, 220, 255, 0.55);
+}
+
+.room-dial-count,
+.room-dial-state {
+  font-size: 11px;
+  line-height: 1.2;
+  opacity: 0.85;
+}
+
+.room-dial-count:empty,
+.room-dial-state:empty {
+  display: none;
+}
+
+.room-dial-title {
+  max-width: 76%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.room-dial-time {
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .room-act:active:not(:disabled),
@@ -437,6 +521,38 @@ body.fg-room.tab-now.home-live #notice-banner {
   .room-label {
     font-size: 10px;
   }
+}
+
+/* v45.2：縦持ちで回しているときも横の部屋（上下が狭い）。上の決まりは画面の向きで効くので、回したときにも同じものを付ける */
+html.fg-rot {
+  --room-btn: 44px;
+}
+html.fg-rot .room-side {
+  top: calc(var(--safe-t) + 62px);
+  transform: none;
+  gap: 6px;
+}
+html.fg-rot .room-side-item {
+  gap: 1px;
+}
+html.fg-rot .room-label {
+  font-size: 10px;
+}
+
+/* v45.2：上下が狭い横の部屋では、丸いタイマーを少し小さくして、右端の列はタイマーの下から並べる */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root {
+    --dial: 104px;
+  }
+  html.fg-dial-on .room-side {
+    top: calc(var(--safe-t) + var(--dial) + 16px);
+  }
+}
+html.fg-rot {
+  --dial: 104px;
+}
+html.fg-rot.fg-dial-on .room-side {
+  top: calc(var(--safe-t) + var(--dial) + 16px);
 }
 
 /* ---------- v36：キャラの吹き出し（位置は app.js がキャラの頭の上に合わせる） ---------- */

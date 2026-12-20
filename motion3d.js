@@ -18,14 +18,14 @@ export function workKind(key) {
 
 // ---------- v34：PC の作業のホログラムのキーボード（仮の値。メートル・ラジアン） ----------
 export const KEYBOARD = {
-  handAboveDesk: 0.13, // 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
+  handAboveDesk: 0.05, // v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
   palmAhead: 0.06,     // 手首から指の方へ、手のひらの真ん中まで
   below: 0.035,        // 手のひらの真ん中から、キーの面まで下へ（指先が乗る高さ）
   ahead: 0.02,         // 手のひらより少し奥へ
-  tilt: 0.3,           // 奥を上げて手前（キャラの方）へ傾ける
+  tilt: 0.08,          // v45.2：ほぼ机に寝かせる（前は 0.3）。 奥を上げて手前（キャラの方）へ傾ける
   fallbackLift: 0.12,  // 手の位置がまだ分からないときの、机からの高さ
-  screenBehind: 0.12,  // ホロ画面をキーボードの何メートル奥に立てるか
-  screenMaxZ: 0.56     // ただし体からこれより遠くには出さない（横画面の左下で切れないように）
+  screenBehind: 0.25,  // v45.2：画面はずっと奥へ（画面の端にほんの少しだけ映る。前は 0.12）。 ホロ画面をキーボードの何メートル奥に立てるか
+  screenMaxZ: 1.1      // v45.2：前は 0.56。 ただし体からこれより遠くには出さない（横画面の左下で切れないように）
 };
 
 // ---------- できごとの動きの長さ（秒）。完了とエラーの動きは仮決め（下の poseDone・poseError を直せば変わる） ----------
@@ -64,6 +64,8 @@ const GLANCE_KINDS = {
 // PC の作業のホログラム画面を手で動かす身ぶり（左手）。長さ（秒）
 export const GESTURES = { swipe: 1.5, pull: 3.4, swap: 2.2 };
 const GESTURE_GAP = [8, 16];   // 身ぶりと身ぶりの間（秒）
+// v45.2：画面を奥へ離して端にほんの少し映るだけにしたので、左手で画面を動かす身ぶりは自分からはしない（d.gesture で決めたときだけ）
+const AUTO_GESTURES = false;
 // v44：ピアスを付ける所（頭の骨から見た左の耳たぶ。キャラの左が +X・前が +Z。メートル。目安）
 const EAR = [0.076, 0.018, 0.0];
 // v44：ベッドで読む本。開いたときの片側の傾き（ラジアン。0 で平ら）と、ページを顔とカメラのどちらへ向けるか（0 顔・1 カメラ）
@@ -168,10 +170,11 @@ function poseTyping(t, lift) {
   const follow = Math.max(0, Math.sin(t * 11.0 + 2.1)) * 0.06;
   const tapL = LEFT_HANDED ? lead : follow;
   const tapR = LEFT_HANDED ? follow : lead;
-  p.L.up = V(0.24, -0.8, 0.45);
-  p.R.up = V(-0.24, -0.8, 0.45);
-  p.L.low = V(-0.22, -0.16 + lift + tapL, 1);
-  p.R.low = V(0.22, -0.16 + lift + tapR, 1);
+  // v45.2：腕を前へのばして、体から離れた机の上のキーボードを打つ（Chill with you くらい。本人）
+  p.L.up = V(0.2, -0.62, 0.76);
+  p.R.up = V(-0.2, -0.62, 0.76);
+  p.L.low = V(-0.2, -0.3 + lift + tapL, 1);
+  p.R.low = V(0.2, -0.3 + lift + tapR, 1);
   p.curlL = 0.45; p.curlR = 0.45;
   return p;
 }
@@ -1179,7 +1182,7 @@ export function createMotion(env) {
       if (!P.group.visible || M.act) { M.gest = null; P.grab = null; }
       else { const G = M.gest; reach = stepGesture(dt); pose = reachPose(pose, reach, G.hand); }
     }
-    if (phase === 'work' && kind === 'pc' && P.group.visible && M.pcShow >= 1.2 && !M.act && !M.gest && !M.overlay) {
+    if (phase === 'work' && kind === 'pc' && P.group.visible && M.pcShow >= 1.2 && !M.act && !M.gest && !M.overlay && (AUTO_GESTURES || d.gesture)) {
       const gg = d.gestGap || GESTURE_GAP;
       if (M.gestNext < 0 || M.gestNext - t > gg[1]) M.gestNext = t + gg[0] + Math.random() * (gg[1] - gg[0]);
       if (t >= M.gestNext) {
