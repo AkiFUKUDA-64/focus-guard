@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v45.1';
+const BUILD = 'v45.2';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -148,8 +148,8 @@ const BEDCAM = {
 // v45：左上の日付・時刻・お知らせは、壁に掛けた真鍮の額の中のホロ（文字は app.js が HTML を額の中へ重ねる。押せるまま）
 // x：額のまん中・top：額の上の端・z：掛ける面・w：中の画面の幅（m）。高さは中身に合わせて下へのびる
 const INFO = {
-  desk: { x: -0.1, top: 1.5, z: -1.49, w: 0.6 },     // 窓の左の柱に掛ける（左は壁・右は窓に少しかかる）
-  bed: { x: 3.02, top: 1.2, z: -1.53, w: 0.34 },       // ベッドの壁棚の左（v45：カメラを寄せたので、左上に入るよう下げて小さく）
+  desk: { x: -0.1, top: 1.5, z: -1.49, w: 0.42 },    // v45.2：小さく（本人。前は 0.6）     // 窓の左の柱に掛ける（左は壁・右は窓に少しかかる）
+  bed: { x: 3.02, top: 1.2, z: -1.53, w: 0.26 },     // v45.2：前は 0.34       // ベッドの壁棚の左（v45：カメラを寄せたので、左上に入るよう下げて小さく）
   aspect: 0.5                                          // 高さ ÷ 幅（中身が来るまでの仮）
 };
 const BED_PHASES = ['bedtime', 'sleep', 'before'];
@@ -2310,6 +2310,9 @@ function fmtRemain(sec) {
   return (over ? '+' : '') + (h > 0 ? h + ':' + p2(m) : String(m)) + ':' + p2(ss);
 }
 
+// v45.2：ホログラムのタイマー装置はやめた（本人「ホロタイマー自体無くして。右上に丸いやつだけ」）。作りは残して、出さない
+const TIMER_3D = false;
+
 function updateTimer(nowMs) {
   const d = phaseNow();
   // 作業ごとの残り時間（app.js の d.blocks。ないとき・お試しのときは d.endMs の1件）
@@ -2324,12 +2327,12 @@ function updateTimer(nowMs) {
   R.parts.timers.forEach((tm, i) => {
     const b = list[i];
     const on = Boolean(b) && ready;
-    tm.group.visible = i === 0 || Boolean(b);
+    tm.group.visible = TIMER_3D && (i === 0 || Boolean(b));   // v45.2：机の上の装置は出さない（右上の丸いタイマーは app.js）
     tm.blockId = b ? b.id : null;
-    tm.beam.visible = on;
-    tm.panel.visible = on;
+    tm.beam.visible = on && TIMER_3D;
+    tm.panel.visible = on && TIMER_3D;
     tm.core.material.color.setHex(on ? COLORS.cyan : 0x2b5560);
-    if (on) drawTimer(tm, b, nowMs, d.paused);
+    if (on && TIMER_3D) drawTimer(tm, b, nowMs, d.paused);
   });
 }
 
