@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v45" />
-    <link rel="stylesheet" href="./style.css?v=45" />
-    <link rel="stylesheet" href="./camp.css?v=45" />
-    <link rel="stylesheet" href="./room.css?v=45" />
+    <meta name="fg-build" content="v46" />
+    <link rel="stylesheet" href="./style.css?v=46" />
+    <link rel="stylesheet" href="./camp.css?v=46" />
+    <link rel="stylesheet" href="./room.css?v=46" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,12 +29,16 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=45"></script>
-    <script src="./lines.js?v=45" defer></script>
-    <script src="./stage.js?v=45" defer></script>
-    <script src="./roomsound.js?v=45" defer></script>
-    <script src="./wardrobe.js?v=45" defer></script>
-    <script src="./app.js?v=45" defer></script>
+    <script src="./config.js?v=46"></script>
+    <script src="./lines.js?v=46" defer></script>
+    <script src="./stage.js?v=46" defer></script>
+    <script src="./roomsound.js?v=46" defer></script>
+    <script src="./wardrobe.js?v=46" defer></script>
+    <script src="./yomi.js?v=46" defer></script>
+    <script src="./kind.js?v=46" defer></script>
+    <script src="./emotion.js?v=46" defer></script>
+    <script src="./voice.js?v=46" defer></script>
+    <script src="./app.js?v=46" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -434,6 +438,41 @@
           <input type="file" id="wardrobe-files" class="hidden" accept=".vrm" multiple />
         </section>
 
+        <!-- v46：声と気持ち（声は chibi-tts をこの端末で作る。気持ちは emotion.js。どれもこの端末にだけ保存） -->
+        <section class="room-settings voice-settings" aria-label="声と気持ち">
+          <h3>声と気持ち</h3>
+          <label class="voice-row"><input type="checkbox" id="voice-on" /> <span>声で話す（段階1）</span></label>
+          <label class="voice-row"><span>声</span>
+            <select id="voice-name" class="field-input voice-select"><option value="yamato">yamato</option><option value="mio">mio</option></select>
+            <button type="button" id="btn-voice-test" class="btn btn-sm btn-outline">試しに話す</button>
+          </label>
+          <p id="voice-status" class="dim-text-xs"></p>
+          <p class="dim-text-xs">集中のブロック中は話しません（始まりと終わりのひと言だけ）。音オフ・授業中・大学や図書館では話さず、吹き出しだけ出します。</p>
+          <div id="voice-kind" class="voice-kind dim-text-xs"></div>
+          <div id="voice-emotion" class="voice-emotion"></div>
+          <div id="voice-stage-extra"></div>
+          <details class="settings-details voice-details">
+            <summary>読み（読めなかった語に読みを足す）</summary>
+            <p class="dim-text-xs">カタカナで書きます。高い音から下がる拍のあとに '、語のくぎりに / を入れると自然になります（例：レポ'ート）。辞書にない漢字の語は読めないので、声を出さず吹き出しだけになります。</p>
+            <div id="voice-yomi-miss" class="voice-yomi-list"></div>
+            <div class="voice-yomi-add">
+              <input id="voice-yomi-word" class="field-input" placeholder="語（例：線形代数）" />
+              <input id="voice-yomi-read" class="field-input" placeholder="読み（例：センケー/ダ'イスー）" />
+              <button type="button" id="btn-voice-yomi-add" class="btn btn-sm btn-outline">足す</button>
+            </div>
+            <div id="voice-yomi-user" class="voice-yomi-list"></div>
+          </details>
+          <details class="settings-details voice-details">
+            <summary>声のファイル（主人公専用の声に替える）</summary>
+            <p class="dim-text-xs">chibi-tts の声のモデル（.gguf）を取り込むと、その声で話します。ファイルはこの端末にだけ保存します。外すと、最初の声（Hugging Face から取ったもの）に戻ります。</p>
+            <button type="button" id="btn-voice-file" class="btn btn-sm btn-outline">.gguf を取り込む</button>
+            <button type="button" id="btn-voice-file-remove" class="btn btn-sm btn-outline hidden">取り込んだ声を外す</button>
+            <input type="file" id="voice-file" class="hidden" accept=".gguf" />
+            <p id="voice-file-status" class="dim-text-xs"></p>
+            <button type="button" id="btn-voice-cache-clear" class="btn btn-sm btn-outline">取っておいた声を消す</button>
+          </details>
+        </section>
+
         <div class="form-stack" style="margin-bottom: 14px;">
           <button type="button" id="btn-open-assets" class="btn btn-md btn-outline btn-full">
             素材の取り込み（絵と音）
@@ -448,13 +487,14 @@
 
         <!-- v44：窓の外の環境音のクレジット（CC BY の4つ。音のファイルはリポジトリに置かず、端末に取り込んだものを鳴らす） -->
         <details id="credits-details" class="settings-details credits-details">
-          <summary>クレジット（窓の外の環境音）</summary>
+          <summary>クレジット（窓の外の環境音・キャラの声）</summary>
           <ul class="credits-list">
             <li>「Heavy Rain in the Night on Roof and Window」Erbsland-Music（<a href="https://freesound.org/people/Erbsland-Music/sounds/184627/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
             <li>「Rain and Thunder Loop」DoKashiteru（OpenGameArt.org）<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></li>
             <li>「WinterSolsticeNight.wav」daveincamas（<a href="https://freesound.org/people/daveincamas/sounds/65247/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
             <li>「ContinuousHighWindLoop.wav」zimbot（<a href="https://freesound.org/people/zimbot/sounds/350678/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
           </ul>
+          <p class="credits-note">キャラの声：chibi-tts（声のモデル）と chibi-runtime（ブラウザで動かす仕組み）。Simulacra, Inc.（<a href="https://github.com/simulacra-inc/chibi-tts" target="_blank" rel="noopener noreferrer">chibi-tts</a>・<a href="https://github.com/simulacra-inc/chibi-runtime" target="_blank" rel="noopener noreferrer">chibi-runtime</a>）<a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener noreferrer">Apache License 2.0</a>。chibi-runtime の一部（vendor/chibi-runtime/）を書き換えずに同梱しています。</p>
           <p class="credits-note">Freesound の音は短く切り（長いものは45秒）、つなぎ目を重ねて繰り返せるようにしました。OpenGameArt.org の音は、つなぎ目を少し重ねて繰り返しています。どれも音の大きさをそろえ、wav に変えて使っています。ほかの環境音（Kinoton・vdr3・dhallcomposer の Freesound の音、alxl の OpenGameArt.org の「Rain on Window Loop」）は CC0 です。</p>
         </details>
 
@@ -478,7 +518,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v45</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v46</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

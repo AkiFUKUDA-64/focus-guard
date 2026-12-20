@@ -793,3 +793,17 @@ body.fg-room #assets-modal .modal-panel {
   box-shadow: -8px 0 20px rgba(0, 0, 0, 0.5);
   animation: fg-panel-in 0.28s ease-out;
 }
+
+/* v46：声と気持ち（設定） */
+.voice-settings .voice-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+.voice-settings .voice-select { width: auto; min-width: 7em; padding: 4px 8px; }
+.voice-settings .voice-kind { margin: 6px 0; }
+.voice-settings .voice-emotion { font-size: 12px; margin: 6px 0; }
+.voice-settings .voice-yomi-list { margin: 6px 0; }
+.voice-settings .voice-miss { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,.3); background: transparent; color: inherit; font-size: 12px; }
+.voice-settings .voice-yomi-add { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.voice-settings .voice-yomi-add .field-input { flex: 1 1 8em; min-width: 0; }
+.voice-settings .voice-yomi-item { font-size: 12px; margin: 2px 0; }
+.voice-settings .voice-map { width: 100%; max-width: 320px; aspect-ratio: 1; display: block; margin: 6px 0; border-radius: 8px; background: rgba(0,0,0,.25); touch-action: none; }
+.voice-settings .voice-meter { font-size: 12px; margin: 2px 0; }
+.voice-settings .voice-flags label { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 13px; }

@@ -498,7 +498,9 @@ export function createMotion(env) {
     kind: 'write', phase: 'free', props: {}, pcShow: 0, particles: null, starList: [],
     ring: null, timerFlash: 0, timerReady: true, puzzle: null, wasPc: false, wasWrite: false,
     // v43：集中が続いた秒・次に目が合う時刻・手の身ぶり・表情（happy・relaxed の重み）・進み具合
-    workRun: 0, eyeNext: -1, gest: null, gestNext: -1, expr: { happy: 0, relaxed: 0, closed: 0 }, progress: null
+    workRun: 0, eyeNext: -1, gest: null, gestNext: -1, expr: { happy: 0, relaxed: 0, closed: 0 }, progress: null,
+    // v46：気持ち（emotion.js の座標と疲れ）。a 覚醒・p 快・c コントロール感・f 疲れ・speed 動きの速さ。息（breathPh）と息つぎ（breathKick）
+    mood: { a: 0, p: 0, c: 0, f: 0, speed: 1 }, breathPh: 0, breathKick: 0
   };
   const tmpQ = new T.Quaternion();
   const tmpQ2 = new T.Quaternion();
@@ -1128,14 +1130,20 @@ export function createMotion(env) {
     else if (phase === 'bedtime') base = poseReading(t);
     else if (phase === 'sleep' || phase === 'before') base = poseBedSleep(t);
     else base = poseRest();
-    // 息（胸がほんの少し動く）
-    base.chest[0] += Math.sin(t * 1.6) * 0.012;
+    // 息（胸がほんの少し動く）。v46：覚醒が高いほど速く、眠い・疲れているとゆっくり深く。喋る前に小さく吸う（breathKick）
+    const md = M.mood;
+    M.breathPh += dt * (1.25 + 0.45 * (md.a + 1) / 2);
+    const bAmp = 0.012 * (1 + Math.max(0, -md.a) * 0.4 + md.f * 0.3);
+    base.chest[0] += Math.sin(M.breathPh) * bAmp - M.breathKick * 0.035;
+    base.head[0] -= M.breathKick * 0.03;
+    M.breathKick = Math.max(0, M.breathKick - dt * 2.2);
+    if (M.posture) M.posture(base, md, t, dt);   // v46 段階2：姿勢（背筋・頭・傾き）
 
     // できごとの形を重ねる
     let pose = base;
     const a = M.act;
     if (a) {
-      a.u += dt;
+      a.u += dt * (M.mood.speed || 1);
       const dur = ACTIONS[a.name];
       let r = null;
       // 利き手を使う動きは左右を入れ替える（handed）。場所の手がかりも鏡に映して渡す（handedCtx）
@@ -1171,6 +1179,27 @@ export function createMotion(env) {
       pose.neck = lerpArr(pose.neck, [0, ctx.camYaw * 0.25, 0], w);
       smile = k.smile * envelope(O.u, dur, 0.4, 0.5);
       if (O.u >= dur) M.overlay = null;
+    }
+    // v46：視線の逸れ（窓・腕の計器とタイマー・ドラゴン・こちら）。おどおどしている（c が低い）・疲れていると多く、作業中は少なく短い
+    if (M.gazeNext == null) M.gazeNext = t + 12 + Math.random() * 20;
+    if (!M.gaze && !M.act && !M.overlay && !M.gest && atDesk && t >= M.gazeNext) {
+      const opts = [['window', ctx.windowYaw, 0.04], ['timer', ctx.timerYaw, 0.18], ['dragon', ctx.dragonAt ? ctx.dragonAt.yaw : null, ctx.dragonAt ? Math.max(-0.2, Math.min(0.45, ctx.dragonAt.pitch)) : 0], ['cam', ctx.camYaw, 0]]
+        .filter((o) => typeof o[1] === 'number' && isFinite(o[1]));
+      if (opts.length) {
+        const o = opts[Math.floor(Math.random() * opts.length)];
+        M.gaze = { name: o[0], yaw: Math.max(-0.9, Math.min(0.9, o[1])), pitch: o[2], u: 0, dur: phase === 'work' ? 1.3 : 2.4 };
+      }
+      const wander = 1 + Math.max(0, -md.c) * 1.5 + md.f * 1.5;
+      M.gazeNext = t + ((phase === 'work' ? 45 : 18) + Math.random() * 25) / wander;
+    }
+    if (M.gaze) {
+      const G = M.gaze;
+      G.u += dt * (0.8 + 0.4 * (md.a + 1) / 2);
+      const w = envelope(G.u, G.dur, 0.35, 0.5);
+      pose = clonePose(pose);
+      pose.head = lerpArr(pose.head, [pose.head[0] * 0.5 + G.pitch, G.yaw * 0.55, pose.head[2]], w);
+      pose.neck = lerpArr(pose.neck, [pose.neck[0], G.yaw * 0.25, 0], w);
+      if (G.u >= G.dur || M.act || M.overlay) M.gaze = null;
     }
     // v43：PC の作業中は、ときどき左手でホログラムの画面を動かす
     const P = M.props.pc;
@@ -1516,6 +1545,12 @@ export function createMotion(env) {
   return {
     setRig: setRig,
     setModel: setModel,
+    // v46：気持ち（{a,p,c,f,speed}）・喋る前の息つぎ
+    setMood: (m) => { if (m) Object.assign(M.mood, m); },
+    breathe: () => { M.breathKick = 1; },
+    mood: () => Object.assign({}, M.mood),
+    gaze: () => (M.gaze ? M.gaze.name : null),
+    _M: M,
     update: update,
     play: play,
     tap: () => play('glance'),

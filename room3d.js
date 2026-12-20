@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v45';
+const BUILD = 'v46';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -2578,17 +2578,26 @@ function animateVrm(t, dt) {
   const d = phaseNow();
   // まばたき（表情があるときだけ。おやすみ中は目を閉じる）
   const em = vrm.expressionManager;
+  const md = moodTick(t);
   if (em) {
-    const ph = t % 4.2;
     const asleep = (d.phase === 'sleep' || d.phase === 'before') && !(R.seq && R.seq.name === 'wake');
     // v43：表情（完了の笑顔・長い集中のあとの穏やかな顔・目が合ったときの小さな笑顔）。表情のない .vrm では何も起きない
     const ex = R.motion && R.motion.expression ? R.motion.expression() : null;
     // v45：伸びのあいだは目を閉じる（ex.closed）
-    const blink = ph < 0.12 ? 1 - Math.abs(ph - 0.06) / 0.06 : 0;
+    // v46：まばたきの間隔と閉じている長さは気持ちで変わる（眠い・疲れていると間があき、閉じている時間が長い。少しまぶたが下がる）
+    const blink = blinkTick(t, md);
     em.setValue('blink', asleep ? 1 : Math.max(blink, ex && ex.closed ? ex.closed : 0));
     if (ex) {
-      em.setValue('happy', asleep ? 0 : ex.happy);
-      em.setValue('relaxed', asleep ? 0 : ex.relaxed);
+      em.setValue('happy', asleep ? 0 : Math.min(1, ex.happy + (md.happy || 0)));
+      em.setValue('relaxed', asleep ? 0 : Math.min(1, ex.relaxed + (md.relaxed || 0)));
+      if (md.sad != null) em.setValue('sad', asleep ? 0 : md.sad);
+    }
+    // v46：口（声に合わせて あいうえお）
+    const mo = window.FGVoice && window.FGVoice.speaking() ? window.FGVoice.mouth() : (R.mouthWas ? window.FGVoice.mouth() : null);
+    if (mo) {
+      em.setValue('aa', asleep ? 0 : mo.aa); em.setValue('ih', asleep ? 0 : mo.ih); em.setValue('ou', asleep ? 0 : mo.ou);
+      em.setValue('ee', asleep ? 0 : mo.ee); em.setValue('oh', asleep ? 0 : mo.oh);
+      R.mouthWas = mo.aa + mo.ih + mo.ou + mo.ee + mo.oh > 0.001;
     }
   }
   // v44：寝る前の読書では、目線を本へ（.vrm の目の向き。読んでいないときは正面へ戻す）
@@ -2599,6 +2608,33 @@ function animateVrm(t, dt) {
     else if (!book && L.target) { L.target = null; if (L.reset) L.reset(); }
   }
   vrm.update(dt);
+}
+
+// v46：気持ち（emotion.js・段階2の FGMood）を動きに渡す（0.5秒ごと）。返すのは表情に足す分
+function moodTick(t) {
+  if (!R.moodAt || t - R.moodAt > 0.5 || t < R.moodAt) {
+    R.moodAt = t;
+    let m = { a: 0, p: 0, c: 0, f: 0, speed: 1 };
+    try {
+      if (window.FGMood && window.FGMood.motion) m = window.FGMood.motion();
+      else if (window.FGEmotion && (!window.FGVoice || window.FGVoice.settings().on !== false)) { const e = window.FGEmotion.now(); m = { a: e.a, p: e.p, c: e.c, f: 0, speed: 1 }; }
+    } catch (e) {}
+    R.mood = m;
+    if (R.motion && R.motion.setMood) R.motion.setMood(m);
+  }
+  return R.mood || {};
+}
+function blinkTick(t, md) {
+  const B = R.blink || (R.blink = { next: t + 2, t0: -1, dur: 0.12 });
+  const sleepy = Math.max(0, -(md.a || 0)) + (md.f || 0) * 0.6;
+  if (t >= B.next && B.t0 < 0) { B.t0 = t; B.dur = 0.12 * (1 + sleepy * 1.4); }
+  let v = 0;
+  if (B.t0 >= 0) {
+    const u = (t - B.t0) / B.dur;
+    v = u < 0.5 ? u * 2 : Math.max(0, 2 - u * 2);
+    if (u >= 1) { B.t0 = -1; B.next = t + (2.6 + Math.random() * 2.6) * (1 + sleepy * 0.7) / (1 + (md.f || 0) * 0.5); }
+  }
+  return Math.max(v, Math.min(0.35, sleepy * 0.22));
 }
 
 // 動きに渡す向き（キャラから見たタイマー装置・窓・カメラ）
@@ -3038,6 +3074,16 @@ async function start(el) {
     R.fit = savedFit() || Object.assign({}, R.phRig.fit);   // v43：前に読んだキャラの背の高さ（なければ仮の形）
     R.motion = R.Mo.createMotion(env);
     R.motion.setRig(R.phRig);
+    // v46：声（voice.js）。喋る前に小さく息を吸い、言い終わったらこちらを見て小さくうなずく
+    if (window.FGVoice && !R.voiceHooked) {
+      R.voiceHooked = true;
+      window.FGVoice.on((ev) => {
+        const Mm = R.motion && R.motion._M;
+        if (!Mm) return;
+        if (ev.type === 'start') R.motion.breathe();
+        else if (ev.type === 'end' && !ev.cut && !Mm.act && !Mm.overlay && R.charAt === 'desk') R.motion.play('nod');
+      });
+    }
     applyTimeOfDay(true);
     R.t0 = performance.now();
     R.started = true;
