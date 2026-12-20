@@ -55,7 +55,39 @@
     } catch (e) {
       return null;
     }
+    // v45：resume() は待たずに返るので、動き出したときに鳴らすかどうかを決め直す（v44 までは最初のタップで
+    // 動き出す前に一度だけ判定して、環境音がそれきり鳴らなかった）
+    try { snd.ctx.addEventListener('statechange', () => { if (snd.ctx.state === 'running') refresh(); }); } catch (e) {}
     return snd.ctx;
+  }
+
+  // v45：曲の <audio> を、タップの中で一度だけ無音で鳴らしておく。iPhone は、タップから時間がたってからの
+  // play()（保存場所から曲を読み終わったあと）を止めるが、一度タップの中で鳴らした要素なら、あとから鳴らせる
+  let silentUrl = null;
+  function silentWav() {
+    if (silentUrl) return silentUrl;
+    const n = 800, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    silentUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    return silentUrl;
+  }
+  function primeAudio() {
+    if (snd.primed) return;
+    const a = ensureAudio();
+    if (a.src) { snd.primed = true; return; }
+    try {
+      a.src = silentWav();
+      const p = a.play();
+      snd.primed = true;
+      Promise.resolve(p).then(() => {
+        // 曲がまだ入っていなければ止めておく（曲を入れたあとは playTrack が src を替える）
+        if (a.src === silentUrl) { a.pause(); a.removeAttribute('src'); }
+      }).catch(() => { snd.primed = false; });
+    } catch (e) {}
   }
 
   // 最初のタップで音を使える状態にする（無音を1回鳴らす）
@@ -63,16 +95,19 @@
     const ctx = ensureCtx();
     if (!ctx) return;
     try {
-      if (ctx.state === 'suspended') ctx.resume();
+      if (ctx.state === 'suspended') Promise.resolve(ctx.resume()).then(refresh, () => {});
       const b = ctx.createBuffer(1, 1, 22050);
       const s = ctx.createBufferSource();
       s.buffer = b;
       s.connect(ctx.destination);
       s.start(0);
     } catch (e) {}
+    primeAudio();
     if (!snd.unlocked) {
       snd.unlocked = true;
       refresh();
+    } else if (shouldPlay() && ((!snd.playing && snd.tracks.length) || (amb.want && !amb.gain))) {
+      refresh();   // v45：前に鳴らせなかった（iPhone が止めた）ときは、次のタップでもう一度試す
     }
   }
   ['pointerdown', 'touchend', 'keydown'].forEach((t) => window.addEventListener(t, unlock, { capture: true, passive: true }));

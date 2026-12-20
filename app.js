@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v44';
+  const APP_BUILD = 'v45';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -824,7 +824,6 @@
       } else {
         showToast(err.message || '更新に失敗しました。', { isError: true });
         speak('error', {});
-        if (window.FGStage && window.FGStage.react) window.FGStage.react('error');
         roomEvent('error');
       }
       renderAll();
@@ -1816,11 +1815,11 @@
       const on = state.activeTab === key;
       $(tabId).classList.toggle('active', on);
       $(tabId).setAttribute('aria-selected', String(on));
-      $(panelId).classList.toggle('hidden', !on);
+      // v45：予定は部屋の右に出る板。部屋（panel-now）は後ろに見えたまま（カメラも動かさない）
+      $(panelId).classList.toggle('hidden', !on && !(key === 'now' && state.activeTab === 'timeline'));
       document.body.classList.toggle('tab-' + key, on);
     });
-    // v34：ホームは3Dの机の場面だけ。2D の背景（stage.js のステージ）は描かない
-    if (window.FGStage) window.FGStage.setVisible(false);
+    if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(700);   // 板が出入りするあいだは 60コマ
     roomSetVisible();
     // v27：研究所は開いたときだけ lab.js・lab.css を読む（ホームとさんぽ道では読まない）
     if (state.activeTab === 'lab') openLab();
@@ -1943,14 +1942,6 @@
     return Boolean(model.isToday && ds && !ds.dayStarted && (state.blocks.length > 0 || (state.justEndedPrevMidnight && isMidnightWindowNow()) || isMidnightWindowNow()));
   }
 
-  // 火の大きさ（段階2で「応援・喜ぶ＝大きく」を足す）
-  function homeFireMode(model) {
-    const ds = state.dayState;
-    if (model.isToday && ds && ds.dayEnded) return 'fading';
-    if (model.runningBlocks.some((b) => b.mode === 'focus' || b.mode === 'search' || b.mode === 'paper')) return 'calm';
-    return 'normal';
-  }
-
   // ---------- v21：吹き出しのひと言（状態が変わったときだけ。セリフは lines.js） ----------
 
   const speech = { prev: null, lastText: '', times: [] };
@@ -2002,8 +1993,7 @@
     speech.lastText = text;
     speech.times.push(now);
     // v36：机の場面ではキャラの頭の上の吹き出し
-    if (roomOn()) showRoomBubble(text, 5000);
-    else if (window.FGStage) window.FGStage.say(text, 5000);
+    if (roomOn()) showRoomBubble(text, 5000);   // v45：2D のステージの吹き出しはなくした
   }
 
   // v36：机の場面の吹き出し（キャラの頭の位置について行く。読めないときは画面の上のほう）
@@ -2033,8 +2023,8 @@
     const el = $('room-bubble');
     if (!el || el.classList.contains('hidden')) return;
     const p = window.FGRoom && window.FGRoom.headScreen ? window.FGRoom.headScreen() : null;
-    const W = window.innerWidth;
-    const H = window.innerHeight;
+    const W = rot.on ? window.innerHeight : window.innerWidth;   // v45：縦持ちで回しているときは横と縦が入れ替わる
+    const H = rot.on ? window.innerWidth : window.innerHeight;
     let x = W * 0.42;
     let y = H * 0.3;
     if (p && isFinite(p.x) && isFinite(p.y) && p.x > 0 && p.x < W && p.y > 0 && p.y < H) {
@@ -2065,8 +2055,6 @@
     const ev = speechEventFor(prev, cur, model);
     if (ev) {
       speak(ev.kind, ev);
-      // v24：キャラもポーズや仕草で反応する
-      if (window.FGStage && window.FGStage.react) window.FGStage.react(ev.kind);
     }
   }
 
@@ -2255,12 +2243,6 @@
     }
     applyHomeButtonsDisabled();
 
-    const fireMode = homeFireMode(model);
-    if (window.FGStage && window.FGStage.setFire) window.FGStage.setFire(fireMode);
-    // v24：状態に合わせたいつものポーズ
-    if (window.FGStage && window.FGStage.setScene) window.FGStage.setScene(homePoses(model, beforeStart));
-    // 集中中は動きを小さく・ゆっくり
-    if (window.FGStage && window.FGStage.setCalm) window.FGStage.setCalm(fireMode === 'calm');
     const pending = labPendingCount();
     setNutBadge('tab-lab', pending > 0);
     $('tab-lab').setAttribute('aria-label', pending > 0 ? '研究所（お知らせあり）' : '研究所');
@@ -2281,18 +2263,6 @@
       '<circle class="w-ring-bg" cx="24" cy="24" r="20"/>' +
       '<circle class="w-ring-fg" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="' + p.pct + ' 100"/>' +
     '</svg>';
-  }
-
-  // v24：状態に合わせたいつものポーズ（その絵を取り込んでいなければ stage.js が待機の絵にする）
-  // ミニキャラ：pose1 待機／pose2 起きる／pose5 勉強／pose6 うとうと／pose7 寝る（できごとの pose3・4・8 は stage.js の react）
-  function homePoses(model, beforeStart) {
-    const ds = state.dayState;
-    if (!model.isToday) return { mini: 'pose1', hino: 'hino_idle' };
-    if (ds && ds.dayEnded) return { mini: 'pose7', hino: 'hino_sleep' };
-    if (beforeStart) return { mini: 'pose2', hino: 'hino_idle' };
-    if (model.runningBlocks.some((b) => b.mode === 'focus' || b.mode === 'search' || b.mode === 'paper')) return { mini: 'pose5', hino: 'hino_idle' };
-    if (ds && ds.awaitingSleep) return { mini: 'pose6', hino: 'hino_idle' };
-    return { mini: 'pose1', hino: 'hino_idle' };
   }
 
   // ---------- v24：下のどんぐり（金色の「この作業終わり」のまわりの弧の上を回る） ----------
@@ -2444,7 +2414,7 @@
     });
   }
 
-  // ---------- v24：音（鳴き声などのオンオフと音量。この端末に保存） ----------
+  // ---------- v24：音（オンオフと音量。この端末に保存。v45：鳴き声はなくした） ----------
 
   function updateSoundNut() {
     const S = window.FGStage && window.FGStage.sound;
@@ -2464,10 +2434,9 @@
     $('detail-title').textContent = '音';
     $('detail-body').innerHTML =
       '<div class="sound-panel">' +
-        '<label class="sound-row"><span class="sound-name">鳴き声などの音</span><input type="checkbox" id="sound-on" class="sound-switch" role="switch"' + (st.on ? ' checked' : '') + ' /></label>' +
+        '<label class="sound-row"><span class="sound-name">曲と環境音</span><input type="checkbox" id="sound-on" class="sound-switch" role="switch"' + (st.on ? ' checked' : '') + ' /></label>' +
         '<label class="sound-row"><span class="sound-name">音量</span><input type="range" id="sound-vol" class="sound-vol" min="0" max="100" step="5" value="' + Math.round(st.vol * 100) + '" /><span id="sound-vol-text" class="mono sound-vol-text">' + Math.round(st.vol * 100) + '%</span></label>' +
-        '<p class="dim-text-xs">ヒノアラシに触ると鳴きます。集中中とおやすみ中は鳴きません。鳴き声は「素材の取り込み」で入れたものを使います。</p>' +
-        '<button type="button" id="sound-test" class="btn btn-sm btn-outline">試しに鳴らす</button>' +
+        '<p class="dim-text-xs">曲と環境音は「素材の取り込み」で入れたものを、机の場面で小さく流します。</p>' +
       '</div>';
     $('sound-on').addEventListener('change', (e) => {
       S.set({ on: e.target.checked });
@@ -2477,14 +2446,6 @@
       const v = S.set({ vol: Number(e.target.value) / 100 });
       $('sound-vol-text').textContent = Math.round(v.vol * 100) + '%';
       updateSoundNut();
-    });
-    $('sound-test').addEventListener('click', () => {
-      S.play(true).then((ok) => {
-        if (ok) return;
-        if (!S.hasVoice()) showToast('鳴き声がまだ取り込まれていません（設定 → 素材の取り込み）。');
-        else if (S.get().vol <= 0) showToast('音量が 0% です。');
-        else showToast('鳴らせませんでした（この端末で鳴らせない形式かもしれません）。', { isError: true });
-      });
     });
     $('detail-modal').classList.remove('hidden');
   }
@@ -2543,6 +2504,102 @@
   // 机の場面の代わりに短い知らせと再読み込みボタンを出す（右上・右端のボタンはそのまま使える）。
   // ボタンは今までのボタンと同じ処理を呼ぶ（作業の開始・一時停止・終わり・おやすみは変えない）。
   const room = { failed: false, loader: null, starting: false, clockText: '' };
+
+  // ---------- v45：縦に持っても、中身を90度回して横の部屋で描く（画面の上＝本体の右側。本人の決定） ----------
+  // 指で触る端末で縦長のときだけ。ページ全体（body）を回す（room.css の html.fg-rot）。--rot-w・--rot-h は回した後の横と縦
+  const rot = { on: false };
+
+  function applyRotation() {
+    const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const on = coarse && H > W;
+    const root = document.documentElement;
+    root.style.setProperty('--rot-w', (on ? H : W) + 'px');
+    root.style.setProperty('--rot-h', (on ? W : H) + 'px');
+    if (on === rot.on) return;
+    rot.on = on;
+    root.classList.toggle('fg-rot', on);
+    if (!on) closePortraitInput(false);
+    // 部屋の大きさが変わった（room3d.js は描く所の大きさの変化を見て描き直す）。吹き出し・押し場所も置き直す
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
+  }
+
+  // 画面の上の指の位置（clientX・Y）を、回したページの中の位置に直す
+  function fgLocal(x, y) {
+    return rot.on ? { x: y, y: window.innerWidth - x } : { x: x, y: y };
+  }
+  window.fgLocal = fgLocal;
+
+  // 回した画面で文字を打つと、キーボードが横の部屋と合わない。文字の欄に触ったら、回さない縦の欄で打つ（本人の決定）
+  const PORTRAIT_TEXT = ['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number'];
+  const pin = { src: null };
+
+  function bindPortraitInput() {
+    document.addEventListener('focusin', (e) => {
+      const el = e.target;
+      if (!rot.on || !el || !el.tagName || el.closest('#portrait-input')) return;
+      const isText = el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && PORTRAIT_TEXT.indexOf((el.getAttribute('type') || '').toLowerCase()) >= 0);
+      if (!isText || el.readOnly || el.disabled) return;
+      el.blur();
+      openPortraitInput(el);
+    });
+  }
+
+  function portraitLabel(el) {
+    const lab = el.id ? document.querySelector('label[for="' + el.id + '"]') : el.closest('label');
+    return el.getAttribute('aria-label') || (lab && lab.textContent.trim()) || el.getAttribute('placeholder') || '入力';
+  }
+
+  function openPortraitInput(src) {
+    let box = $('portrait-input');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'portrait-input';
+      box.className = 'portrait-input';
+      box.innerHTML = '<div class="pi-card"><p class="pi-label"></p><p class="pi-hint">本体を縦に持って入力してください</p>' +
+        '<div class="pi-slot"></div><div class="pi-row"><button type="button" class="btn btn-outline pi-cancel">やめる</button>' +
+        '<button type="button" class="btn pi-ok">決定</button></div></div>';
+      document.body.appendChild(box);
+      box.querySelector('.pi-cancel').addEventListener('click', () => closePortraitInput(false));
+      box.querySelector('.pi-ok').addEventListener('click', () => closePortraitInput(true));
+    }
+    pin.src = src;
+    const multi = src.tagName === 'TEXTAREA';
+    const field = document.createElement(multi ? 'textarea' : 'input');
+    field.className = 'pi-field';
+    if (!multi) {
+      field.type = src.getAttribute('type') || 'text';
+      field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); closePortraitInput(true); } });
+    } else field.rows = 5;
+    ['inputmode', 'maxlength', 'placeholder', 'autocomplete', 'min', 'max', 'step'].forEach((a) => { if (src.hasAttribute(a)) field.setAttribute(a, src.getAttribute(a)); });
+    field.value = src.value;
+    const slot = box.querySelector('.pi-slot');
+    slot.innerHTML = '';
+    slot.appendChild(field);
+    box.querySelector('.pi-label').textContent = portraitLabel(src);
+    // 回したページの中で、もう一度逆に回して、本体に対してまっすぐの縦の欄にする
+    box.style.width = window.innerWidth + 'px';
+    box.style.height = window.innerHeight + 'px';
+    box.style.transform = 'translate(0, ' + window.innerWidth + 'px) rotate(-90deg)';
+    box.classList.add('open');
+    try { field.focus(); } catch (e) {}
+  }
+
+  function closePortraitInput(apply) {
+    const box = $('portrait-input');
+    if (!box || !box.classList.contains('open')) return;
+    const src = pin.src;
+    const field = box.querySelector('.pi-field');
+    if (apply && src && field) {
+      src.value = field.value;
+      src.dispatchEvent(new Event('input', { bubbles: true }));
+      src.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (field) field.blur();
+    box.classList.remove('open');
+    pin.src = null;
+  }
 
   function roomOn() {
     return !room.failed;
@@ -2621,7 +2678,7 @@
   }
 
   function roomSetVisible() {
-    const on = state.activeTab === 'now' && roomOn() && document.body.classList.contains('home-live');
+    const on = (state.activeTab === 'now' || state.activeTab === 'timeline') && roomOn() && document.body.classList.contains('home-live');
     if (!on) {
       if (window.FGRoom) window.FGRoom.setVisible(false);
       return;
@@ -2632,7 +2689,7 @@
       .then((R) => R.start($('room-3d')).then(() => R))
       .then((R) => {
         room.starting = false;
-        R.setVisible(state.activeTab === 'now' && roomOn());
+        R.setVisible((state.activeTab === 'now' || state.activeTab === 'timeline') && roomOn());
       })
       .catch((err) => {
         room.starting = false;
@@ -2641,6 +2698,54 @@
   }
 
   // 左上の日付と時刻（ふつうの表示。端末の時刻）
+  // v45：幅 w・高さ h の四角を、画面の上の四隅 q（左上・右上・右下・左下）へ写す CSS の matrix3d
+  function quadMatrix(w, h, q) {
+    const [x0, y0] = q[0], [x1, y1] = q[1], [x2, y2] = q[2], [x3, y3] = q[3];
+    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+    const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    let g = 0, k = 0;
+    const det = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(dx3) > 1e-6 || Math.abs(dy3) > 1e-6) {
+      g = (dx3 * dy2 - dx2 * dy3) / det;
+      k = (dx1 * dy3 - dx3 * dy1) / det;
+    }
+    const a = (x1 - x0 + g * x1) / w, b = (x3 - x0 + k * x3) / h;
+    const d = (y1 - y0 + g * y1) / w, e = (y3 - y0 + k * y3) / h;
+    const m = [a, d, 0, g / w, b, e, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1];
+    return 'matrix3d(' + m.map((v) => +v.toFixed(8)).join(',') + ')';
+  }
+
+  // v45：左上の額の中のホロ。3D の額（room3d.js）の中の四隅に合わせて貼る。中身の高さが変わったら額の高さも合わせる
+  function bindRoomInfo() {
+    const box = $('room-info');
+    if (!box) return;
+    const W = 240;
+    let last = null;
+    const apply = (q) => {
+      last = q;
+      if (!q) { box.classList.add('off'); return; }
+      box.style.transform = quadMatrix(W, box.offsetHeight || 1, q.quad);
+      box.classList.remove('off');
+      const bottom = Math.max.apply(null, q.quad.map((p) => p[1]));
+      document.documentElement.style.setProperty('--info-bottom', Math.round(bottom) + 'px');
+    };
+    const hook = () => {
+      if (!window.FGRoom || !window.FGRoom.onInfo) return false;
+      window.FGRoom.onInfo(apply);
+      if (box.offsetHeight) window.FGRoom.setInfoAspect(box.offsetHeight / W);
+      return true;
+    };
+    if (!hook()) window.addEventListener('fgroom-ready', hook, { once: true });
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => {
+        const H = box.offsetHeight;
+        if (!H || !window.FGRoom || !window.FGRoom.setInfoAspect) return;
+        window.FGRoom.setInfoAspect(H / W);   // 額がのびると四隅が変わって apply が呼ばれる
+        if (last) apply(last);
+      }).observe(box);
+    }
+  }
+
   function updateRoomClock() {
     if (!document.body.classList.contains('fg-room')) return;
     const d = new Date();
@@ -3262,11 +3367,7 @@
     $('room-sound').addEventListener('click', toggleRoomSound);
     $('room-place').addEventListener('click', openPlaceModal);
     $('room-refresh').addEventListener('click', () => loadDay(false));
-    // お知らせを日付と時刻のすぐ下に置くため、その高さを CSS に渡す
-    const clock = $('room-clock');
-    if (clock && typeof ResizeObserver === 'function') {
-      new ResizeObserver(() => { if (clock.offsetHeight) document.documentElement.style.setProperty('--room-clock-h', clock.offsetHeight + 'px'); }).observe(clock);
-    }
+    bindRoomInfo();
     setInterval(updateRoomClock, 5000);
     bindRoomSettings();
   }
@@ -3732,8 +3833,7 @@
   function scrollWalkToNow() {
     const el = document.querySelector('#walk-path .sky-star.is-here') || document.querySelector('#walk-path .sky-star:not(.is-lit)');
     if (!el) return;
-    const r = el.getBoundingClientRect();
-    window.scrollTo({ top: Math.max(0, window.scrollY + r.top - Math.max((window.innerHeight || 800) * 0.4, tlHeadBottom() + 24)), behavior: 'smooth' });
+    tlScrollTo(tlTopOf(el) - Math.max(tlViewH() * 0.4, tlHeadBottom() + 24), true);
   }
 
   // 確かめる用：いまの星座（名前・星の数・灯った数・はぐれ星）
@@ -3783,9 +3883,8 @@
       if (wrapScrollable) {
         centerMin = FULL_START_MIN + (wrap.scrollTop + wrap.clientHeight / 2) / oldPxPerMin;
       } else {
-        const rect = grid.getBoundingClientRect();
-        const gridDocTop = (window.scrollY || 0) + rect.top;
-        const viewportCenterDocY = (window.scrollY || 0) + (window.innerHeight || 800) / 2;
+        const gridDocTop = tlTopOf(grid);
+        const viewportCenterDocY = tlScroller().scrollTop + tlViewH() / 2;
         centerMin = FULL_START_MIN + (viewportCenterDocY - gridDocTop) / oldPxPerMin;
       }
       centerMin = Math.max(FULL_START_MIN, Math.min(FULL_END_MIN, centerMin));
@@ -3801,13 +3900,8 @@
         if (wrapScrollable) {
           wrap.scrollTop = Math.max(0, Math.round((centerMin - FULL_START_MIN) * newPxPerMin - wrap.clientHeight / 2));
         } else {
-          const newRect = grid.getBoundingClientRect();
-          const newGridDocTop = (window.scrollY || 0) + newRect.top;
-          const nextScrollY = Math.max(
-            0,
-            Math.round(newGridDocTop + (centerMin - FULL_START_MIN) * newPxPerMin - (window.innerHeight || 800) / 2)
-          );
-          window.scrollTo({ top: nextScrollY, behavior: 'auto' });
+          const newGridDocTop = tlTopOf(grid);
+          tlScrollTo(Math.round(newGridDocTop + (centerMin - FULL_START_MIN) * newPxPerMin - tlViewH() / 2), false);
         }
       }
     }
@@ -3846,10 +3940,31 @@
     applyTimelineZoom(nextZoom, { persist: true });
   }
 
-  // v43：上に残る日付の札・記録・ボタン列の下端（画面の上からの距離）。スクロール先がその下に来るように
+  // v43：上に残る日付の札・記録・ボタン列の下端（板の上からの距離）。スクロール先がその下に来るように
+  // v45：予定は部屋の右の板（中でスクロールする）。縦持ちで画面を回しても、板の中の距離で測る
   function tlHeadBottom() {
     const head = document.querySelector('#panel-timeline .tl-head');
-    return head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
+    return head ? head.offsetHeight : 0;
+  }
+
+  function tlScroller() {
+    return $('panel-timeline');
+  }
+
+  function tlViewH() {
+    return tlScroller().clientHeight || 600;
+  }
+
+  function tlScrollTo(top, smooth) {
+    tlScroller().scrollTo({ top: Math.max(0, Math.round(top)), behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  // 要素の上の端が、板の中身のいちばん上から何 px か（スクロールの量を含む）
+  function tlTopOf(el) {
+    const box = tlScroller();
+    const r = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    return (rot.on ? b.right - r.right : r.top - b.top) + box.scrollTop;
   }
 
   function scrollFullTimelineToNow() {
@@ -3863,9 +3978,8 @@
       : (state.blocks[0] ? Math.max(0, state.blocks[0].startMinutes - Math.min(30, leadMin)) : 6 * 60);
     const grid = $('full-timeline-grid');
     if (!grid) return;
-    const rect = grid.getBoundingClientRect();
-    const absTop = window.scrollY + rect.top + Math.round(targetMin * getFullPxPerMin()) - Math.max(160, tlHeadBottom() + 24);
-    window.scrollTo({ top: Math.max(0, absTop), behavior: 'smooth' });
+    const absTop = tlTopOf(grid) + Math.round(targetMin * getFullPxPerMin()) - Math.max(160, tlHeadBottom() + 24);
+    tlScrollTo(absTop, true);
   }
 
   // ---------- Long-Press Vertical Drag on Handle (≡) ----------
@@ -3880,9 +3994,11 @@
     const eventsLayer = gridEl.querySelector('.cal-events-layer');
     if (!cardEl || !eventsLayer) return;
 
-    const startClientX = downEv.clientX;
-    const startClientY = downEv.clientY;
-    const startScrollY = window.scrollY || 0;
+    // v45：縦持ちで画面を回しているときは、指の位置を回した画面の中の位置に直してから使う（fgLocal）
+    const startPt = fgLocal(downEv.clientX, downEv.clientY);
+    const startClientX = startPt.x;
+    const startClientY = startPt.y;
+    const startScrollY = tlScroller().scrollTop;
     const wrapEl = $('full-timeline-wrap');
     const startWrapScrollTop = (wrapEl && typeof wrapEl.scrollTop === 'number') ? wrapEl.scrollTop : 0;
     const pointerId = downEv.pointerId;
@@ -3924,8 +4040,9 @@
 
     const onMove = (ev) => {
       if (ev.pointerId !== pointerId) return;
-      const dx = ev.clientX - startClientX;
-      const dy = ev.clientY - startClientY;
+      const pt = fgLocal(ev.clientX, ev.clientY);
+      const dx = pt.x - startClientX;
+      const dy = pt.y - startClientY;
 
       if (!active) {
         if (isMouse && Math.abs(dy) > 4) {
@@ -3944,13 +4061,13 @@
 
       // 画面上下端付近での自動スクロール
       // v18: 下タブの高さぶん、下端の自動スクロール位置を上げる
-      const tabBar = $('tab-bar-wrap');
-      const vh = window.innerHeight - (tabBar && !tabBar.classList.contains('hidden') ? tabBar.offsetHeight : 0);
-      if (ev.clientY < Math.max(130, tlHeadBottom() + 40)) window.scrollBy(0, -10);
-      else if (ev.clientY > vh - 90) window.scrollBy(0, 10);
+      // v45：予定の板の中でスクロールする（板は画面の上の端から）
+      const vh = tlViewH();
+      if (pt.y < Math.max(130, tlHeadBottom() + 40)) tlScroller().scrollBy(0, -10);
+      else if (pt.y > vh - 90) tlScroller().scrollBy(0, 10);
 
       const curWrapScrollTop = (wrapEl && typeof wrapEl.scrollTop === 'number') ? wrapEl.scrollTop : 0;
-      const rawTopPx = origTopPx + (ev.clientY - startClientY) + ((window.scrollY || 0) - startScrollY) + (curWrapScrollTop - startWrapScrollTop);
+      const rawTopPx = origTopPx + (pt.y - startClientY) + (tlScroller().scrollTop - startScrollY) + (curWrapScrollTop - startWrapScrollTop);
       const rawMin = gridStartMin + (rawTopPx / pxPerMin);
       const maxStart = Math.max(0, 1440 - blk.durationMinutes);
       let snapped = Math.round(rawMin / 5) * 5;
@@ -5009,6 +5126,7 @@
     refreshRoomSoundSettings();
     refreshWardrobe();
     $('menu-modal').classList.remove('hidden');
+    if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);   // v45：右から板が出るあいだは 60コマ
   }
 
   function closeMenuModal() {
@@ -5034,10 +5152,9 @@
     });
     // v26：予定（v39 星座）の左下の「家」のどんぐり
     $('btn-walk-home').addEventListener('click', () => $('tab-now').click());
+    // v45：研究所は作り直すまで「準備中」（本人の決定）。開くのをやめ、知らせだけ出す。lab.js は残してある
     $('tab-lab').addEventListener('click', () => {
-      state.activeTab = 'lab';
-      renderAll();
-      window.scrollTo(0, 0);
+      showToast('研究所は準備中です');
     });
 
     bindHomeButtons();
@@ -5204,6 +5321,11 @@
   }
 
   function boot() {
+    // v45：縦持ちなら中身を回す（いちばん先に。部屋の大きさがこれで決まる）
+    applyRotation();
+    window.addEventListener('resize', applyRotation);
+    window.addEventListener('orientationchange', () => setTimeout(applyRotation, 50));
+    bindPortraitInput();
     // v19: 古いファイルが混ざっていたら、ここで1回だけ入れ直す（読み込み直すので以下は進めない）
     if (checkFileVersionsOnBoot() === 'reloading') return;
     state.timelineZoom = loadTimelineZoom();

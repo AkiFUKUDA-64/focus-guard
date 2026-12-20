@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v44" />
-    <link rel="stylesheet" href="./style.css?v=44" />
-    <link rel="stylesheet" href="./camp.css?v=44" />
-    <link rel="stylesheet" href="./room.css?v=44" />
+    <meta name="fg-build" content="v45" />
+    <link rel="stylesheet" href="./style.css?v=45" />
+    <link rel="stylesheet" href="./camp.css?v=45" />
+    <link rel="stylesheet" href="./room.css?v=45" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,12 +29,12 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=44"></script>
-    <script src="./lines.js?v=44" defer></script>
-    <script src="./stage.js?v=44" defer></script>
-    <script src="./roomsound.js?v=44" defer></script>
-    <script src="./wardrobe.js?v=44" defer></script>
-    <script src="./app.js?v=44" defer></script>
+    <script src="./config.js?v=45"></script>
+    <script src="./lines.js?v=45" defer></script>
+    <script src="./stage.js?v=45" defer></script>
+    <script src="./roomsound.js?v=45" defer></script>
+    <script src="./wardrobe.js?v=45" defer></script>
+    <script src="./app.js?v=45" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -123,25 +123,27 @@
             <!-- 右上：時計を置く場所（あとでデザインをもらって置く。いまは空けておくだけ） -->
             <div id="home-clock-slot" class="home-clock-slot" aria-hidden="true"></div>
 
-            <!-- ウィジェットの下のお知らせ（ほかの日を表示中・帰宅待ち・Tasks 未完了・離脱の理由） -->
-            <div id="home-notes" class="home-notes">
-              <div id="camp-date-note" class="home-note camp-date-note hidden">
-                <span id="camp-date-text"></span>
-                <button type="button" id="btn-camp-today" class="today-jump">今日に戻る</button>
-              </div>
-              <div id="home-notes-dynamic"></div>
-            </div>
 
           </div>
           <!-- v32：3D の机の場面の部品（room.css） -->
           <div class="room-ui">
-            <!-- 左上：日付と時刻（飾りなし）。下に小さく現在地と更新 -->
-            <div id="room-clock" class="room-clock">
-              <p id="room-date" class="room-date"></p>
-              <p id="room-time" class="room-time"></p>
-              <div class="room-clock-tools">
-                <button type="button" id="room-place" class="room-mini" aria-label="現在地を切り替え">📍</button>
-                <button type="button" id="room-refresh" class="room-mini" aria-label="最新の状態に更新">↻</button>
+            <!-- v45：左上の額の中のホロ（日付と時刻・現在地と更新・お知らせ）。app.js が 3D の額の中へ重ねる -->
+            <div id="room-info" class="room-info off">
+              <div id="room-clock" class="room-clock">
+                <p id="room-date" class="room-date"></p>
+                <p id="room-time" class="room-time"></p>
+                <div class="room-clock-tools">
+                  <button type="button" id="room-place" class="room-mini" aria-label="現在地を切り替え">📍</button>
+                  <button type="button" id="room-refresh" class="room-mini" aria-label="最新の状態に更新">↻</button>
+                </div>
+              </div>
+              <!-- お知らせ（ほかの日を表示中・帰宅待ち・Tasks 未完了・離脱の理由） -->
+              <div id="home-notes" class="home-notes">
+                <div id="camp-date-note" class="home-note camp-date-note hidden">
+                  <span id="camp-date-text"></span>
+                  <button type="button" id="btn-camp-today" class="today-jump">今日に戻る</button>
+                </div>
+                <div id="home-notes-dynamic"></div>
               </div>
             </div>
             <!-- 右上：作業中は 一時停止 と この作業終わり。作業がないときは おはよう か おやすみ -->
@@ -476,7 +478,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v44</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v45</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

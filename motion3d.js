@@ -38,8 +38,15 @@ export const ACTIONS = {
   stretch: 4.8,   // 伸び
   window: 8,      // 窓の外を見る
   puzzle: 16,     // 宙に浮く結晶のパズル
-  wake: 3.4       // v37：ベッドで体を起こして伸び（おはよう）
+  wake: 3.4,     // v37：ベッドで体を起こして伸び（おはよう）
+  // v45：空き時間の小さな動き（この順にくり返す。あいだに 伸び・窓・パズル も入る）
+  chin: 9,        // 頬杖（左手）
+  penspin: 6,     // ペン回し（左手）
+  pet: 7,         // ドラゴンをなでる（右手）
+  goggles: 7      // ゴーグルをいじる（右手）
 };
+export const IDLE_CYCLE = ['chin', 'penspin', 'pet', 'goggles'];
+const FREE_ACTS = ['stretch', 'window', 'puzzle'].concat(IDLE_CYCLE);
 // 空き時間：この分数以下なら「伸び・窓」だけ。長いときは「伸び・窓・パズル」（パズルは選ばれやすく、長め）
 export const FREE_SHORT_MIN = 10;
 const FREE_GAP = [6, 12];   // 空き時間の動きと動きの間（秒）
@@ -217,17 +224,32 @@ function poseBedSleep(t) {
   return p;
 }
 
-// 起きて伸び（体を起こすのは room3d.js。腕を上へ）
+// v45：伸びの形（頭の上で指を組んで、手のひらを上へ。頭は少し前・目を閉じて笑う。表情は update の closed・happy）
+// 机の伸びも、おはようの伸び（ベッド）も同じ形。左右は同じなので利き手で入れ替えない
+export const STRETCH = {
+  up: V(0.15, 0.98, 0.06),    // 上腕：肩からほぼまっすぐ上へ
+  low: V(-0.62, 0.78, 0.04),  // 前腕：頭の上で両手が出会うよう内へ
+  hand: [0, 0, 0.8],          // 手首を返す（左手の形。右は鏡）
+  curl: 0.85,                 // 指を組む
+  head: [0.14, 0, 0]          // 頭は少し前へ
+};
+function stretchArms(p) {
+  p.head = STRETCH.head.slice();
+  p.neck = [0.04, 0, 0];
+  p.L.up = STRETCH.up.slice();
+  p.L.low = STRETCH.low.slice();
+  p.L.hand = STRETCH.hand.slice();
+  p.R.up = [-STRETCH.up[0], STRETCH.up[1], STRETCH.up[2]];
+  p.R.low = [-STRETCH.low[0], STRETCH.low[1], STRETCH.low[2]];
+  p.R.hand = [STRETCH.hand[0], -STRETCH.hand[1], -STRETCH.hand[2]];
+  p.curlL = STRETCH.curl; p.curlR = STRETCH.curl;
+  return p;
+}
+
+// 起きて伸び（体を起こすのは room3d.js）。v45：机の伸びと同じ形
 function poseWake(u) {
-  const p = poseRest();
-  const sway = Math.sin(u * 1.6) * 0.05;
-  p.spine = [-0.1, 0, sway];
-  p.head = [-0.22, 0, 0];
-  p.L.up = V(0.2, 0.95, 0.1);
-  p.L.low = V(-0.1, 1, 0.05);
-  p.R.up = V(-0.2, 0.95, 0.1);
-  p.R.low = V(0.1, 1, 0.05);
-  p.curlL = 0.5; p.curlR = 0.5;
+  const p = stretchArms(poseRest());
+  p.spine = [-0.06, 0, Math.sin(u * 1.6) * 0.04];
   return { pose: p, w: envelope(u, ACTIONS.wake, 0.9, 0.9) };
 }
 
@@ -286,16 +308,10 @@ export function poseError(u) {
 }
 
 function poseStretch(u) {
-  const p = poseRest();
-  const sway = Math.sin(u * 1.4) * 0.06;
-  p.spine = [-0.14, 0, sway];
-  p.chest = [-0.08, 0, 0];
-  p.head = [-0.28, 0, 0];
-  p.L.up = V(0.18, 0.95, 0.12);
-  p.L.low = V(-0.12, 1, 0.08);
-  p.R.up = V(-0.18, 0.95, 0.12);
-  p.R.low = V(0.12, 1, 0.08);
-  p.curlL = 0.5; p.curlR = 0.5;
+  const p = stretchArms(poseRest());
+  // 背すじをのばして、ゆっくり左右へ
+  p.spine = [-0.1, 0, Math.sin(u * 1.4) * 0.05];
+  p.chest = [-0.06, 0, 0];
   return { pose: p, w: envelope(u, ACTIONS.stretch, 1.1, 1.2) };
 }
 
@@ -309,6 +325,71 @@ function poseWindow(u, ctx) {
   p.L.low = V(-0.2, -0.1, 1);
   p.R.low = V(0.32, -0.06, 1);
   return { pose: p, w: envelope(u, ACTIONS.window, 1.2, 1.4) };
+}
+
+// ---------- v45：空き時間の小さな動き（左利きの形で書く。鏡にしない） ----------
+// 頬杖：左のひじを机について、手のひらにあごをのせる。頭は少し左へかしげる
+function poseChin(u) {
+  const p = poseRest();
+  const drift = Math.sin(u * 0.8) * 0.03;
+  p.spine = [0.1, 0, 0];
+  p.chest = [0.04, 0, 0];
+  p.L.up = V(0.15, -0.92, 0.3);
+  p.L.low = V(-0.32, 0.95, 0.02);
+  p.L.hand = [0.2, 0, -0.2];
+  p.curlL = 0.6;
+  p.head = [0.1 + drift, 0.12, 0.16];
+  return { pose: p, w: envelope(u, ACTIONS.chin, 1.2, 1.2) };
+}
+
+// ペン回し：左手を胸の前に出して、指の上でペンを回す（ペンを回すのは update）。目は手もと
+function posePenspin(u) {
+  const p = poseRest();
+  p.L.up = V(0.22, -0.7, 0.6);
+  p.L.low = V(-0.3, 0.32, 1);
+  p.L.hand = [0, 0, -0.3];
+  p.curlL = 0.35;
+  p.head = [0.26, 0.18, 0];
+  return { pose: p, w: envelope(u, ACTIONS.penspin, 0.8, 0.9) };
+}
+
+// 右手を何かへのばす（ドラゴン・ゴーグル）。at は room3d.js の motionCtx（右肩から見た向き・頭から見た向き）
+function reachRight(p, at, k) {
+  if (!at) return p;
+  const d = at.dir;
+  const n = Math.hypot(d[0], d[1], d[2]) || 1;
+  const dir = [d[0] / n, d[1] / n, d[2] / n];
+  // 上腕も前腕も届く向きへ（腕をのばす）
+  p.R.up = lerpArr(p.R.up, lerpArr(V(-0.25, -0.75, 0.45), dir, 0.85), k);
+  p.R.low = lerpArr(p.R.low, dir, k);
+  // 顔はカメラから見えるよう、向く量を控えめに（右うしろのものを見ると後ろ頭になるため）
+  p.head = lerpArr(p.head, [Math.max(-0.2, Math.min(0.5, at.pitch)) * 0.8, Math.max(-0.45, Math.min(0.45, at.yaw * 0.35)), 0], k);
+  p.chest = lerpArr(p.chest, [0.08, Math.max(-0.35, Math.min(0.35, at.yaw * 0.2)), 0], k);
+  return p;
+}
+
+// ドラゴンをなでる（右手）：手を頭から背中へゆっくり動かす。少し笑う（表情は update）
+function posePet(u, ctx) {
+  const p = poseRest();
+  const at = ctx.dragonAt;
+  const k = smooth01(u / 0.9) * smooth01((ACTIONS.pet - u) / 0.9);
+  reachRight(p, at, 1);
+  const stroke = u > 0.9 && u < ACTIONS.pet - 0.9 ? Math.sin((u - 0.9) * 2.6) : 0;
+  p.R.low = [p.R.low[0], p.R.low[1] - Math.abs(stroke) * 0.05, p.R.low[2] + stroke * 0.12];
+  p.R.hand = [0.3, 0, 0.2];
+  p.curlR = 0.15;
+  return { pose: p, w: at ? envelope(u, ACTIONS.pet, 0.9, 0.9) : 0, k: k };
+}
+
+// ゴーグルをいじる（右手）：手をのばして、指でつまんだりはなしたり
+function poseGoggles(u, ctx) {
+  const p = poseRest();
+  const at = ctx.gogglesAt;
+  reachRight(p, at, 1);
+  const fid = Math.sin(u * 5.2) * 0.5 + 0.5;
+  p.R.hand = [0.2, Math.sin(u * 2.1) * 0.35, 0.3];
+  p.curlR = 0.3 + fid * 0.5;
+  return { pose: p, w: at ? envelope(u, ACTIONS.goggles, 0.9, 0.9) : 0 };
 }
 
 function posePuzzle(u, ctx) {
@@ -417,7 +498,7 @@ export function createMotion(env) {
     kind: 'write', phase: 'free', props: {}, pcShow: 0, particles: null, starList: [],
     ring: null, timerFlash: 0, timerReady: true, puzzle: null, wasPc: false, wasWrite: false,
     // v43：集中が続いた秒・次に目が合う時刻・手の身ぶり・表情（happy・relaxed の重み）・進み具合
-    workRun: 0, eyeNext: -1, gest: null, gestNext: -1, expr: { happy: 0, relaxed: 0 }, progress: null
+    workRun: 0, eyeNext: -1, gest: null, gestNext: -1, expr: { happy: 0, relaxed: 0, closed: 0 }, progress: null
   };
   const tmpQ = new T.Quaternion();
   const tmpQ2 = new T.Quaternion();
@@ -605,7 +686,8 @@ export function createMotion(env) {
   const ink = mesh(new T.PlaneGeometry(0.24, 0.32), new T.MeshBasicMaterial({ map: inkTex, transparent: true, depthWrite: false }), 0, 0, 0.001);
   paper.add(ink);
   const well = new T.Group();
-  well.position.set(LEFT_HANDED ? 0.2 : -0.2, LAYOUT.deskTop, 0.3);   // インク壺は利き手の側
+  // インク壺は利き手の側。v45：(±0.2, 0.3) ではカメラと手のあいだに来て手が隠れた。紙の向こう側（体から遠い方）へ
+  well.position.set(LEFT_HANDED ? 0.24 : -0.24, LAYOUT.deskTop, 0.62);
   well.add(mesh(new T.CylinderGeometry(0.032, 0.038, 0.045, 20), brassMat(), 0, 0.0225, 0));
   well.add(mesh(new T.CylinderGeometry(0.016, 0.02, 0.012, 16), brassMat(), 0, 0.05, 0));
   const inkTop = mesh(new T.CircleGeometry(0.014, 16), std(0x050505, { roughness: 0.1 }), 0, 0.0565, 0);
@@ -1024,12 +1106,19 @@ export function createMotion(env) {
         const longFree = !(d.freeMin != null && d.freeMin <= FREE_SHORT_MIN);
         const pool = longFree ? ['stretch', 'window', 'puzzle', 'puzzle'] : ['stretch', 'window'];
         const choices = pool.filter((x) => x !== M.lastFree);
-        const pick = d.freeAct || choices[Math.floor(Math.random() * choices.length)];
+        // v45：小さな動き（頬杖・ペン回し・ドラゴン・ゴーグル）を順にくり返し、2回に1回は 伸び・窓・パズル から選ぶ
+        M.freeCount = (M.freeCount || 0) + 1;
+        let pick = d.freeAct;
+        if (!pick && M.freeCount % 2 === 1) {
+          M.idleIdx = ((M.idleIdx == null ? -1 : M.idleIdx) + 1) % IDLE_CYCLE.length;
+          pick = IDLE_CYCLE[M.idleIdx];
+        }
+        if (!pick) pick = choices[Math.floor(Math.random() * choices.length)];
         M.lastFree = pick;
         play(pick);
         M.freeNext = Infinity;
       }
-    } else if (M.act && ['stretch', 'window', 'puzzle'].indexOf(M.act.name) >= 0 && !M.act.opt.forced) {
+    } else if (M.act && FREE_ACTS.indexOf(M.act.name) >= 0 && !M.act.opt.forced) {
       M.act = null;   // 作業が始まったら空き時間の動きはやめる
     }
 
@@ -1057,6 +1146,10 @@ export function createMotion(env) {
       else if (a.name === 'wake') r = poseWake(a.u);
       else if (a.name === 'window') r = poseWindow(a.u, ctx);
       else if (a.name === 'puzzle') r = handed(posePuzzle(a.u, handedCtx(Object.assign({}, ctx, puzzleAim(a.u)))));
+      else if (a.name === 'chin') r = poseChin(a.u);
+      else if (a.name === 'penspin') r = posePenspin(a.u);
+      else if (a.name === 'pet') r = posePet(a.u, ctx);
+      else if (a.name === 'goggles') r = poseGoggles(a.u, ctx);
       if (r) pose = blendPose(base, r.pose, r.w);
       actionEffects(a, ctx);
       if (a.u >= dur) {
@@ -1101,6 +1194,17 @@ export function createMotion(env) {
     if (A && A.name === 'done') happy = Math.max(happy, 0.7 * envelope(A.u, ACTIONS.done, 0.5, 0.9));
     if (A && A.name === 'stretch' && A.opt.calm) relaxed = 0.8 * envelope(A.u, ACTIONS.stretch, 0.8, 1.2);
     if (A && A.name === 'stretch' && !A.opt.calm) relaxed = 0.35 * envelope(A.u, ACTIONS.stretch, 0.8, 1.2);
+    if (A && A.name === 'pet') happy = Math.max(happy, 0.45 * envelope(A.u, ACTIONS.pet, 1.0, 1.0));
+    if (A && A.name === 'chin') relaxed = Math.max(relaxed, 0.4 * envelope(A.u, ACTIONS.chin, 1.2, 1.2));
+    // v45：伸びとおはようの伸びは、目を閉じて笑う
+    let closed = 0;
+    if (A && (A.name === 'stretch' || A.name === 'wake')) {
+      const e = envelope(A.u, ACTIONS[A.name], 0.9, 1.0);
+      closed = e;
+      happy = Math.max(happy, 0.5 * e);
+      relaxed = 0;
+    }
+    M.expr.closed = (M.expr.closed || 0) + (closed - (M.expr.closed || 0)) * Math.min(1, dt * 6);
     M.expr.happy += (happy - M.expr.happy) * Math.min(1, dt * 6);
     M.expr.relaxed += (relaxed - M.expr.relaxed) * Math.min(1, dt * 6);
     setTargets(pose);
@@ -1130,7 +1234,21 @@ export function createMotion(env) {
     }
     const wantWrite = phase === 'work' && kind === 'write' && !startBusy && !doneBusy;
     M.props.write.group.visible = wantWrite;
-    M.props.write.quill.visible = wantWrite;
+    // v45：ペン回しのあいだは、空き時間でもペンを持って指の上で回す
+    const spin = M.act && M.act.name === 'penspin' && phase === 'free';
+    const Q = M.props.write.quill;
+    M.props.write.quill.visible = wantWrite || spin;
+    if (spin) {
+      if (!Q.userData.baseRot) Q.userData.baseRot = Q.rotation.clone();
+      const u = M.act.u, live = u > 0.8 && u < ACTIONS.penspin - 0.8;
+      Q.userData.spin = (Q.userData.spin || 0) + (live ? dt * (9 + Math.sin(u * 1.7) * 3) : 0);
+      Q.rotation.copy(Q.userData.baseRot);
+      Q.rotateZ(Q.userData.spin);
+    } else if (Q.userData.baseRot) {
+      Q.rotation.copy(Q.userData.baseRot);
+      Q.userData.baseRot = null;
+      Q.userData.spin = 0;
+    }
     if (wantWrite) drawInk(M.progress);   // v43：進むほど羊皮紙の行が増える
 
     // v37：本（ベッドで読む。おやすみで閉じて、手から消える）

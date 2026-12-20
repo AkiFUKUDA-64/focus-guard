@@ -103,60 +103,133 @@ body.fg-room .room-ui > .room-cards > .room-holo {
   pointer-events: auto;
 }
 
-/* お知らせ（ほかの日を表示中・離脱の理由など）は左上の日付と時刻の下に */
-body.fg-room .home-notes {
-  top: calc(var(--safe-t) + 8px + var(--room-clock-h, 72px) + 6px);
-  right: calc(var(--safe-r) + var(--room-btn) + 24px);
-}
-
-body.fg-room.tab-now.home-live #notice-banner {
-  top: calc(var(--safe-t) + 8px + var(--room-clock-h, 72px) + var(--notes-h, 0px) + 8px);
-  right: calc(var(--safe-r) + var(--room-btn) + 24px);
-}
-
-/* ---------- 左上：日付と時刻（飾りなし・半透明のふつうの文字） ---------- */
-.room-clock {
+/* v45：画面の色づけ（弱め）・周辺減光・下の網点。3D の絵の上・ボタンの下（room3d.js の applyGrade が色を入れる） */
+.room-grade,
+.room-grade > i {
   position: absolute;
-  top: calc(var(--safe-t) + 10px);
-  left: calc(var(--safe-l) + 14px);
-  color: rgba(255, 255, 255, 0.78);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
-  line-height: 1.1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.room-grade .g-tint {
+  background: var(--g-tint, #fff);
+  mix-blend-mode: multiply;
+  opacity: var(--g-tint-k, 0);
+}
+
+.room-grade .g-lift {
+  background: var(--g-lift, #000);
+  mix-blend-mode: screen;
+}
+
+.room-grade .g-vig {
+  background: radial-gradient(ellipse 75% 80% at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(30, 20, 60, 0.28) 100%);
+}
+
+/* 網点：参考の絵の手前のような点を、画面の下の方だけに薄く */
+.room-grade .g-dots {
+  background-image: radial-gradient(circle, rgba(40, 24, 64, 0.55) 1.1px, rgba(0, 0, 0, 0) 1.7px);
+  background-size: 7px 7px;
+  mix-blend-mode: multiply;
+  opacity: 0.28;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 1) 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 1) 100%);
+}
+
+/* v45：お知らせ（通知）は左上の額の下に（--info-bottom は額の下の端。app.js） */
+body.fg-room.tab-now.home-live #notice-banner {
+  top: calc(var(--info-bottom, 120px) + 8px);
+  right: calc(var(--safe-r) + var(--room-btn) + 24px);
+}
+
+/* ---------- v45：左上の額の中のホロ（日付と時刻・現在地と更新・お知らせ） ----------
+   幅 240px で組んで、app.js が 3D の額の中の四隅に合わせて matrix3d で貼る（斜めの壁に貼ったように見える。押せるまま） */
+.room-info {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 240px;
+  box-sizing: border-box;
+  padding: 10px 14px 12px;
+  transform-origin: 0 0;
+  color: #a8f2ff;
+  text-shadow: 0 0 6px rgba(80, 220, 255, 0.75), 0 0 1px rgba(200, 250, 255, 0.9);
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
+  transition: opacity 0.35s ease;
+}
+
+.room-info.off {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0s 0.2s;
 }
 
 .room-date {
   margin: 0;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
 }
 
 .room-time {
   margin: 2px 0 0;
-  font-size: 30px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
 
 .room-clock-tools {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   margin-top: 6px;
 }
 
 .room-mini {
-  min-width: 30px;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: var(--room-glass);
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 12px;
-  line-height: 24px;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  min-width: 40px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(127, 232, 255, 0.7);
+  background: rgba(40, 160, 200, 0.16);
+  color: #a8f2ff;
+  font-size: 15px;
+  line-height: 28px;
+  text-shadow: inherit;
+  box-shadow: 0 0 6px rgba(80, 220, 255, 0.35);
+}
+
+/* お知らせは額の中に、ホロの文字で（もとの丸い札・ぼかしはやめる） */
+.room-info .home-notes {
+  position: static;
+  max-width: none;
+  margin-top: 8px;
+  gap: 6px;
+}
+
+.room-info .home-notes:has(#camp-date-note.hidden):has(#home-notes-dynamic:empty) {
+  display: none;
+}
+
+.room-info .home-note,
+.room-info .home-notes .held-banner-card,
+.room-info .home-notes .unsynced-banner-card {
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(127, 232, 255, 0.45);
+  background: rgba(40, 160, 200, 0.12);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #a8f2ff;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.room-info .home-notes button {
+  color: #e8fcff;
 }
 
 /* ---------- 右上：一時停止・この作業終わり（作業がないときは おはよう／おやすみ） ---------- */
@@ -206,8 +279,7 @@ body.fg-room.tab-now.home-live #notice-banner {
 }
 
 .room-act:active:not(:disabled),
-.room-btn:active:not(:disabled),
-.room-sound:active {
+.room-btn:active:not(:disabled) {
   transform: scale(0.95);
 }
 
@@ -288,7 +360,8 @@ body.fg-room.tab-now.home-live #notice-banner {
   backdrop-filter: blur(6px);
 }
 
-.room-sound:active {
+/* v45：style.css の button:active:not(:disabled)（0,2,1）より強くする。弱いと押した瞬間に translateX が消えて右へずれた */
+.room-sound:active:not(:disabled) {
   transform: translateX(-50%) scale(0.95);
 }
 
@@ -520,4 +593,203 @@ body.fg-room.tab-now.home-live #notice-banner {
 .wardrobe-bulk ul {
   margin: 2px 0;
   padding-left: 1.2em;
+}
+
+/* ---------- v45：縦に持っても、中身を90度回して横の部屋で描く（画面の上＝本体の右側。app.js の applyRotation） ----------
+   ページ全体（body）を回す。画面に貼りつく部品（position: fixed）は回した body の中に並ぶ。
+   --rot-w・--rot-h は回した後の横と縦（px）。100vh・100vw は回す前の画面の大きさのままなので、ここで置き換える */
+html.fg-rot,
+html.fg-rot body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.fg-rot body {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: var(--rot-w);
+  height: var(--rot-h);
+  min-height: 0;
+  max-height: var(--rot-h);
+  margin: 0;
+  transform-origin: 0 0;
+  transform: translate(var(--rot-h), 0) rotate(90deg);
+  /* 回すと、本体の上（切り欠き）が左・本体の下（ホームバー）が右 */
+  --safe-t: env(safe-area-inset-right, 0px);
+  --safe-r: env(safe-area-inset-bottom, 0px);
+  --safe-b: env(safe-area-inset-left, 0px);
+  --safe-l: env(safe-area-inset-top, 0px);
+}
+
+html.fg-rot body.fg-room.tab-now.home-live .room-3d,
+html.fg-rot body.fg-room.tab-timeline.home-live .room-3d {
+  width: var(--rot-w);
+  height: var(--rot-h);
+  min-height: 0;
+}
+
+html.fg-rot .room-actions {
+  max-width: calc(var(--rot-w) - 150px);
+}
+
+/* 回した画面で文字を打つための縦の欄（app.js の openPortraitInput が、もう一度逆に回して本体にまっすぐにする） */
+.portrait-input {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 200;
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px 16px;
+  transform-origin: 0 0;
+  background: rgba(10, 8, 6, 0.86);
+}
+
+.portrait-input.open {
+  display: flex;
+}
+
+.portrait-input .pi-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid #b08a3c;
+  background: #231b15;
+  color: #f3e6cc;
+}
+
+.pi-label {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pi-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.pi-field {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 16px;   /* 16px 未満だと iPhone が勝手に拡大する */
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.pi-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* ---------- v45：ほかの画面は部屋に重なる板（右から出る。板が出てもカメラは動かさない。本人の決定） ----------
+   予定は画面の半分（編集中は全面）・設定（≡ メニュー）と素材の取り込みは 3分の1 */
+body.fg-room.tab-timeline.home-live .room-3d {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #1a1512;
+  bottom: auto;
+  height: 100vh;
+  height: 100lvh;
+  min-height: 100%;
+}
+
+html:has(body.fg-room.tab-timeline.home-live),
+body.fg-room.tab-timeline.home-live {
+  background: #1a1512;
+  overflow: hidden;
+}
+
+body.fg-room.tab-timeline.home-live .top-bar {
+  display: none;
+}
+
+@keyframes fg-panel-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+body.fg-room.tab-timeline.home-live #panel-timeline {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  width: 50%;
+  min-width: 320px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border-left: 2px solid #b08a3c;
+  box-shadow: -8px 0 20px rgba(0, 0, 0, 0.5);
+  /* 夜空（前は body の背景） */
+  background-color: #0d1430;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255, 244, 220, 0.55) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 70% 65%, rgba(220, 232, 255, 0.4) 0 0.8px, transparent 1.4px),
+    linear-gradient(180deg, #0b1129 0%, #16204a 55%, #22264a 100%);
+  background-size: 83px 71px, 57px 61px, 100% 100%;
+  background-attachment: local, local, scroll;
+  color: #efe6d2;
+  animation: fg-panel-in 0.3s ease-out;
+}
+
+/* 編集（時間割をドラッグ）は全面 */
+body.fg-room.tab-timeline.home-live #panel-timeline.is-editing {
+  width: 100%;
+  border-left: none;
+  padding-left: var(--safe-l);
+  animation: none;
+}
+
+/* 板の中では、日付の札とボタン列は板のいちばん上に残す（上のバーは出さない） */
+body.fg-room.tab-timeline.home-live #panel-timeline .tl-head {
+  top: 0;
+}
+
+/* 家（ホームへ戻る）は板の左下に */
+body.fg-room.tab-timeline.home-live #panel-timeline .walk-home {
+  position: sticky;
+  left: auto;
+  bottom: calc(var(--safe-b) + 10px);
+  margin: 8px 0 0 4px;
+  width: max-content;
+}
+
+/* 設定（≡ メニュー）と素材の取り込み：右の 3分の1 の板 */
+body.fg-room #menu-modal,
+body.fg-room #assets-modal {
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+body.fg-room #menu-modal .modal-panel,
+body.fg-room #assets-modal .modal-panel {
+  width: 33.4%;
+  min-width: 300px;
+  max-width: 100%;
+  max-height: none;
+  height: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  border-radius: 0;
+  border: none;
+  border-left: 2px solid #b08a3c;
+  padding: calc(var(--safe-t) + 12px) calc(var(--safe-r) + 14px) calc(var(--safe-b) + 12px) 14px;
+  box-shadow: -8px 0 20px rgba(0, 0, 0, 0.5);
+  animation: fg-panel-in 0.28s ease-out;
 }
