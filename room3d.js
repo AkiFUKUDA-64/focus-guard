@@ -2592,6 +2592,10 @@ function animateVrm(t, dt) {
       em.setValue('relaxed', asleep ? 0 : Math.min(1, ex.relaxed + (md.relaxed || 0)));
       if (md.sad != null) em.setValue('sad', asleep ? 0 : md.sad);
     }
+    // v46 段階2：あくびの口
+    const yawn = ex && ex.yawn > 0.01 ? ex.yawn : 0;
+    if (yawn) { em.setValue('aa', asleep ? 0 : yawn * 0.85); R.yawnWas = true; }
+    else if (R.yawnWas) { em.setValue('aa', 0); R.yawnWas = false; }
     // v46：口（声に合わせて あいうえお）
     const mo = window.FGVoice && window.FGVoice.speaking() ? window.FGVoice.mouth() : (R.mouthWas ? window.FGVoice.mouth() : null);
     if (mo) {
@@ -3214,7 +3218,18 @@ window.FGRoom = {
   setVisible: setVisible,
   update: update,
   event: event,
+  // v46 段階2：ほかの動きをしていないときだけ出す動き（あくび・二度見など。出せたら true）
+  soft: (name) => {
+    const Mm = R.motion && R.motion._M;
+    if (!Mm || Mm.act || Mm.overlay || Mm.gest || !R.started) return false;
+    R.motion.play(name);
+    R.fastUntil = Math.max(R.fastUntil || 0, performance.now() + 4000);
+    if (!R.raf) frame(performance.now(), true);
+    return true;
+  },
   workKind: (key) => (R.Mo ? R.Mo.workKind(key) : null),
+  // v46 段階2：いまの天気（clear・cloudy・lightRain・heavyRain・thunder・snow・wind。まだ分からないときは null）
+  weather: () => (R.parts.amb44 && R.parts.amb44.weather !== 'none' ? R.parts.amb44.weather : null),
   motionState: () => (R.motion ? R.motion.state() : null),
   headScreen: headScreen,
   avoidRects: avoidRects,

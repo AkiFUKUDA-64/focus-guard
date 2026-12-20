@@ -43,8 +43,14 @@ export const ACTIONS = {
   chin: 9,        // 頬杖（左手）
   penspin: 6,     // ペン回し（左手）
   pet: 7,         // ドラゴンをなでる（右手）
-  goggles: 7      // ゴーグルをいじる（右手）
+  goggles: 7,     // ゴーグルをいじる（右手）
+  // v46 段階2：気持ちの変わり目の動き（mood.js が FGRoom.soft で出す）
+  yawn: 3.4,      // あくび（眠そうへ入ったとき。左手で口をおおう）
+  doubletake: 2.8 // 二度見してから上を見る（作業から離れて戻ってきたとき）
 };
+// v46 段階2：生活のブロックの動き（作業中の形の代わり。kind.js の種類から app.js が d.life に入れる）
+//   tea 食事（お茶を飲む）・ready 朝の支度（窓を見る・ときどき伸び）・relax 入浴（もたれてくつろぐ）・fold 家事（たたむ）・view 移動・自由（景色を見る）
+export const LIFE_POSES = ['tea', 'ready', 'relax', 'fold', 'view'];
 export const IDLE_CYCLE = ['chin', 'penspin', 'pet', 'goggles'];
 const FREE_ACTS = ['stretch', 'window', 'puzzle'].concat(IDLE_CYCLE);
 // 空き時間：この分数以下なら「伸び・窓」だけ。長いときは「伸び・窓・パズル」（パズルは選ばれやすく、長め）
@@ -405,6 +411,101 @@ function posePuzzle(u, ctx) {
   return { pose: p, w: envelope(u, ACTIONS.puzzle, 1.0, 1.4) };
 }
 
+// ---------- v46 段階2：気持ちの変わり目の動き（左利きの形で書く。鏡にしない） ----------
+// あくび：左手を口の前へ、頭を少し後ろへ（目を閉じて口を開けるのは update の表情）
+function poseYawn(u) {
+  const p = poseRest();
+  const e = smooth01((u - 0.3) / 0.8) * (1 - smooth01((u - 2.3) / 0.8));
+  p.head = [0.1 - 0.3 * e, 0.06 * e, 0.05 * e];
+  p.neck = [0.06 - 0.1 * e, 0, 0];
+  p.chest = [0.04 - 0.07 * e, 0, 0];
+  p.spine = [0.06 - 0.05 * e, 0, 0];
+  // 頬杖（poseChin）の腕の形をもとに、ひじを少し上げて手を口の前へ
+  p.L.up = lerpArr(p.L.up, V(0.13, -0.8, 0.45), e);
+  p.L.low = lerpArr(p.L.low, V(-0.34, 0.94, 0.06), e);
+  p.L.hand = [0, 0, -0.35 * e];
+  p.curlL = 0.25 + 0.2 * e;
+  return { pose: p, w: envelope(u, ACTIONS.yawn, 0.5, 0.8) };
+}
+
+// 二度見：ちらっと見て戻り、もう一度しっかりこちらを見て、ほっとして上を見る
+function poseDoubletake(u, ctx) {
+  const p = poseRest();
+  const yaw = Math.max(-1.2, Math.min(1.2, ctx && typeof ctx.camYaw === 'number' ? ctx.camYaw : 0.3));
+  let k;
+  if (u < 0.35) k = smooth01(u / 0.15) * 0.6;
+  else if (u < 0.7) k = 0.6 * (1 - smooth01((u - 0.35) / 0.25));
+  else if (u < 1.7) k = smooth01((u - 0.8) / 0.2);
+  else k = 1 - smooth01((u - 1.7) / 0.4);
+  const up = smooth01((u - 1.7) / 0.4) * (1 - smooth01((u - 2.4) / 0.4));
+  p.head = [0.1 - 0.38 * up, yaw * 0.55 * k, 0];
+  p.neck = [0.06 - 0.06 * up, yaw * 0.25 * k, 0];
+  p.spine = [0.06 - 0.06 * k, 0, 0];
+  return { pose: p, w: envelope(u, ACTIONS.doubletake, 0.12, 0.4) };
+}
+
+// ---------- v46 段階2：生活のブロックの形（毎コマの基本の形。左利きの形で書く） ----------
+// 食事：左手でカップを持ち、ときどき口へ（9秒ごと）
+function poseTea(t) {
+  const p = poseRest();
+  const c = t % 9;
+  const s = smooth01(c / 0.8) * (1 - smooth01((c - 2.0) / 0.8));
+  p.L.up = lerpArr(V(0.2, -0.85, 0.45), V(0.26, -0.55, 0.62), s);
+  p.L.low = lerpArr(V(-0.35, 0.3, 0.88), V(-0.55, 0.8, 0.18), s);
+  p.L.hand = [0, 0, -0.2];
+  p.curlL = 0.75;
+  p.R.low = V(0.22, 0.02, 1);
+  p.head = [0.12 - 0.14 * s, 0.04, 0];
+  return p;
+}
+// 入浴（湯上がり）：背もたれに寄りかかって、手はひざの上
+function poseRelax(t) {
+  const p = poseRest();
+  p.spine = [-0.14, 0, Math.sin(t * 0.4) * 0.02];
+  p.chest = [-0.06, 0, 0];
+  p.head = [-0.08 + Math.sin(t * 0.3) * 0.03, 0.08, 0.04];
+  p.L.up = V(0.18, -0.95, 0.2); p.L.low = V(-0.3, -0.35, 0.9);
+  p.R.up = V(-0.18, -0.95, 0.2); p.R.low = V(0.3, -0.35, 0.9);
+  p.curlL = 0.35; p.curlR = 0.35;
+  return p;
+}
+// 家事：机の上で布をたたむ（両手を寄せる・広げる。6秒ごと）
+function poseFold(t) {
+  const p = poseRest();
+  const c = (t % 6) / 6;
+  const fold = Math.sin(c * Math.PI);
+  p.spine = [0.12, 0, 0];
+  p.head = [0.3, 0, 0];
+  p.L.up = V(0.25, -0.75, 0.6); p.L.low = lerpArr(V(-0.1, -0.15, 1), V(-0.55, 0.05, 0.85), fold);
+  p.R.up = V(-0.25, -0.75, 0.6); p.R.low = lerpArr(V(0.1, -0.15, 1), V(0.55, 0.05, 0.85), fold);
+  p.curlL = 0.5; p.curlR = 0.5;
+  return p;
+}
+// 朝の支度・移動・自由：窓の外（景色）を見る
+function poseView(t, ctx) {
+  const p = poseRest();
+  const yaw = Math.max(-1.2, Math.min(1.2, ctx && typeof ctx.windowYaw === 'number' ? ctx.windowYaw : 0.6));
+  const sway = Math.sin(t * 0.25) * 0.5 + 0.5;
+  p.chest = [0.02, yaw * 0.25 * sway, 0];
+  p.neck = [0, yaw * 0.25 * sway, 0];
+  p.head = [-0.04 + Math.sin(t * 0.5) * 0.02, yaw * 0.35 * sway, 0];
+  return p;
+}
+
+// v46 段階2：気持ちを姿勢へ（毎コマ。値はゆっくり追う）
+//   快 p：胸を開く・肩・少し前のめり　コントロール感 c：背すじ・頭の高さ　疲れ f：猫背・頭が下がる
+function postureFrom(base, md, sm, dt) {
+  const k = Math.min(1, dt * 1.5);
+  ['p', 'c', 'f', 'a'].forEach((n) => { sm[n] += ((md[n] || 0) - sm[n]) * k; });
+  const p = sm.p, c = sm.c, f = sm.f;
+  base.spine[0] += -0.03 * c + 0.07 * f + 0.02 * p;
+  base.chest[0] += -0.04 * p - 0.02 * c + 0.04 * f;
+  base.neck[0] += 0.03 * f - 0.02 * c;
+  base.head[0] += -0.04 * c + 0.08 * f - 0.02 * p;
+  // おどおど（c が低い）と頭が少しかしぐ
+  base.head[2] += Math.max(0, -c) * 0.05;
+}
+
 // ---------- 仮のキャラ（人型の骨で組んだマネキン） ----------
 export function buildPlaceholderRig(env) {
   T = env.T;
@@ -500,7 +601,8 @@ export function createMotion(env) {
     // v43：集中が続いた秒・次に目が合う時刻・手の身ぶり・表情（happy・relaxed の重み）・進み具合
     workRun: 0, eyeNext: -1, gest: null, gestNext: -1, expr: { happy: 0, relaxed: 0, closed: 0 }, progress: null,
     // v46：気持ち（emotion.js の座標と疲れ）。a 覚醒・p 快・c コントロール感・f 疲れ・speed 動きの速さ。息（breathPh）と息つぎ（breathKick）
-    mood: { a: 0, p: 0, c: 0, f: 0, speed: 1 }, breathPh: 0, breathKick: 0
+    mood: { a: 0, p: 0, c: 0, f: 0, speed: 1 }, breathPh: 0, breathKick: 0,
+    moodSm: { a: 0, p: 0, c: 0, f: 0 }
   };
   const tmpQ = new T.Quaternion();
   const tmpQ2 = new T.Quaternion();
@@ -708,6 +810,22 @@ export function createMotion(env) {
   quill.add(feather);
   quill.visible = false;
   M.props.write = { group: write, quill: quill };
+  // v46：生活の道具。カップ（利き手の骨に付ける）と、机の上の布（家事でたたむ）
+  const mug = new T.Group();
+  mug.add(mesh(new T.CylinderGeometry(0.03, 0.026, 0.075, 20), std(0xf2ece0, { roughness: 0.45 }), 0, 0, 0));
+  const tea = mesh(new T.CircleGeometry(0.027, 18), std(0x8a5a2b, { roughness: 0.2 }), 0, 0.033, 0);
+  tea.rotation.x = -Math.PI / 2;
+  mug.add(tea);
+  const handle = mesh(new T.TorusGeometry(0.018, 0.005, 8, 16, Math.PI), std(0xf2ece0, { roughness: 0.45 }), 0.03, 0, 0);
+  handle.rotation.z = -Math.PI / 2;
+  mug.add(handle);
+  mug.visible = false;
+  M.props.mug = mug;
+  const cloth = mesh(new T.PlaneGeometry(0.34, 0.24), std(0x9fb8d6, { roughness: 0.95, side: T.DoubleSide }), 0, LAYOUT.deskTop + 0.006, 0.36);
+  cloth.rotation.x = -Math.PI / 2;
+  cloth.visible = false;
+  frame.add(cloth);
+  M.props.cloth = cloth;
 
   // ---- 腕の計器時計（左の手首。段階5で本番の形に差し替え） ----
   const watch = new T.Group();
@@ -1089,7 +1207,10 @@ export function createMotion(env) {
     const atDesk = phase === 'work' || phase === 'free';
 
     // v43：集中が長く続いたら、穏やかな顔で伸びをする（作業が変わる・空き時間になると数え直し）
-    if (phase === 'work') {
+    if (phase === 'work' && d.life === 'ready') {
+      // v46：朝の支度は、ときどき伸び
+      if (!M.act && (M.readyNext == null || t >= M.readyNext)) { if (M.readyNext != null) play('stretch', { calm: true, forced: true }); M.readyNext = t + 35 + Math.random() * 25; }
+    } else if (phase === 'work') {
       if (!M.act) M.workRun += dt;
       const limit = (d.longWorkMin || LONG_WORK_MIN) * 60;
       if (M.workRun >= limit && !M.act && !M.gest) { play('stretch', { forced: true, calm: true }); M.workRun = 0; }
@@ -1126,7 +1247,13 @@ export function createMotion(env) {
 
     // 基本の形
     let base;
-    if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : handedPose(poseWriting(t));
+    const life = phase === 'work' && LIFE_POSES.indexOf(d.life) >= 0 ? d.life : null;   // v46 段階2
+    M.life = life;
+    if (life === 'tea') base = poseTea(t);
+    else if (life === 'relax') base = poseRelax(t);
+    else if (life === 'fold') base = poseFold(t);
+    else if (life === 'ready' || life === 'view') base = poseView(t, ctx);
+    else if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : handedPose(poseWriting(t));
     else if (phase === 'bedtime') base = poseReading(t);
     else if (phase === 'sleep' || phase === 'before') base = poseBedSleep(t);
     else base = poseRest();
@@ -1137,7 +1264,8 @@ export function createMotion(env) {
     base.chest[0] += Math.sin(M.breathPh) * bAmp - M.breathKick * 0.035;
     base.head[0] -= M.breathKick * 0.03;
     M.breathKick = Math.max(0, M.breathKick - dt * 2.2);
-    if (M.posture) M.posture(base, md, t, dt);   // v46 段階2：姿勢（背筋・頭・傾き）
+    if (md.on) postureFrom(base, md, M.moodSm, dt);   // v46 段階2：姿勢（背筋・頭・傾き）
+    if (M.posture) M.posture(base, md, t, dt);
 
     // できごとの形を重ねる
     let pose = base;
@@ -1158,6 +1286,8 @@ export function createMotion(env) {
       else if (a.name === 'penspin') r = posePenspin(a.u);
       else if (a.name === 'pet') r = posePet(a.u, ctx);
       else if (a.name === 'goggles') r = poseGoggles(a.u, ctx);
+      else if (a.name === 'yawn') r = poseYawn(a.u);
+      else if (a.name === 'doubletake') r = poseDoubletake(a.u, ctx);
       if (r) pose = blendPose(base, r.pose, r.w);
       actionEffects(a, ctx);
       if (a.u >= dur) {
@@ -1233,6 +1363,11 @@ export function createMotion(env) {
       happy = Math.max(happy, 0.5 * e);
       relaxed = 0;
     }
+    // v46：あくび（目を閉じて口を開ける）・二度見（終わりにほっとした顔）
+    let yawnMouth = 0;
+    if (A && A.name === 'yawn') { const e = envelope(A.u, ACTIONS.yawn, 0.7, 0.8); closed = Math.max(closed, e * 0.9); yawnMouth = e; happy = 0; }
+    if (A && A.name === 'doubletake') happy = Math.max(happy, 0.5 * smooth01((A.u - 1.6) / 0.4) * envelope(A.u, ACTIONS.doubletake, 0.2, 0.4));
+    M.expr.yawn = yawnMouth;
     M.expr.closed = (M.expr.closed || 0) + (closed - (M.expr.closed || 0)) * Math.min(1, dt * 6);
     M.expr.happy += (happy - M.expr.happy) * Math.min(1, dt * 6);
     M.expr.relaxed += (relaxed - M.expr.relaxed) * Math.min(1, dt * 6);
@@ -1242,7 +1377,7 @@ export function createMotion(env) {
     // 道具を出す・しまう
     const startBusy = M.act && M.act.name === 'start';
     const doneBusy = M.act && M.act.name === 'done';
-    const wantPc = phase === 'work' && kind === 'pc' && !startBusy && !doneBusy;
+    const wantPc = phase === 'work' && !life && kind === 'pc' && !startBusy && !doneBusy;
     if (wantPc) {
       if (!P.group.visible) { P.group.visible = true; M.pcShow = 0; }
       M.pcShow = Math.min(1.2, M.pcShow + dt);
@@ -1261,7 +1396,11 @@ export function createMotion(env) {
     } else if (P.group.visible) {
       hidePc(true);
     }
-    const wantWrite = phase === 'work' && kind === 'write' && !startBusy && !doneBusy;
+    const wantWrite = phase === 'work' && !life && kind === 'write' && !startBusy && !doneBusy;
+    // v46：生活の道具（カップ・布）
+    M.props.mug.visible = life === 'tea' && !startBusy && !doneBusy;
+    M.props.cloth.visible = life === 'fold' && !startBusy && !doneBusy;
+    if (M.props.cloth.visible) { const c = (t % 6) / 6; M.props.cloth.scale.set(1 - 0.45 * Math.sin(c * Math.PI), 1, 1); }
     M.props.write.group.visible = wantWrite;
     // v45：ペン回しのあいだは、空き時間でもペンを持って指の上で回す
     const spin = M.act && M.act.name === 'penspin' && phase === 'free';
@@ -1440,6 +1579,11 @@ export function createMotion(env) {
       M.props.book.group.position.set(-0.08 * s, 0.03, 0.06);
       M.props.book.group.rotation.set(0, 0, Math.PI / 2 * s);
       M.props.book.group.userData.hand = penSide + 'Hand';
+      // v46：カップも利き手で持つ（手のひらの前、立てて）
+      pb.add(M.props.mug);
+      M.props.mug.position.set(-0.055 * s, -0.075, 0);
+      M.props.mug.rotation.set(Math.PI / 2, 0, 0);
+      M.props.mug.scale.setScalar(1.3);
     }
   }
 
@@ -1568,6 +1712,6 @@ export function createMotion(env) {
     // v43：横の画面も（名前で見分ける）
     avoidObjects: () => [M.props.pc.keyboard].concat(M.props.pc.screens).filter((o) => o && M.props.pc.group.visible && o.visible && o.scale.x > 0.01),
     _slots: SLOTS,
-    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null }, overlayLook: M.overlay ? M.overlay.look || null : null, gest: M.gest ? M.gest.type : null, holo: { n: M.props.pc.n, order: M.props.pc.order.slice(), visible: M.props.pc.screens.filter((o) => o.visible).length }, progress: M.progress == null ? null : +M.progress.toFixed(3), workRun: +M.workRun.toFixed(1), expr: { happy: +M.expr.happy.toFixed(2), relaxed: +M.expr.relaxed.toFixed(2) } })
+    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null }, overlayLook: M.overlay ? M.overlay.look || null : null, gest: M.gest ? M.gest.type : null, holo: { n: M.props.pc.n, order: M.props.pc.order.slice(), visible: M.props.pc.screens.filter((o) => o.visible).length }, progress: M.progress == null ? null : +M.progress.toFixed(3), workRun: +M.workRun.toFixed(1), expr: { happy: +M.expr.happy.toFixed(2), relaxed: +M.expr.relaxed.toFixed(2) }, life: M.life || null, mug: M.props.mug.visible, cloth: M.props.cloth.visible })
   };
 }

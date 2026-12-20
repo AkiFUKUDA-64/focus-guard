@@ -1979,10 +1979,21 @@
   }
 
   function pickLine(kind, vars) {
-    const all = (window.FG_LINES && window.FG_LINES[kind]) || [];
+    let all = (window.FG_LINES && window.FG_LINES[kind]) || [];
+    // v46 段階2：気持ちに合うセリフを混ぜる（合うときは6割その組から）。疲れているときは短いほうから選ぶ
+    const Md = window.FGMood;
+    const mk = Md && Md.lineMood ? Md.lineMood() : null;
+    const moodSet = mk && window.FG_LINES_MOOD && window.FG_LINES_MOOD[mk] ? (window.FG_LINES_MOOD[mk][kind] || []) : [];
+    if (moodSet.length) all = Math.random() < 0.6 ? moodSet.concat(Math.random() < 0.5 ? [] : all) : all.concat(moodSet);
     const usable = all.filter((t) => (t.indexOf('{next}') < 0 || vars.next) && (t.indexOf('{block}') < 0 || vars.block));
     const fill = (t) => t.split('{block}').join(vars.block || '').split('{next}').join(vars.next || '');
-    const pool = usable.filter((t) => fill(t) !== speech.lastText);
+    let pool = usable.filter((t) => fill(t) !== speech.lastText);
+    if (!pool.length && moodSet.length) pool = ((window.FG_LINES && window.FG_LINES[kind]) || []).filter((t) => (t.indexOf('{next}') < 0 || vars.next) && (t.indexOf('{block}') < 0 || vars.block) && fill(t) !== speech.lastText);
+    if (Md && Md.preferShort && Md.preferShort() && pool.length > 1) {
+      const lens = pool.map((t) => fill(t).length).sort((x, y) => x - y);
+      const cut = lens[Math.floor((lens.length - 1) / 2)];
+      pool = pool.filter((t) => fill(t).length <= cut);
+    }
     if (!pool.length) return '';
     const tpl = pool[Math.floor(Math.random() * pool.length)];
     speech.lastTpl = tpl;
@@ -1998,7 +2009,7 @@
     const reading = yt && window.FGYomi ? window.FGYomi.fill(yt, vars) : null;
     // 気持ちで声の調子を少し変える（段階1は覚醒だけ：朝は少し速く高め、夜はゆっくり低め）
     const em = window.FGEmotion ? window.FGEmotion.now() : null;
-    const tone = window.FGMood && window.FGMood.voiceTone ? window.FGMood.voiceTone(kind) : (em ? { speed: 1 + em.a * 0.06, pitchShift: em.a * 0.04, pitchRange: 1, vol: 1 } : {});
+    const tone = window.FGMood && window.FGMood.voiceTone ? window.FGMood.voiceTone(kind, reading) : (em ? { speed: 1 + em.a * 0.06, pitchShift: em.a * 0.04, pitchRange: 1, vol: 1 } : {});
     V.say(Object.assign({ text: text, reading: reading, kind: kind, priority: VOICE_KINDS[kind] }, tone));
   }
 
@@ -2827,6 +2838,11 @@
     else if (running.length > 0) phase = 'work';
     else if (isBedtime(model)) phase = 'bedtime';
     const d = { phase: phase, paused: paused };
+    // v46 段階2：気持ちに今の様子を渡す（30秒ごと。mood.js）と、生活のブロックの動き（kind.js の種類から）
+    if (window.FGMood) {
+      if (model.isToday) window.FGMood.tick({ phase: phase, running: running, next: model.nextBlock ? Object.assign({}, model.nextBlock, { startMs: blockStartMs(state.date, model.nextBlock.startMinutes) }) : null, nowMs: model.nowMs, departures: state.departures, weather: window.FGRoom && window.FGRoom.weather ? window.FGRoom.weather() : null, date: state.date });
+      if (phase === 'work') { const life = window.FGMood.lifePose(running); if (life) d.life = life; }
+    }
     // v37：着替え（普段着はその日の1着。寝間着はベッドへ行った晩に1着使う。朝は前の晩の寝間着のまま）
     const W = window.FGWardrobe;
     if (W) {
