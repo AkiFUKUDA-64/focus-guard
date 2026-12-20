@@ -17,7 +17,7 @@
   const VOICE_MAX_BYTES = 3 * 1024 * 1024;
   const BGM_MAX_BYTES = 25 * 1024 * 1024;   // v36：曲（BGM）は長いので大きめまで
   // v36：音のファイルを受け付ける種類（鳴き声と曲）
-  const isAudioKind = (kind) => kind === 'voice' || kind === 'bgm';
+  const isAudioKind = (kind) => kind === 'voice' || kind === 'bgm' || kind === 'amb';   // v44：環境音（amb）も音
 
   // iPhone のファイル選択は audio/* だけだと音のファイルを選べないことがあるので、拡張子と種類を並べる
   const AUDIO_ACCEPT = '.mp3,.m4a,.aac,.wav,.caf,.ogg,.oga,.opus,audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/x-wav,audio/ogg';
@@ -35,6 +35,7 @@
     clock: '時計盤（正方形・針のない版。黒い背景は透明にします）',
     lab: '研究所（部屋の絵1枚。横長がおすすめ。機械のタップ場所は、研究所を開いたときに指でなぞって登録します）',
     bgm: '曲（机の場面で小さく流す。mp3 か m4a。何曲でも。使ってよい曲だけにしてください）',
+    amb: '窓の外の環境音（8つ。草津の天気と時間帯で1つを小さく流します。wav か mp3 か m4a。30〜60秒のつなぎ目のないもの。wav がいちばん途切れずに繰り返せます）',
     window: '窓の外の絵（木だけ・4枚：窓_朝・窓_昼・窓_夕方・窓_夜。草津の日の出と日の入りで切り替えます。ないときは仮の絵）'
   };
 
@@ -187,7 +188,7 @@
       const type = audioTypeOf(file);
       const looksAudio = /^audio\//.test(type) || /^(mp3|m4a|aac|wav|caf|ogg|oga|opus)$/.test(extOf(file.name));
       if (!looksAudio) throw new Error('音のファイルではありません');
-      const max = slot.kind === 'bgm' ? BGM_MAX_BYTES : VOICE_MAX_BYTES;
+      const max = (slot.kind === 'bgm' || slot.kind === 'amb') ? BGM_MAX_BYTES : VOICE_MAX_BYTES;
       if (file.size > max) throw new Error('大きすぎます（' + fmtSize(file.size) + '。' + Math.round(max / 1048576) + 'MB まで）');
       const blob = (file.type === type) ? file : new Blob([file], { type: type.split(';')[0] });
       const chk = await checkAudio(blob, type, file.name);
@@ -244,7 +245,7 @@
   }
 
   function slotLabel(slot) {
-    const kindName = { bg: '背景', mini: 'ミニキャラ', hino: 'ヒノアラシ', voice: 'ヒノアラシ', clock: '時計', lab: '研究所', bgm: '曲', window: '窓' }[slot.kind] || '';
+    const kindName = { bg: '背景', mini: 'ミニキャラ', hino: 'ヒノアラシ', voice: 'ヒノアラシ', clock: '時計', lab: '研究所', bgm: '曲', amb: '環境音', window: '窓' }[slot.kind] || '';
     return kindName + '・' + slot.label;
   }
 
@@ -488,7 +489,7 @@
       root.appendChild(rep);
     }
 
-    ['window', 'bgm', 'bg', 'mini', 'hino', 'voice', 'clock', 'lab'].forEach((kind) => {
+    ['window', 'bgm', 'amb', 'bg', 'mini', 'hino', 'voice', 'clock', 'lab'].forEach((kind) => {
       const sec = el('section', 'assets-group');
       sec.appendChild(el('h3', 'assets-group-title', KIND_TITLES[kind]));
       A.SLOTS.filter((s) => s.kind === kind).forEach((slot) => {
@@ -512,8 +513,8 @@
 
         const info = el('div', 'assets-info');
         info.appendChild(el('p', 'assets-label', slot.label));
-        info.appendChild(el('p', 'assets-file mono', slot.file + (isAudioKind(kind) ? '1.mp3, ' + slot.file + '2.mp3 …' : '')));
-        const st = have.length === 0 ? 'なし（' + (kind === 'bgm' ? '曲は流しません' : kind === 'voice' ? '鳴かずに動きます' : kind === 'bg' ? 'グラデーションを出します' : kind === 'clock' ? 'シンプルな丸い文字盤を出します' : kind === 'lab' ? '仮の部屋を出します' : kind === 'window' ? '仮の絵を出します' : '影の形を出します') + '）'
+        info.appendChild(el('p', 'assets-file mono', slot.file + (kind === 'amb' ? '.wav' : isAudioKind(kind) ? '1.mp3, ' + slot.file + '2.mp3 …' : '')));
+        const st = have.length === 0 ? 'なし（' + (kind === 'bgm' ? '曲は流しません' : kind === 'amb' ? '鳴らしません（小雨と雷雨は、ないときは大雨で代える）' : kind === 'voice' ? '鳴かずに動きます' : kind === 'bg' ? 'グラデーションを出します' : kind === 'clock' ? 'シンプルな丸い文字盤を出します' : kind === 'lab' ? '仮の部屋を出します' : kind === 'window' ? '仮の絵を出します' : '影の形を出します') + '）'
           : kind === 'bgm' ? have.length + '曲' : kind === 'voice' ? have.length + '種類'
             : have.length > 1 ? have.length + 'コマ' : 'あり';
         info.appendChild(el('p', 'assets-state dim-text-xs', st));

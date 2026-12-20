@@ -57,6 +57,11 @@ const GLANCE_KINDS = {
 // PC の作業のホログラム画面を手で動かす身ぶり（左手）。長さ（秒）
 export const GESTURES = { swipe: 1.5, pull: 3.4, swap: 2.2 };
 const GESTURE_GAP = [8, 16];   // 身ぶりと身ぶりの間（秒）
+// v44：ピアスを付ける所（頭の骨から見た左の耳たぶ。キャラの左が +X・前が +Z。メートル。目安）
+const EAR = [0.076, 0.018, 0.0];
+// v44：ベッドで読む本。開いたときの片側の傾き（ラジアン。0 で平ら）と、ページを顔とカメラのどちらへ向けるか（0 顔・1 カメラ）
+const BOOK_V = 0.32;
+const BOOK_TO_CAM = 0.55;
 
 // ---------- 利き手（本人と同じ左利き。v36） ----------
 // 書く・キーボードで先に動く・パズルを触るのは左手。計器の腕時計は右手首（開始・完了の光の輪と星も右手首から）。
@@ -314,7 +319,7 @@ function posePuzzle(u, ctx) {
   p.R.low = lerpArr(V(0.3, 0.25, 1), aim, 0.7);
   p.L.up = V(0.25, -0.8, 0.4);
   p.L.low = V(-0.25, -0.05, 1);
-  p.head = [0.18, ctx.puzzleYaw * 0.5, 0];
+  p.head = [0.18, (ctx.puzzleYaw || 0) * 0.5, 0];   // v44：かけらが見える前（始めの 0.6 秒）は向きがまだない
   p.curlR = 0.55;
   return { pose: p, w: envelope(u, ACTIONS.puzzle, 1.0, 1.4) };
 }
@@ -628,7 +633,10 @@ export function createMotion(env) {
   watch.add(watchFace);
   const needle = mesh(new T.BoxGeometry(0.002, 0.001, 0.014), new T.MeshBasicMaterial({ color: 0xffc070 }), 0, 0.0052, 0.004);
   watch.add(needle);
-  M.props.watch = { group: watch, face: watchFace };
+  M.props.watch = { group: watch, face: watchFace, needle: needle };
+  M.props.write.paper = paper;
+  M.props.write.ink = ink;
+  M.props.write.well = well;
 
   // ---- v37：本（ベッドで読む。左手で持つ。背表紙を軸に開く） ----
   const book = new T.Group();
@@ -735,7 +743,9 @@ export function createMotion(env) {
     const k = 1 - Math.exp(-dt * 11);
     Object.keys(targets).forEach((name) => {
       const b = M.rig.bone(name);
-      if (b) b.quaternion.slerp(targets[name], k);
+      const q = targets[name];
+      // v44：数でない向き（NaN）は使わない。一度骨に入ると戻らず、頭や腕が消えたままになる
+      if (b && q && isFinite(q.x) && isFinite(q.y) && isFinite(q.z) && isFinite(q.w)) b.quaternion.slerp(q, k);
     });
     // 指を軽く曲げる（.vrm だけ。仮のキャラには指がない）
     if (M.rig.isVrm) {
@@ -1129,9 +1139,31 @@ export function createMotion(env) {
     M.bookOpen += ((wantOpen ? 1 : 0) - M.bookOpen) * Math.min(1, dt * 2.2);
     if (wantOpen && !B.group.visible) M.bookOpen = Math.max(M.bookOpen, 0.02);
     B.group.visible = wantOpen || M.bookOpen > 0.05;
-    const ang = (1 - M.bookOpen) * 1.45;   // 0 で見開き、1.45 で閉じる
-    B.left.rotation.y = ang;
-    B.right.rotation.y = -ang;
+    // v44：背表紙（Z）を軸に閉じる（v37 までは Y 軸で回していて、閉じずに横へ開いていた）。
+    //   開いたときも平らにせず、少し閉じた V 字（片側 BOOK_V）。閉じると両側が立って重なる
+    const ang = BOOK_V + (1 - M.bookOpen) * (Math.PI / 2 - BOOK_V);
+    B.left.rotation.set(0, 0, ang);
+    B.right.rotation.set(0, 0, -ang);
+    // v44：ページ（+Y）を、キャラの顔といつものカメラのあいだへ向ける。背表紙は体の上下にそろえる
+    if (B.group.visible && B.group.parent && ctx && ctx.camPos && M.rig) {
+      const head = M.rig.bone('head'), hips = M.rig.bone('hips');
+      if (head && hips) {
+      B.group.parent.updateWorldMatrix(true, false);
+      const bp = B.group.getWorldPosition(new T.Vector3());
+      const hp = head.getWorldPosition(new T.Vector3());
+      const toHead = hp.clone().sub(bp).normalize();
+      const toCam = ctx.camPos.clone().sub(bp).normalize();
+      const n = toHead.multiplyScalar(1 - BOOK_TO_CAM).add(toCam.multiplyScalar(BOOK_TO_CAM)).normalize();
+      const up = hp.clone().sub(hips.getWorldPosition(new T.Vector3())).normalize();
+      const z = up.sub(n.clone().multiplyScalar(up.dot(n)));
+      if (z.lengthSq() > 1e-6) {
+        z.normalize();
+        const x = new T.Vector3().crossVectors(n, z);
+        const qw = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, n, z));
+        B.group.quaternion.copy(B.group.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(qw));
+      }
+      }
+    }
 
     // 光の粒
     const Pa = M.particles;
@@ -1154,7 +1186,7 @@ export function createMotion(env) {
       return true;
     });
     // 腕の計器時計の針（ゆっくり回る）
-    needle.rotation.y = -t * 0.8;
+    M.props.watch.needle.rotation.y = -t * 0.8;
   }
 
   // パズル：右手がいま動かしているかけら
@@ -1236,6 +1268,12 @@ export function createMotion(env) {
     const penSide = LEFT_HANDED ? 'left' : 'right';
     const wb = rig.bone(watchSide + 'Hand');
     const pb = rig.bone(penSide + 'Hand');
+    // v44：ピアス（左耳。頭の骨から見た耳たぶのおおよその位置。キャラの左が +X）
+    const hb = rig.bone('head');
+    if (hb && M.earring) {
+      hb.add(M.earring);
+      M.earring.position.set(EAR[0], EAR[1], EAR[2]);
+    }
     if (wb) {
       const s = watchSide === 'left' ? 1 : -1;
       wb.add(M.props.watch.group);
@@ -1270,8 +1308,96 @@ export function createMotion(env) {
     const near = (p) => (p && lh && rh ? (p.distanceTo(lh) < p.distanceTo(rh) ? 'left' : 'right') : null);
     return { left: LEFT_HANDED, watch: w ? (w.userData.hand || parentName(w)) : null, quill: q ? (q.userData.hand || parentName(q)) : null, quillNear: near(qp), watchNear: near(wp(w)) };
   }
+  // ---------- v44：段階5の Blender の形（.glb）を仮の小物と入れ替える（room3d.js の applyModels から） ----------
+  // scene が null なら仮の形に戻す。入れ替えられたら true
+  const swapped = {};
+  function soloMat(o) {
+    const m = o && (o.isMesh ? o : o.getObjectByProperty('isMesh', true));
+    if (!m) return null;
+    // 光らせたり透かしたりする部品は、材質を形ごとに別にする（輪郭線の材質は外す）
+    m.material = (Array.isArray(m.material) ? m.material[0] : m.material).clone();
+    return m;
+  }
+  function hideKids(g, keep) {
+    g.children.forEach((c) => { if (!c.userData.glb && !c.isLight && (keep || []).indexOf(c) < 0) { c.userData.wasVisible = c.visible; c.visible = false; } });
+  }
+  function showKids(g) {
+    g.children.slice().forEach((c) => { if (c.userData.glb) { g.remove(c); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); } });
+    g.children.forEach((c) => { if (c.userData.wasVisible !== undefined) { c.visible = c.userData.wasVisible; delete c.userData.wasVisible; } });
+  }
+  function holderOf(scene) {
+    const h = new T.Group();
+    h.userData.glb = true;
+    h.add(scene);
+    return h;
+  }
+  function setModel(name, scene) {
+    const P = M.props;
+    if (swapped[name]) { swapped[name](); delete swapped[name]; }
+    if (!scene) return true;
+    scene.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+    if (name === 'inkwell') {
+      hideKids(P.write.well);
+      P.write.well.add(holderOf(scene));
+      swapped[name] = () => showKids(P.write.well);
+    } else if (name === 'quill') {
+      hideKids(P.write.quill);
+      P.write.quill.add(holderOf(scene));
+      swapped[name] = () => showKids(P.write.quill);
+    } else if (name === 'parchment') {
+      // 紙の板は横に寝かせてある（rotation.x = -π/2）。.glb は上が +Y なので、紙の中で起こし直す。文字は巻いた紙の上に浮かせる
+      const h = holderOf(scene);
+      h.rotation.x = Math.PI / 2;
+      P.write.paper.add(h);
+      P.write.paper.material.visible = false;
+      P.write.ink.position.z = 0.006;
+      swapped[name] = () => { showKids(P.write.paper); P.write.paper.material.visible = true; P.write.ink.position.z = 0.001; };
+    } else if (name === 'watch') {
+      const w = P.watch;
+      const was = { face: w.face, needle: w.needle };
+      hideKids(w.group);
+      w.group.add(holderOf(scene));
+      const face = soloMat(scene.getObjectByName('watch_face'));
+      const needle = scene.getObjectByName('watch_needle');
+      if (face) w.face = face;
+      if (needle) w.needle = needle;
+      swapped[name] = () => { showKids(w.group); w.face = was.face; w.needle = was.needle; };
+    } else if (name === 'puzzle') {
+      // かけら6つの形と材質を入れ替える。組み上がりの場所は .glb の並び（真ん中を原点に）、向きはそのまま
+      const Z = M.puzzle;
+      const was = Z.shards.map((s) => ({ g: s.geometry, m: s.material, slot: s.userData.slot, rot: s.userData.slotRot }));
+      const c = new T.Vector3(0, 0.07, 0);
+      let n = 0;
+      Z.shards.forEach((s, i) => {
+        const o = scene.getObjectByName('puzzle_shard_' + i);
+        const m = soloMat(o);
+        if (!m) return;
+        n++;
+        s.geometry = m.geometry;
+        s.material = m.material;
+        s.material.transparent = true;
+        if (s.material.emissive) s.material.emissive.setHex(COLORS.cyan);   // そろうと水色に光る
+        s.userData.slot = o.position.clone().sub(c);
+        s.userData.slotRot = new T.Euler(0, 0, 0);
+      });
+      if (!n) return false;
+      swapped[name] = () => Z.shards.forEach((s, i) => {
+        s.geometry.dispose();
+        s.geometry = was[i].g; s.material = was[i].m; s.userData.slot = was[i].slot; s.userData.slotRot = was[i].rot;
+      });
+    } else if (name === 'earring') {
+      const h = holderOf(scene);
+      M.earring = h;
+      const hb = M.rig && M.rig.bone('head');
+      if (hb) { hb.add(h); h.position.set(EAR[0], EAR[1], EAR[2]); }
+      swapped[name] = () => { if (h.parent) h.parent.remove(h); M.earring = null; };
+    } else return false;
+    return true;
+  }
+
   return {
     setRig: setRig,
+    setModel: setModel,
     update: update,
     play: play,
     tap: () => play('glance'),
@@ -1279,6 +1405,8 @@ export function createMotion(env) {
     timerReady: () => M.timerReady,
     // v43：表情の重み（room3d.js が .vrm の happy・relaxed に入れる）
     expression: () => M.expr,
+    // v44：読んでいる本（目線を向ける先。読んでいないときは null）
+    book: () => (M.props.book.group.visible && M.bookOpen > 0.5 ? M.props.book.group : null),
     // v43：いま何をしているか（作業の小さな音を鳴らす room3d.js の workSounds 用。軽い）
     activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
     // v43：左手（ドラゴンがのぞき込む先）

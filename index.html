@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v43" />
-    <link rel="stylesheet" href="./style.css?v=43" />
-    <link rel="stylesheet" href="./camp.css?v=43" />
-    <link rel="stylesheet" href="./room.css?v=43" />
+    <meta name="fg-build" content="v44" />
+    <link rel="stylesheet" href="./style.css?v=44" />
+    <link rel="stylesheet" href="./camp.css?v=44" />
+    <link rel="stylesheet" href="./room.css?v=44" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,12 +29,12 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=43"></script>
-    <script src="./lines.js?v=43" defer></script>
-    <script src="./stage.js?v=43" defer></script>
-    <script src="./roomsound.js?v=43" defer></script>
-    <script src="./wardrobe.js?v=43" defer></script>
-    <script src="./app.js?v=43" defer></script>
+    <script src="./config.js?v=44"></script>
+    <script src="./lines.js?v=44" defer></script>
+    <script src="./stage.js?v=44" defer></script>
+    <script src="./roomsound.js?v=44" defer></script>
+    <script src="./wardrobe.js?v=44" defer></script>
+    <script src="./app.js?v=44" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -444,6 +444,18 @@
           </button>
         </div>
 
+        <!-- v44：窓の外の環境音のクレジット（CC BY の4つ。音のファイルはリポジトリに置かず、端末に取り込んだものを鳴らす） -->
+        <details id="credits-details" class="settings-details credits-details">
+          <summary>クレジット（窓の外の環境音）</summary>
+          <ul class="credits-list">
+            <li>「Heavy Rain in the Night on Roof and Window」Erbsland-Music（<a href="https://freesound.org/people/Erbsland-Music/sounds/184627/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+            <li>「Rain and Thunder Loop」DoKashiteru（OpenGameArt.org）<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></li>
+            <li>「WinterSolsticeNight.wav」daveincamas（<a href="https://freesound.org/people/daveincamas/sounds/65247/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+            <li>「ContinuousHighWindLoop.wav」zimbot（<a href="https://freesound.org/people/zimbot/sounds/350678/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+          </ul>
+          <p class="credits-note">Freesound の音は短く切り（長いものは45秒）、つなぎ目を重ねて繰り返せるようにしました。OpenGameArt.org の音は、つなぎ目を少し重ねて繰り返しています。どれも音の大きさをそろえ、wav に変えて使っています。ほかの環境音（Kinoton・vdr3・dhallcomposer の Freesound の音、alxl の OpenGameArt.org の「Rain on Window Loop」）は CC0 です。</p>
+        </details>
+
         <details class="settings-details">
           <summary>接続設定の上書き（開発・検証用）</summary>
           <form id="settings-form" class="form-stack" style="margin-top: 10px;">
@@ -464,7 +476,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v43</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v44</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

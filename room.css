@@ -349,6 +349,24 @@ body.fg-room.tab-now.home-live #notice-banner {
   }
 }
 
+/* v44：スマホの横画面（上下が狭い）。右端の列を少し小さく詰めて、右上の おやすみ・一時停止 の下から並べる */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root {
+    --room-btn: 44px;
+  }
+  .room-side {
+    top: calc(var(--safe-t) + 62px);
+    transform: none;
+    gap: 6px;
+  }
+  .room-side-item {
+    gap: 1px;
+  }
+  .room-label {
+    font-size: 10px;
+  }
+}
+
 /* ---------- v36：キャラの吹き出し（位置は app.js がキャラの頭の上に合わせる） ---------- */
 .room-bubble {
   --tail-x: 50%;

@@ -5,12 +5,16 @@
 // ・iPhone は最初のタップまで鳴らせないので、最初のタップで音を使える状態にする
 // ・チャイムはファイルを使わず、その場で作る柔らかい2音（ホログラムが出るとき・消えるとき）
 // ・v43：作業の小さな音（キーを打つ・ペンで書く・ページをめくる）。これもファイルなしでその場で作る（ごく小さく。WORK_SCALE）
+// ・v44：窓の外の環境音（取り込んだ amb_*:1 の8つ。room3d.js が天気と時間帯で1つ選ぶ）。つなぎ目なく繰り返す。曲と同じ決まりで止める（AMB_SCALE）
 'use strict';
 
 (function () {
   const BGM_SCALE = 0.25;
   const CHIME_SCALE = 0.35;
   const WORK_SCALE = 0.1;
+  const AMB_SCALE = 0.3;
+  // 小雨と雷雨がまだ取り込まれていないときは大雨で代える（ほかはなければ鳴らさない）
+  const AMB_FALLBACK = { light_rain: 'heavy_rain', thunder: 'heavy_rain' };
   const FADE_SEC = 1.2;
 
   const snd = {
@@ -266,13 +270,82 @@
     return snd.unlocked && snd.wantBgm && allowed();
   }
 
+  // ---------- v44：窓の外の環境音 ----------
+  const amb = { want: null, key: null, src: null, gain: null, buffers: {}, loading: null };
+
+  function ambBuffer(name) {
+    if (amb.buffers[name] !== undefined) return Promise.resolve(amb.buffers[name]);
+    const ctx = ensureCtx();
+    if (!ctx || !window.FGAssets) return Promise.resolve(null);
+    return window.FGAssets.get('amb_' + name + ':1').then((rec) => {
+      if (!rec || !rec.blob) return null;
+      return rec.blob.arrayBuffer().then((ab) => new Promise((resolve) => {
+        // 古い Safari は Promise を返さないので、コールバックの形で
+        ctx.decodeAudioData(ab, resolve, () => resolve(null));
+      }));
+    }).catch(() => null).then((buf) => { amb.buffers[name] = buf; return buf; });
+  }
+
+  function ambStop(fade) {
+    const ctx = snd.ctx;
+    if (!amb.src || !ctx) { amb.key = null; return; }
+    const src = amb.src, g = amb.gain, t = ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.linearRampToValueAtTime(0, t + (fade ? FADE_SEC : 0.05));
+    try { src.stop(t + (fade ? FADE_SEC : 0.05) + 0.05); } catch (e) {}
+    amb.src = null;
+    amb.gain = null;
+    amb.key = null;
+  }
+
+  function ambUpdate() {
+    if (!shouldPlay() || !amb.want) { ambStop(true); return; }
+    const ctx = ensureCtx();
+    if (!ctx || ctx.state !== 'running') return;
+    if (amb.key === amb.want && amb.gain) {
+      // 音量だけ合わせる
+      amb.gain.gain.setTargetAtTime(settings().vol * AMB_SCALE, ctx.currentTime, 0.2);
+      return;
+    }
+    if (amb.loading) return;
+    const want = amb.want;
+    amb.loading = ambBuffer(want).then((buf) => {
+      if (buf) return { name: want, buf: buf };
+      const alt = AMB_FALLBACK[want];
+      return alt ? ambBuffer(alt).then((b2) => ({ name: alt, buf: b2 })) : { name: want, buf: null };
+    }).then((r) => {
+      amb.loading = null;
+      if (amb.want !== want || !shouldPlay()) { ambUpdate(); return; }
+      ambStop(true);
+      if (!r.buf) { amb.key = want; return; }
+      const src = ctx.createBufferSource();
+      src.buffer = r.buf;
+      src.loop = true;
+      const g = ctx.createGain();
+      const t = ctx.currentTime;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(settings().vol * AMB_SCALE, t + FADE_SEC * 2);
+      src.connect(g);
+      g.connect(ctx.destination);
+      src.start(t, Math.random() * Math.max(0, r.buf.duration - 1));   // 毎回同じ所から始まらないように
+      amb.src = src;
+      amb.gain = g;
+      amb.key = want;
+      amb.played = r.name;
+    });
+  }
+
   // 決まりが変わるたびに呼ぶ（音オンオフ・音量・鳴らさない理由・見え隠れ・場面）
   function refresh() {
     if (shouldPlay()) playBgm();
     else pauseBgm();
+    ambUpdate();
   }
 
   window.addEventListener('fg-quiet', refresh);
+  // v44：素材を取り込み直したら、環境音を読み直す
+  window.addEventListener('fg-assets-changed', () => { amb.buffers = {}; ambStop(false); ambUpdate(); });
   document.addEventListener('visibilitychange', refresh);
 
   window.FGSound = {
@@ -293,8 +366,24 @@
       snd.playing = false;
       refresh();
     },
+    // v44：窓の外の環境音（clear_day・clear_night・cloudy・light_rain・heavy_rain・thunder・snow・wind。null で止める）
+    setAmbience: (name) => {
+      if (name === amb.want) return;
+      amb.want = name || null;
+      ambUpdate();
+    },
+    // 環境音を取り込み直したとき
+    reloadAmbience: () => {
+      amb.buffers = {};
+      ambStop(false);
+      ambUpdate();
+    },
     // 確認用（テスト）
     state: () => ({
+      ambWant: amb.want,
+      ambKey: amb.key,
+      ambPlayed: amb.src ? amb.played : null,
+      ambVolume: amb.gain ? +amb.gain.gain.value.toFixed(3) : 0,
       unlocked: snd.unlocked,
       playing: snd.playing,
       tracks: snd.tracks.slice(),
