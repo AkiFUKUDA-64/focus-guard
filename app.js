@@ -5226,8 +5226,16 @@
     if (!V || !$('voice-on')) return;
     const st = V.settings();
     $('voice-on').checked = Boolean(st.on);
-    $('voice-name').value = st.voice;
     const S = V.status();
+    // 取り込んだ声（add-voice で足した声）の名前も選べるように、モデルの声の一覧で選択肢を作り直す
+    const names = (S.voices && S.voices.length ? S.voices : ['yamato', 'mio']).slice();
+    if (names.indexOf(st.voice) < 0) names.push(st.voice);
+    const sel = $('voice-name');
+    if (sel.getAttribute('data-names') !== names.join(',')) {
+      sel.innerHTML = names.map((n) => '<option value="' + escHtml(n) + '">' + escHtml(n) + '</option>').join('');
+      sel.setAttribute('data-names', names.join(','));
+    }
+    sel.value = st.voice;
     let t = VOICE_STATE_TEXT[S.state] || S.state;
     if (S.state === 'loading' && S.progress) t += '（' + Math.round(S.progress * 100) + '%）';
     if (S.reason && VOICE_REASON_TEXT[S.reason]) t += '：' + VOICE_REASON_TEXT[S.reason];
