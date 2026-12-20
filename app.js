@@ -2878,6 +2878,7 @@
       if (phase === 'work') { const life = window.FGMood.lifePose(running); if (life) d.life = life; }
     }
     if (window.FGMemory && model.isToday) window.FGMemory.tick(moodCtx(phase, running, model));   // v46 段階3
+    if (window.FGFinish && model.isToday) window.FGFinish.tick(moodCtx(phase, running, model));   // v46 段階4
     // v37：着替え（普段着はその日の1着。寝間着はベッドへ行った晩に1着使う。朝は前の晩の寝間着のまま）
     const W = window.FGWardrobe;
     if (W) {

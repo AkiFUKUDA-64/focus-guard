@@ -331,6 +331,7 @@
     }
     extra.querySelectorAll('[data-flag]').forEach((c) => { c.checked = s[c.getAttribute('data-flag')] !== false; });
     if (window.FGMemory && window.FGMemory.renderSettings) window.FGMemory.renderSettings(extra.querySelector('.voice-extra-more'));
+    if (window.FGFinish && window.FGFinish.mount) window.FGFinish.mount(extra);   // 段階4：気持ちの地図を直す
   }
 
   window.FGMood = {

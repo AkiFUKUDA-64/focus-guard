@@ -46,7 +46,10 @@ export const ACTIONS = {
   goggles: 7,     // ゴーグルをいじる（右手）
   // v46 段階2：気持ちの変わり目の動き（mood.js が FGRoom.soft で出す）
   yawn: 3.4,      // あくび（眠そうへ入ったとき。左手で口をおおう）
-  doubletake: 2.8 // 二度見してから上を見る（作業から離れて戻ってきたとき）
+  doubletake: 2.8, // 二度見してから上を見る（作業から離れて戻ってきたとき）
+  // v46 段階4：まれな動き（疲れ・眠さで出やすい。finish.js が FGRoom.soft で出す）
+  rubeyes: 3.2,   // 目をこする（両手）
+  neckroll: 3.8   // 首を回す
 };
 // v46 段階2：生活のブロックの動き（作業中の形の代わり。kind.js の種類から app.js が d.life に入れる）
 //   tea 食事（お茶を飲む）・ready 朝の支度（窓を見る・ときどき伸び）・relax 入浴（もたれてくつろぐ）・fold 家事（たたむ）・view 移動・自由（景色を見る）
@@ -442,6 +445,33 @@ function poseDoubletake(u, ctx) {
   p.neck = [0.06 - 0.06 * up, yaw * 0.25 * k, 0];
   p.spine = [0.06 - 0.06 * k, 0, 0];
   return { pose: p, w: envelope(u, ACTIONS.doubletake, 0.12, 0.4) };
+}
+
+// ---------- v46 段階4：まれな動き（左利きの形で書く。鏡にしない） ----------
+// 目をこする：両手を目もとへ（頬杖の腕の形をもとに）、指の背で小さく回す。頭は少し下へ
+function poseRubeyes(u) {
+  const p = poseRest();
+  const e = smooth01((u - 0.2) / 0.7) * (1 - smooth01((u - 2.3) / 0.7));
+  const rub = Math.sin(u * 9) * 0.05 * e;
+  p.head = [0.1 + 0.14 * e, 0, 0];
+  p.neck = [0.06 + 0.04 * e, 0, 0];
+  p.L.up = lerpArr(p.L.up, V(0.15, -0.6, 0.62), e);
+  p.L.low = lerpArr(p.L.low, V(-0.3 + rub, 0.95, 0.08), e);
+  p.R.up = lerpArr(p.R.up, V(-0.15, -0.6, 0.62), e);
+  p.R.low = lerpArr(p.R.low, V(0.3 - rub, 0.95, 0.08), e);
+  p.L.hand = [0, 0, -0.4 * e]; p.R.hand = [0, 0, 0.4 * e];
+  p.curlL = 0.25 + 0.4 * e; p.curlR = 0.25 + 0.4 * e;
+  return { pose: p, w: envelope(u, ACTIONS.rubeyes, 0.5, 0.7) };
+}
+// 首を回す：頭をゆっくり一周（前→右→後ろ→左）。肩は少し落とす
+function poseNeckroll(u) {
+  const p = poseRest();
+  const e = envelope(u, ACTIONS.neckroll, 0.6, 0.6);
+  const ang = smooth01((u - 0.4) / 3.0) * Math.PI * 2;
+  p.head = [0.1 + 0.26 * Math.cos(ang) * e, 0, 0.3 * Math.sin(ang) * e];
+  p.neck = [0.06 + 0.08 * Math.cos(ang) * e, 0, 0.1 * Math.sin(ang) * e];
+  p.chest = [0.04 - 0.02 * e, 0, 0];
+  return { pose: p, w: e };
 }
 
 // ---------- v46 段階2：生活のブロックの形（毎コマの基本の形。左利きの形で書く） ----------
@@ -1290,6 +1320,8 @@ export function createMotion(env) {
       else if (a.name === 'goggles') r = poseGoggles(a.u, ctx);
       else if (a.name === 'yawn') r = poseYawn(a.u);
       else if (a.name === 'doubletake') r = poseDoubletake(a.u, ctx);
+      else if (a.name === 'rubeyes') r = poseRubeyes(a.u);
+      else if (a.name === 'neckroll') r = poseNeckroll(a.u);
       if (r) pose = blendPose(base, r.pose, r.w);
       actionEffects(a, ctx);
       if (a.u >= dur) {
@@ -1369,6 +1401,8 @@ export function createMotion(env) {
     let yawnMouth = 0;
     if (A && A.name === 'yawn') { const e = envelope(A.u, ACTIONS.yawn, 0.7, 0.8); closed = Math.max(closed, e * 0.9); yawnMouth = e; happy = 0; }
     if (A && A.name === 'doubletake') happy = Math.max(happy, 0.5 * smooth01((A.u - 1.6) / 0.4) * envelope(A.u, ACTIONS.doubletake, 0.2, 0.4));
+    if (A && A.name === 'rubeyes') closed = Math.max(closed, envelope(A.u, ACTIONS.rubeyes, 0.5, 0.6));
+    if (A && A.name === 'neckroll') { closed = Math.max(closed, 0.7 * envelope(A.u, ACTIONS.neckroll, 0.6, 0.6)); relaxed = Math.max(relaxed, 0.3); }
     M.expr.yawn = yawnMouth;
     M.expr.closed = (M.expr.closed || 0) + (closed - (M.expr.closed || 0)) * Math.min(1, dt * 6);
     M.expr.happy += (happy - M.expr.happy) * Math.min(1, dt * 6);

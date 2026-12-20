@@ -3219,10 +3219,10 @@ window.FGRoom = {
   update: update,
   event: event,
   // v46 段階2：ほかの動きをしていないときだけ出す動き（あくび・二度見など。出せたら true）
-  soft: (name) => {
+  soft: (name, opt) => {
     const Mm = R.motion && R.motion._M;
-    if (!Mm || Mm.act || Mm.overlay || Mm.gest || !R.started) return false;
-    R.motion.play(name);
+    if (!Mm || Mm.act || Mm.overlay || Mm.gest || !R.started || R.charAt !== 'desk') return false;
+    R.motion.play(name, opt);
     R.fastUntil = Math.max(R.fastUntil || 0, performance.now() + 4000);
     if (!R.raf) frame(performance.now(), true);
     return true;

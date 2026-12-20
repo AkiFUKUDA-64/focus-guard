@@ -27,6 +27,7 @@ const SHELL_ASSETS = [
   './emotion.js?v=46',
   './mood.js?v=46',
   './memory.js?v=46',
+  './finish.js?v=46',
   './voice.js?v=46',
   './voice-worker.js?v=46',
   // v34：3D のライブラリ（vendor/。電波がなくても3Dが出るように最初に入れておく）

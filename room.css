@@ -807,3 +807,10 @@ body.fg-room #assets-modal .modal-panel {
 .voice-settings .voice-map { width: 100%; max-width: 320px; aspect-ratio: 1; display: block; margin: 6px 0; border-radius: 8px; background: rgba(0,0,0,.25); touch-action: none; }
 .voice-settings .voice-meter { font-size: 12px; margin: 2px 0; }
 .voice-settings .voice-flags label { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 13px; }
+/* v46 段階4：気持ちの地図を直す（finish.js） */
+.voice-settings .voice-zone-maps { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.voice-settings .voice-zone-maps canvas { width: calc(50% - 3px); max-width: 200px; aspect-ratio: 1; border-radius: 8px; background: rgba(0,0,0,.3); touch-action: none; }
+.voice-settings .voice-zone-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+.voice-settings .voice-zone-row .field-input { flex: 1 1 120px; min-width: 0; }
+.voice-settings .voice-zone-json { width: 100%; font-family: monospace; font-size: 11px; }
+.voice-settings .voice-memory p { margin: 2px 0; }
