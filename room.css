@@ -111,15 +111,15 @@ body.fg-room .room-ui > .room-cards > .room-holo {
   pointer-events: none;
 }
 
+/* v45.1：iPhone の Safari は 3D の絵の上で mix-blend-mode（multiply・screen）を混ぜずに、ただの板として描く。
+   v45 は暗い紫の明るさの板（g-lift）が部屋を丸ごと隠した。混ぜる指定はやめて、薄く透ける板だけにする */
 .room-grade .g-tint {
   background: var(--g-tint, #fff);
-  mix-blend-mode: multiply;
-  opacity: var(--g-tint-k, 0);
+  opacity: calc(var(--g-tint-k, 0) * 0.6);
 }
 
 .room-grade .g-lift {
-  background: var(--g-lift, #000);
-  mix-blend-mode: screen;
+  display: none;
 }
 
 .room-grade .g-vig {
@@ -130,7 +130,6 @@ body.fg-room .room-ui > .room-cards > .room-holo {
 .room-grade .g-dots {
   background-image: radial-gradient(circle, rgba(40, 24, 64, 0.55) 1.1px, rgba(0, 0, 0, 0) 1.7px);
   background-size: 7px 7px;
-  mix-blend-mode: multiply;
   opacity: 0.28;
   -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 1) 100%);
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 1) 100%);
