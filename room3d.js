@@ -70,7 +70,8 @@ const LAYOUT = {
   wallZ: -1.55,                  // キャラの後ろの壁（カメラと向かい合う）
   window: { x: 1.445, y: 2.0785, w: 3.12, h: 2.383 },   // v45：床から高い縦長の窓（縦の桟4本。下の端は机の少し上）
   // v45：L字の机（ワールドの座標。[x0, x1, z0, z1]）。窓に沿った長い板と、キャラの前へのびる細い板。ベッド（x 1.8〜）の手前で切る
-  ldesk: { long: [-1.8, 1.7, -1.55, -0.734], narrow: [-0.801, -0.351, -0.734, 1.077] },
+  // 2026-12-20 本人：窓側の板の左に伸びた分は切ってL字に（長い板の左端＝細い板の外側。T字だったときは -1.8）
+  ldesk: { long: [-0.801, 1.7, -1.55, -0.734], narrow: [-0.801, -0.351, -0.734, 1.077] },
   // 以下は机の上の物。キャラから見た位置 [左(+)/右(-), 0, 前(+)/後ろ(-)]
   desk: { x: 0.63, z: 0.54, w: 1.8, d: 0.45 },   // v45：キャラの前の細い机（タイマー装置をこの上に収める）
   timer: [0.5, 0, 0.22],         // ホログラムのタイマー装置・横画面（机の手前右の角。キャラの体に重ならない所）
@@ -184,7 +185,8 @@ function pickQuality() {
 const SKY = {
   morning: { top: '#8fbfe6', bottom: '#f5d6ae', tree: '#3e6a4b', far: '#6f9a86', light: 0xffe2c0, sun: 0.9, amb: 0.55 },
   day:     { top: '#5ea7e3', bottom: '#cfe7f5', tree: '#3b7444', far: '#7fae8a', light: 0xfff4e0, sun: 1.1, amb: 0.65 },
-  evening: { top: '#39457a', bottom: '#f0955a', tree: '#2c3a2d', far: '#5d5a5e', light: 0xffb27a, sun: 0.7, amb: 0.45 },
+  // v45：夕方は見本（構図_斜め9_案_夕方）に寄せた（本人「見本に寄せて」）。空の上も夕焼けの色（前は青 #39457a）
+  evening: { top: '#c9706a', bottom: '#f7a45a', tree: '#3a3a2a', far: '#9a6a62', light: 0xffa070, sun: 0.7, amb: 0.45 },
   night:   { top: '#0a0f2c', bottom: '#1c2a4e', tree: '#0d1915', far: '#18263a', light: 0x6f86c8, sun: 0.18, amb: 0.28 }
 };
 // v41：部屋が暗すぎた（壁がほぼ黒・顔が影に沈む）。机の場面と、ベッドで本を読むあいだだけ足す明るさ。
@@ -203,7 +205,8 @@ const LIFT = {
 const LIGHT45 = {
   morning: { sun: [1, 0.86, 0.7], sunI: 2.4, sunY: 1.4, sky: [0.95, 0.92, 1.0], bounce: [0.72, 0.6, 0.72], ambI: 1.2, fillI: 0.35, lampI: 0, rim: [1, 0.8, 0.62], exp: 1.08, lift: [24, 19, 28], tint: [1.05, 0.96, 0.86], tintK: 0.12, bloom: 0.4, patch: 0.6 },
   day:     { sun: [1, 0.98, 0.94], sunI: 2.8, sunY: 3.2, sky: [0.82, 0.9, 1.0], bounce: [0.5, 0.52, 0.8], ambI: 1.3, fillI: 0.4, lampI: 0, rim: [0.85, 0.95, 1.0], exp: 1.08, lift: [20, 22, 43], tint: [1, 1, 1], tintK: 0, bloom: 0.35, patch: 1 },
-  evening: { sun: [1, 0.5, 0.32], sunI: 2.6, sunY: 1.2, sky: [0.9, 0.5, 0.55], bounce: [0.7, 0.35, 0.5], ambI: 1.0, fillI: 0.3, lampI: 1.0, rim: [1, 0.5, 0.35], exp: 1.04, lift: [30, 11, 24], tint: [1.12, 0.72, 0.62], tintK: 0.175, bloom: 0.45, patch: 0 },
+  // v45：夕方は見本に寄せて、窓からの光（sunI 2.6→3.3）・部屋の明るさ（ambI 1.0→1.2・exp 1.04→1.12）・にじみ（bloom 0.45→0.6）を上げた
+  evening: { sun: [1, 0.52, 0.32], sunI: 3.3, sunY: 1.2, sky: [0.95, 0.55, 0.5], bounce: [0.75, 0.4, 0.45], ambI: 1.2, fillI: 0.35, lampI: 1.0, rim: [1, 0.55, 0.35], exp: 1.12, lift: [30, 11, 24], tint: [1.12, 0.72, 0.62], tintK: 0.175, bloom: 0.6, patch: 0 },
   rain:    { sun: [0.7, 0.78, 0.9], sunI: 0.9, sunY: 3.0, sky: [0.72, 0.78, 0.88], bounce: [0.45, 0.5, 0.62], ambI: 1.15, fillI: 0.3, lampI: 0.9, rim: [0.7, 0.8, 0.95], exp: 1.0, lift: [18, 20, 29], tint: [0.88, 0.93, 1.02], tintK: 0.15, bloom: 0.2, patch: 0 },
   night:   { sun: [0.5, 0.6, 1.0], sunI: 0.7, sunY: 2.4, sky: [0.38, 0.45, 0.8], bounce: [0.28, 0.28, 0.55], ambI: 0.9, fillI: 0.15, lampI: 1.4, rim: [0.55, 0.7, 1.0], exp: 1.0, lift: [11, 13, 31], tint: [0.62, 0.72, 1.08], tintK: 0.2, bloom: 0.2, patch: 0 }
 };
@@ -1013,7 +1016,7 @@ function buildDesk() {
     e.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
     g.add(e);
   };
-  edge(L[0], L[3], N[0], L[3]);
+  if (N[0] - L[0] > 0.01) edge(L[0], L[3], N[0], L[3]);
   edge(N[1], L[3], L[1], L[3]);
   edge(N[1], N[2], N[1], N[3]);
   edge(N[0], N[3], N[1], N[3]);
@@ -1857,7 +1860,7 @@ function outsideShade(tod, wt) {
   const s = SKY[tod] || SKY.day;
   const grey = wt === 'cloudy' || wt === 'wind' || isRain(wt) || wt === 'snow';
   const haze = new T.Color(grey ? (tod === 'night' ? '#1d222c' : '#9aa3ad') : s.bottom);
-  const light = { morning: 0.5, day: 0.62, evening: 0.38, night: 0.1 }[tod] * (grey ? 0.75 : 1);
+  const light = { morning: 0.5, day: 0.62, evening: 0.55, night: 0.1 }[tod] * (grey ? 0.75 : 1);   // v45：夕方 0.38 → 0.55（見本に寄せた）
   const tint = new T.Color(s.light);
   O.mats.forEach((m) => {
     const d = m.userData.depth || 0;
