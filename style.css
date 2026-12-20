@@ -1797,3 +1797,18 @@ button:disabled {
 .update-bar.hidden {
   display: none;
 }
+
+/* v44：メニューのクレジット（窓の外の環境音） */
+.credits-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.credits-list li { margin-bottom: 4px; overflow-wrap: anywhere; }
+.credits-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.75;
+}

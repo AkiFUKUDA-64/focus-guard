@@ -20,7 +20,7 @@
   const MANIFEST_VERSION = 1;
 
   // 画面の版（config.js の APP_VERSION・index.html・app.js とそろえる。そろっていなければ app.js が入れ直す）
-  const BUILD = 'v43';
+  const BUILD = 'v44';
 
   // file: 取り込むときのファイル名（拡張子なし）。alias: 同じ素材として受け付ける別名
   // frames: 何コマまで受け付けるか（末尾の数字 _2 _3 … がコマ番号。鳴き声は 1, 2, … が種類）
@@ -47,6 +47,15 @@
     { key: 'lab_room', kind: 'lab', label: '研究所', file: 'lab_room', alias: ['研究所'], frames: 1 },
     // v36：机の場面で流す曲（何曲でも。ファイル名は bgm_曲1.mp3, bgm_曲2.mp3 …。流すのは roomsound.js）
     { key: 'bgm', kind: 'bgm', label: '曲', file: 'bgm_曲', alias: ['bgm'], frames: 12 },
+    // v44：窓の外の環境音（草津の天気と時間帯で1つ選んで小さく流す。流すのは roomsound.js。決まりは曲と同じ）
+    { key: 'amb_clear_day', kind: 'amb', label: '晴れ・昼', file: '環境音_晴昼', alias: ['amb_clear_day'], frames: 1 },
+    { key: 'amb_clear_night', kind: 'amb', label: '晴れ・夜', file: '環境音_晴夜', alias: ['amb_clear_night'], frames: 1 },
+    { key: 'amb_cloudy', kind: 'amb', label: 'くもり', file: '環境音_くもり', alias: ['amb_cloudy'], frames: 1 },
+    { key: 'amb_light_rain', kind: 'amb', label: '小雨', file: '環境音_小雨', alias: ['amb_light_rain'], frames: 1 },
+    { key: 'amb_heavy_rain', kind: 'amb', label: '大雨', file: '環境音_大雨', alias: ['amb_heavy_rain'], frames: 1 },
+    { key: 'amb_thunder', kind: 'amb', label: '雷雨', file: '環境音_雷雨', alias: ['amb_thunder'], frames: 1 },
+    { key: 'amb_snow', kind: 'amb', label: '雪', file: '環境音_雪', alias: ['amb_snow'], frames: 1 },
+    { key: 'amb_wind', kind: 'amb', label: '強風', file: '環境音_強風', alias: ['amb_wind'], frames: 1 },
     // v37：机の場面の窓の外の絵（木だけ。朝・昼・夕方・夜。草津の日の出・日の入りで切り替える。使うのは room3d.js）
     { key: 'win_morning', kind: 'window', label: '朝', file: '窓_朝', alias: ['window_morning'], frames: 1 },
     { key: 'win_day', kind: 'window', label: '昼', file: '窓_昼', alias: ['window_day'], frames: 1 },

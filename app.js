@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v43';
+  const APP_BUILD = 'v44';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -76,6 +76,8 @@
 
     schemaVersion: 2,
     rev: 0,
+    // v44：書き込み（完了・分割など）の始まりと終わりで1つ増やす。読み込みの返事が古くないかを見分ける
+    writeGen: 0,
     blocks: [],
     unplacedCandidates: [],
     dismissedCandidateIds: [],
@@ -798,9 +800,13 @@
       renderAll();
     }
     setRefreshSpin(true);
+    const gen = state.writeGen;
     try {
       const reqArgs = useActiveDate ? {} : { date: state.date };
       const data = await apiCall('getDay', reqArgs);
+      // v44：読み込みのあいだに完了などの書き込みが始まった・終わったら、この返事は書き込みの前の古い中身なので使わない
+      // （ホロタイマーの長押しで終えた作業が、古い返事でもう一度表示され、すぐまた終わる、を防ぐ）
+      if (gen !== state.writeGen && !showSpinner) return;
       state.loading = false;
       state.error = null;
       if (useActiveDate && data.active_date) {
@@ -878,6 +884,7 @@
   async function checkAndRunScheduleSync() {
     if (!isScheduleSyncNeeded()) return;
     state.syncInFlight = true;
+    const gen = state.writeGen;
     try {
       const activeDate = effectiveActiveDate();
       const res = await apiCall('syncDayBlocks', {
@@ -886,7 +893,7 @@
         nowMs: Date.now(),
         dayStartMs: blockStartMs(state.date, 0)
       });
-      if (res.day && (res.started + res.completed > 0)) {
+      if (res.day && (res.started + res.completed > 0) && gen === state.writeGen) {
         applyDayPayload(res.day, res);
         renderAll();
       }
@@ -1043,6 +1050,7 @@
   async function runBusyAction(fn, fallbackErr) {
     if (state.busy) return;
     state.busy = true;
+    state.writeGen++;
     renderBusyButtons();
     try {
       await fn();
@@ -1053,6 +1061,7 @@
       }
     } finally {
       state.busy = false;
+      state.writeGen++;
       renderBusyButtons();
     }
   }
@@ -1144,6 +1153,7 @@
   }
 
   async function doCompleteBlock(block) {
+    if (state.busy) return;   // v44：ほかの書き込みの途中は送らない（仮の「済み」だけが残って、あとの読み込みで戻るのを防ぐ）
     const snap = captureStateSnapshot();
     const optTarget = state.blocks.find((x) => x.id === block.id);
     if (optTarget) {
@@ -2805,6 +2815,11 @@
     el.classList.remove('pressing');
     const blk = state.blocks.find((b) => b.id === id);
     if (!blk || blk.status === 'done') return;
+    if (state.busy) {   // v44：ほかの記録の途中。輪を戻して、もう一度押してもらう
+      el.style.setProperty('--p', '0');
+      showToast('いま記録しています。少ししてからもう一度長押ししてください');
+      return;
+    }
     el.classList.add('ending');
     if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
     doCompleteBlock(blk);
@@ -3086,7 +3101,7 @@
       .then((R) => (R.modelInfo ? R.modelInfo() : null))
       .then((m) => {
         if (!m) return;
-        const LABEL = { dragon: 'ドラゴン', cushion: 'クッション', goggles: 'ゴーグル', chair: '椅子' };
+        const LABEL = { dragon: 'ドラゴン', cushion: 'クッション', goggles: 'ゴーグル', chair: '椅子', blanket_n1: '毛布（寝01）', blanket_n2: '毛布（寝02）', blanket_n3: '毛布（寝03）' };
         const used = m.used.map((n) => LABEL[n] || n);
         const kept = m.names.length - m.used.length;
         $('room-glb-status').textContent = m.names.length
@@ -4191,6 +4206,7 @@
     const reqId = newUuid();
     const payload = Object.assign({ blockId: block.id, date: state.date }, params || {});
     state.busy = true;
+    state.writeGen++;
     renderBusyButtons();
     try {
       const res = await apiCall('splitBlock', payload, Object.assign({ request_id: reqId }, payload));
@@ -4216,6 +4232,7 @@
       }
     } finally {
       state.busy = false;
+      state.writeGen++;
       renderBusyButtons();
     }
   }

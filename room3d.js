@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v43';
+const BUILD = 'v44';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -42,14 +42,15 @@ const CAM = {
   aboveEye: 0.1,          // カメラの高さ＝キャラの目の高さ＋これ（目線より少し上から少し見下ろす）
   aboveEyePortrait: 0.6,  // v43：縦画面はもっと上から見下ろす（机の手前の端が画面の一番下に来る。タイマー装置が机からはみ出さない）
   fovLandscape: 26,       // 横画面の上下の視野角（望遠寄り）
-  portraitWidth: 0.84,    // 小さいほど縦画面の下（机の手前と床）が詰まり、キャラと机が大きくなる    // 縦画面で、キャラの位置で横に見える幅（キャラ＋椅子の背＋左の机とランプの一部）
+  portraitWidth: 1.3,     // v44：1.3（v43 は 0.84）。少し引いて、窓と壁掛け時計、机の手前のドラゴンまで入れる    // 縦画面で、キャラの位置で横に見える幅
   // 目と頭のてっぺんの高さは、キャラ（仮の形・取り込んだ .vrm）から測る（R.fit）
-  headTopFrac: 0.15,      // 頭のてっぺんを画面の上端から何割下に置くか
+  headTopFrac: 0.15,      // 頭のてっぺんを画面の上端から何割下に置くか（横画面）
+  headTopFracPortrait: 0.3,   // v44：縦画面（上に窓と時計が入るぶん、頭を下げる）
   lookXLandscape: -0.04,   // 見る点の横のずれ（プラスでキャラが少し左寄りになる）
   lookXPortrait: 0.06,
   // 角度はそのまま、カメラと見る点を画面の左へ平行移動（机と小物をもっと入れる。キャラは中央より右寄り）
   shiftLandscape: 0,
-  shiftPortrait: -0.13
+  shiftPortrait: -0.05   // v44：-0.05（v43 は -0.13）
 };
 
 const LAYOUT = {
@@ -74,6 +75,17 @@ const LAYOUT = {
   goggles: [0.12, 0, 0.62],      // ゴーグル
   chair: { back: 0.36, w: 0.66, h: 0.76, bottom: 0.5, t: 0.24 }   // 椅子の背（キャラの背中からの距離・幅・高さ・下端の高さ）
 };
+
+// v44：机の上の小物の置き場所を、縦画面と横画面で別に持つ（キャラから見た位置。画面を回すとその場で置き直す）。
+// カメラはどちらもキャラの左斜め前。横は今までどおり。縦はドラゴンとクッションを机の手前左（画面の中）へ、
+// ランプはキャラの右奥（PC のホログラムの画面と重ならない所）、ゴーグルは端から内側へ寄せる
+const PLACE = {
+  landscape: { lamp: LAYOUT.lamp, cushion: LAYOUT.cushion, goggles: LAYOUT.goggles },
+  portrait: { lamp: [-0.95, 0, 0.2], cushion: [0.42, 0, 0.74], goggles: [0.55, 0, 0.45] }
+};
+function place() {
+  return R.placeKey === 'portrait' ? PLACE.portrait : PLACE.landscape;
+}
 
 // キャラから見た位置（左+・前+）をワールドの座標に
 function charLocal(lx, lz) {
@@ -110,8 +122,10 @@ const BED = {
 const BEDCAM = {
   // v38：少し引いて、ベッド全体と手前の机が入る（床も少し見える）。
   // 縦画面：右のボタン列（画面の右端）より左に、ベッドの頭・顔・机・ランプが来る（少し上から見下ろす）
-  landscape: { pos: [2.95, 1.7, 2.1], look: [2.95, 0.6, -0.75], fov: 40 },
-  portrait: { pos: [3.3, 2.5, 3.5], look: [3.15, 0.2, -0.8], width: 3.28 },   // width：見る点の深さで横に見える幅（m）
+  // v44：近づけた（v43 まで landscape pos [2.95, 1.7, 2.1]・look [2.95, 0.6, -0.75]・fov 40 ／ portrait pos [3.3, 2.5, 3.5]・look [3.15, 0.2, -0.8]・width 3.28）。
+  // 横：ベッドの頭の側・丸い机・壁棚が入る。縦：顔と丸い机が右のボタン列より左に来るよう、見る点を頭の側へ
+  landscape: { pos: [3.0, 1.5, 1.0], look: [3.3, 0.6, -1.0], fov: 46 },
+  portrait: { pos: [3.9, 1.7, 1.6], look: [3.7, 0.68, -0.9], width: 1.9 },   // width：見る点の深さで横に見える幅（m）
   moveSec: 3.4                  // 机とベッドの間をカメラが移る秒数
 };
 const BED_PHASES = ['bedtime', 'sleep', 'before'];
@@ -320,16 +334,37 @@ async function removeVrm() {
 
 // ---------- v43：段階5の Blender の形（.glb）を取り込んで、仮の形と入れ替える ----------
 // ・.glb はリポジトリに置かない。設定の「3Dの小物（.glb）の取り込み」で選んだものを、この端末（IndexedDB の glb:名前）にだけ保存する
-// ・ファイルの名前（dragon.glb など）で、どの仮の形と入れ替えるかを決める。いま入れ替えるのは MODEL_SLOTS の4つ。
-//   ほかの名前（desk・lamp・clock・bed・blanketfit など）は保存だけして、次の段階で使う
+// ・ファイルの名前（dragon.glb など）で、どの仮の形と入れ替えるかを決める（MODEL_SLOTS）
+//   毛布は寝間着ごとの blanket_n1〜n3（v44）。前の blanket・blanketfit は使わない
 // ・形は実寸（メートル）・正面は +Z で作ってある。置き場所は仮の形の位置に合わせ、床（または机の面）に下をそろえる
+// ・v44：at が 'origin' のものは、Blender で仮の形と同じ原点に作ってあるので、原点どうしを重ねる（keep：隠さない仮の部品、on：動く部品の付け替え）
 const MODEL_SLOTS = {
   dragon: { label: 'ドラゴン' },
   cushion: { label: 'クッション', floor: () => LAYOUT.deskTop, group: () => R.parts.cushionGroup },
   goggles: { label: 'ゴーグル', floor: () => LAYOUT.deskTop, group: () => R.parts.gogglesGroup },
   // 椅子は座面まである形なので、背もたれの後ろの面を仮の椅子の背の後ろの面にそろえる（backZ：仮の椅子の枠で）
-  chair: { label: '椅子', floor: () => 0, group: () => R.parts.chairGroup, backZ: () => -LAYOUT.chair.t / 2 }
+  chair: { label: '椅子', floor: () => 0, group: () => R.parts.chairGroup, backZ: () => -LAYOUT.chair.t / 2 },
+  desk: { label: '机', at: 'origin', group: () => R.parts.deskGroup },
+  window: { label: '窓枠', at: 'origin', group: () => R.parts.windowGroup, pos: [0, 0, 0.045] },
+  clock: { label: '壁掛け時計', at: 'origin', group: () => R.parts.clockGroup, on: clockGlbOn },
+  lamp: { label: '机のランプ', at: 'origin', group: () => R.parts.lampGroup, on: (s) => lampGlbOn(s, 'lamp', R.parts, ['lampStone', 'lampGlass', 'lampRune']) },
+  // 小さいランプの .glb は 0.72 倍で作ってある。仮の小さいランプのまとまりも 0.72 倍なので、そのぶん戻す
+  bedlamp: { label: '小さいランプ', at: 'origin', group: () => R.parts.bedLamp.group, scale: 1 / 0.72, on: (s) => lampGlbOn(s, 'bedlamp', R.parts.bedLamp, ['stone', 'glass', 'rune']) },
+  shelf: { label: '壁棚', at: 'origin', group: () => R.parts.shelf.group, on: shelfGlbOn },
+  bedtable: { label: '丸い机', at: 'origin', group: () => R.parts.bedTableGroup, keep: () => [R.parts.tableBook] },
+  book: { label: '本', at: 'origin', group: () => R.parts.tableBook },
+  // ベッド：原点は足側の端の床・壁ぎわ（BED.x0, 0, 壁）。背もたれの枕は布団と一緒に動かす（fitBedding）
+  bed: { label: 'ベッド', at: 'origin', group: () => R.parts.bedFrame, pos: () => [BED.x0, 0, LAYOUT.wallZ], on: bedGlbOn },
+  // タイマーの台は何台もあるので、台ごとに写しを付ける（光の柱と表示の板は仮のまま）
+  timer: { label: 'タイマーの台', custom: true },
+  // v44：寝間着ごとの毛布（寝01〜03）。その寝間着の体に布を落として作った形。ワールドの位置で作ってある（ベッドの足側 x=1.8・壁 z=-1.55）。
+  // 眠る形が基本で、読書（上半身を起こす）の形はモーフ（read）。上半身の起こし方（R.bedRecline）に合わせて混ぜる
+  blanket_n1: { label: '毛布（寝01）', blanket: 'n1' },
+  blanket_n2: { label: '毛布（寝02）', blanket: 'n2' },
+  blanket_n3: { label: '毛布（寝03）', blanket: 'n3' }
 };
+// v44：motion3d.js の小物（羊皮紙・羽根ペン・インク壺・腕の計器時計・結晶のパズル・ピアス）は motion3d.js の setModel へ渡す
+const MOTION_MODELS = ['parchment', 'quill', 'inkwell', 'watch', 'puzzle', 'earring'];
 const MODEL_PREFIX = 'glb:';
 
 async function importModels(files) {
@@ -362,7 +397,7 @@ async function removeModels() {
 async function modelInfo() {
   const keys = await idb('readonly', (st) => st.getAllKeys()).catch(() => []);
   const names = (keys || []).map(String).filter((k) => k.indexOf(MODEL_PREFIX) === 0).map((k) => k.slice(MODEL_PREFIX.length)).sort();
-  return { names: names, used: names.filter((n) => MODEL_SLOTS[n]), applied: Object.keys(R.models || {}) };
+  return { names: names, used: names.filter((n) => MODEL_SLOTS[n] || MOTION_MODELS.indexOf(n) >= 0), applied: Object.keys(R.models || {}) };
 }
 
 // 仮の形の中身を隠して、.glb を入れる（外したときは元に戻す）
@@ -387,6 +422,93 @@ function swapOut(group) {
   group.children.slice().forEach((c) => { if (c.userData.glb) { group.remove(c); disposeTree(c); } });
   group.children.forEach((c) => { if (c.userData.wasVisible !== undefined) { c.visible = c.userData.wasVisible; delete c.userData.wasVisible; } });
 }
+// v44：原点どうしを重ねて入れる。明かりと keep の部品は隠さない
+function swapAt(group, model, S) {
+  const T = R.T;
+  const keep = S.keep ? S.keep() : [];
+  group.children.forEach((c) => { if (!c.userData.glb && !c.isLight && keep.indexOf(c) < 0) { c.userData.wasVisible = c.visible; c.visible = false; } });
+  const holder = new T.Group();
+  holder.userData.glb = true;
+  holder.add(model);
+  const pos = typeof S.pos === 'function' ? S.pos() : S.pos;
+  if (pos) holder.position.set(pos[0], pos[1], pos[2]);
+  if (S.scale) holder.scale.setScalar(S.scale);
+  group.add(holder);
+  return holder;
+}
+// 動く部品を .glb の部品に付け替える（戻すときの関数を返す）
+function relink(obj, pairs) {
+  const was = {};
+  Object.keys(pairs).forEach((k) => { if (pairs[k]) { was[k] = obj[k]; obj[k] = pairs[k]; } });
+  return () => Object.assign(obj, was);
+}
+function clockGlbOn(s) {
+  const n = (x) => s.getObjectByName(x);
+  const undo = relink(R.parts, { clockHour: n('clock_hour'), clockMin: n('clock_min'), clockGear: n('clock_gear'), clockHolo: n('clock_holo') });
+  R.clockKey = '';
+  return () => { undo(); R.clockKey = ''; };
+}
+// ランプ：石・ガラス・ルーンの材質を、点ける・消す（setLamp）で変えられるように付け替える。材質は形ごとに別にする
+function lampGlbOn(s, pre, obj, keys) {
+  const n = (x) => {
+    const o = s.getObjectByName(pre + '_' + x);
+    if (!o) return null;
+    const m = o.isMesh ? o : o.getObjectByProperty('isMesh', true);
+    if (m && m.material) m.material = (Array.isArray(m.material) ? m.material[0] : m.material).clone();   // 輪郭線の材質は外す
+    return m || null;
+  };
+  const stone = n('stone');
+  const pairs = {};
+  pairs[keys[0]] = stone;
+  pairs[keys[1]] = n('glass');
+  pairs[keys[2]] = n('rune');
+  return relink(obj, pairs);
+}
+function shelfGlbOn(s) {
+  return relink(R.parts.shelf, { crystal: s.getObjectByName('shelf_crystal'), needle: s.getObjectByName('shelf_needle') });
+}
+// ベッド：背もたれの枕は、布団と同じ座標（ベッドのまとまり）へ移して、仮の枕の代わりに fitBedding で動かす
+function bedGlbOn(s) {
+  const P = R.parts.bedding;
+  const bp = s.getObjectByName('backrest_pillow');
+  if (!P || !bp) return null;
+  bp.parent.remove(bp);
+  bp.userData.glb = true;
+  R.parts.bed.add(bp);
+  const rest0 = P.rest;
+  rest0.visible = false;
+  P.rest = bp;
+  return () => {
+    R.parts.bed.remove(bp);
+    disposeTree(bp);
+    P.rest = rest0;
+    rest0.visible = true;
+  };
+}
+// タイマーの台：台ごとに写しを付ける。光る芯は写しの芯（timer_core）に付け替える
+function timerGlbOn(tm) {
+  const src = R.timerGlb;
+  if (!src || tm.glb) return;
+  const copy = src.clone(true);
+  copy.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+  const core = copy.getObjectByName('timer_core');
+  const cm = core && (core.isMesh ? core : core.getObjectByProperty('isMesh', true));
+  if (cm && cm.material) cm.material = (Array.isArray(cm.material) ? cm.material[0] : cm.material).clone();
+  tm.base.forEach((m) => { m.visible = false; });
+  const holder = new R.T.Group();
+  holder.userData.glb = true;
+  holder.add(copy);
+  tm.group.add(holder);
+  tm.glb = holder;
+  if (cm) tm.core = cm;
+}
+function timerGlbOff(tm) {
+  if (!tm.glb) return;
+  tm.group.remove(tm.glb);
+  tm.glb = null;   // 形と材質は写しの元と共有なので捨てない（元は R.timerGlb を外すときに捨てる）
+  tm.base.forEach((m) => { m.visible = true; });
+  tm.core = tm.core0;
+}
 
 async function applyModels(force) {
   if (R.modelsLoading) return R.modelsLoading;
@@ -399,11 +521,15 @@ async function applyModels(force) {
     Object.keys(R.models).forEach((n) => {
       if (have.has(MODEL_PREFIX + n) && !force) return;
       const M = R.models[n];
-      if (n === 'dragon') dragonModelOff(); else swapOut(MODEL_SLOTS[n].group());
+      if (M.undo) M.undo();
+      if (n === 'dragon') dragonModelOff();
+      else if (n === 'timer') { (R.parts.timers || []).forEach(timerGlbOff); disposeTree(R.timerGlb); R.timerGlb = null; }
+      else if (MODEL_SLOTS[n] && MODEL_SLOTS[n].blanket) blanketGlbOff(MODEL_SLOTS[n].blanket);
+      else if (MOTION_MODELS.indexOf(n) >= 0) { if (R.motion && R.motion.setModel) R.motion.setModel(n, null); }
+      else swapOut(MODEL_SLOTS[n].group());
       delete R.models[n];
-      void M;
     });
-    const todo = Object.keys(MODEL_SLOTS).filter((n) => have.has(MODEL_PREFIX + n) && !R.models[n]);
+    const todo = Object.keys(MODEL_SLOTS).concat(MOTION_MODELS).filter((n) => have.has(MODEL_PREFIX + n) && !R.models[n]);
     if (!todo.length) return;
     const [{ GLTFLoader }, V] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('@pixiv/three-vrm')]);
     for (const n of todo) {
@@ -416,14 +542,34 @@ async function applyModels(force) {
       try {
         const g = await loader.loadAsync(url);
         g.scene.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+        let undo = null;
         if (n === 'dragon') dragonModelOn(g);
-        else {
+        else if (n === 'timer') {
+          // 光る芯（timer_core）は台の原点（床）で作ってあるので、芯の真ん中で大きくなるよう形を動かす
+          const core = g.scene.getObjectByName('timer_core');
+          const cm = core && (core.isMesh ? core : core.getObjectByProperty('isMesh', true));
+          if (cm) {
+            cm.geometry.computeBoundingBox();
+            const c = cm.geometry.boundingBox.getCenter(new T.Vector3());
+            cm.geometry.translate(-c.x, -c.y, -c.z);
+            cm.position.add(c);
+          }
+          R.timerGlb = g.scene;
+          (R.parts.timers || []).forEach(timerGlbOn);
+        } else if (MODEL_SLOTS[n] && MODEL_SLOTS[n].blanket) {
+          blanketGlbOn(MODEL_SLOTS[n].blanket, g.scene);
+        } else if (MOTION_MODELS.indexOf(n) >= 0) {
+          if (!R.motion || !R.motion.setModel || !R.motion.setModel(n, g.scene)) { disposeTree(g.scene); continue; }
+        } else {
           const S = MODEL_SLOTS[n];
           const grp = S.group();
           if (!grp) continue;
-          swapIn(grp, g.scene, S.floor(), S.backZ ? S.backZ() : null);
+          if (S.at === 'origin') {
+            swapAt(grp, g.scene, S);
+            if (S.on) undo = S.on(g.scene);
+          } else swapIn(grp, g.scene, S.floor(), S.backZ ? S.backZ() : null);
         }
-        R.models[n] = { at: rec.at };
+        R.models[n] = { at: rec.at, undo: undo };
       } catch (err) {
         console.warn('[room3d] glb', n, err);
       } finally {
@@ -433,6 +579,49 @@ async function applyModels(force) {
     void T;
   })();
   try { await R.modelsLoading; } finally { R.modelsLoading = null; }
+}
+
+// v44：寝間着ごとの毛布（.glb）。入れたら場面に置き、どれを見せるかは毎コマ fitBlanketGlb で決める
+function blanketGlbOn(id, scene) {
+  R.blankets = R.blankets || {};
+  if (R.blankets[id]) blanketGlbOff(id);
+  scene.visible = false;
+  R.scene.add(scene);
+  R.blankets[id] = scene;
+}
+function blanketGlbOff(id) {
+  const b = R.blankets && R.blankets[id];
+  if (!b) return;
+  if (b.parent) b.parent.remove(b);
+  disposeTree(b);
+  delete R.blankets[id];
+}
+// いまの寝間着（読んでいる寝間着の .vrm → 今晩の寝間着 → 前に見せた毛布）の毛布を出し、仮の掛け布団を隠す。
+// 毛布の .glb がその寝間着の分だけないときは、ほかの寝間着の毛布を使う（どれもなければ仮の掛け布団のまま）
+function fitBlanketGlb() {
+  const P = R.parts.bedding;
+  const bl = R.blankets || {};
+  const ids = Object.keys(bl);
+  if (!P) return;
+  let id = null;
+  const lk = R.loadedKey || '';
+  if (/^outfit:n[123]$/.test(lk)) id = lk.slice(7);
+  else id = phaseNow().outfitNight || R.blanketId || null;
+  if (id && !bl[id]) id = null;
+  if (!id && ids.length) id = bl[R.blanketId] ? R.blanketId : ids.sort()[0];
+  R.blanketId = id || R.blanketId || null;
+  ids.forEach((k) => { bl[k].visible = k === id; });
+  const ph = !id;
+  [P.base, P.drape, P.torso, P.legs].forEach((m) => { if (m) m.visible = ph; });
+  if (!id) return;
+  // 眠る形（0）〜読書の形（1）。起きるときは読書の形のまま（上半身はその上へ起きる）
+  const th = R.charAt === 'bed' ? R.bedRecline : BED.recline.sleep;
+  const w = Math.max(0, Math.min(1, (th - BED.recline.sleep) / (BED.recline.bedtime - BED.recline.sleep)));
+  bl[id].traverse((o) => {
+    if (!o.morphTargetDictionary || !o.morphTargetInfluences) return;
+    const i = o.morphTargetDictionary.read;
+    if (i !== undefined) o.morphTargetInfluences[i] = w;
+  });
 }
 
 // ドラゴン：体の骨と動き（idle・sleep・fly・spin・curl）つき。仮のドラゴンの体（D.body）の中に入れて、寝返りなどの動きはそのまま使う
@@ -447,7 +636,14 @@ function dragonModelOn(g) {
   D.body.add(holder);
   // 足の裏（いちばん下）を、仮のドラゴンの体の原点（クッション・布団の上）にそろえる
   D.group.updateWorldMatrix(true, true);
-  const b = new T.Box3().setFromObject(g.scene);
+  // v44：骨つきの形（SkinnedMesh）は、まだ骨の行列ができていないので Box3.setFromObject では高さを間違える（約0.8m下がって机の下に隠れていた）。
+  // 骨を使わない形そのものの大きさで測る
+  const b = new T.Box3();
+  g.scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+  });
   g.scene.position.y = (D.body.getWorldPosition(new T.Vector3()).y - b.min.y) / (D.group.getWorldScale(new T.Vector3()).y || 1);
   D.glb = { holder: holder, mixer: new T.AnimationMixer(g.scene), clips: g.animations || [], clip: '' };
 }
@@ -651,15 +847,22 @@ function buildRoom() {
   R.parts.outsideTex.colorSpace = T.SRGBColorSpace;
   const outside = mesh(new T.PlaneGeometry(w.w * 1.5, w.h * 1.5), new T.MeshBasicMaterial({ map: R.parts.outsideTex }), w.x, w.y, wz - 0.6);
   sc.add(outside);
+  R.parts.outsidePlane = outside;   // v44：取り込んだ窓の絵があるときだけ使う（ないときは 3D の浮島と飛行船。buildOutside）
   // 窓枠（木）と十字の桟
+  // v44：窓枠は1つのまとまり（原点＝窓の真ん中・壁の面）にして、取り込んだ .glb と入れ替えられるようにする
   const frameMat = std(COLORS.woodDark, { roughness: 0.6 });
   const fw = 0.07;
-  [[w.x, top + fw / 2, w.w + fw * 2, fw], [w.x, bottom - fw / 2, w.w + fw * 2, fw]].forEach(([x, y, ww, hh]) => sc.add(mesh(new T.BoxGeometry(ww, hh, 0.08), frameMat, x, y, wz + 0.02)));
-  [[left - fw / 2], [right + fw / 2]].forEach(([x]) => sc.add(mesh(new T.BoxGeometry(fw, w.h, 0.08), frameMat, x, w.y, wz + 0.02)));
-  sc.add(mesh(new T.BoxGeometry(0.035, w.h, 0.04), frameMat, w.x, w.y, wz + 0.01));
-  sc.add(mesh(new T.BoxGeometry(w.w, 0.035, 0.04), frameMat, w.x, w.y + 0.12, wz + 0.01));
+  const win = new T.Group();
+  win.position.set(w.x, w.y, wz);
+  const wadd = (m) => { m.position.x -= w.x; m.position.y -= w.y; m.position.z -= wz; win.add(m); };
+  [[w.x, top + fw / 2, w.w + fw * 2, fw], [w.x, bottom - fw / 2, w.w + fw * 2, fw]].forEach(([x, y, ww, hh]) => wadd(mesh(new T.BoxGeometry(ww, hh, 0.08), frameMat, x, y, wz + 0.02)));
+  [[left - fw / 2], [right + fw / 2]].forEach(([x]) => wadd(mesh(new T.BoxGeometry(fw, w.h, 0.08), frameMat, x, w.y, wz + 0.02)));
+  wadd(mesh(new T.BoxGeometry(0.035, w.h, 0.04), frameMat, w.x, w.y, wz + 0.01));
+  wadd(mesh(new T.BoxGeometry(w.w, 0.035, 0.04), frameMat, w.x, w.y + 0.12, wz + 0.01));
   // 窓の下の棚板
-  sc.add(mesh(new T.BoxGeometry(w.w + 0.3, 0.04, 0.18), frameMat, w.x, bottom - 0.08, wz + 0.09));
+  wadd(mesh(new T.BoxGeometry(w.w + 0.3, 0.04, 0.18), frameMat, w.x, bottom - 0.08, wz + 0.09));
+  sc.add(win);
+  R.parts.windowGroup = win;
 
   // 床（暗い木）
   const floor = mesh(new T.PlaneGeometry(12, 8), std(0x2a1c14, { roughness: 0.85 }), 0.5, 0, 1);
@@ -684,6 +887,7 @@ function buildRoom() {
   buildMorningLight();
   buildDragon();
   buildAmbience();
+  buildOutside();
 }
 
 // 壁掛け時計（真鍮の歯車・紫の魔法陣・水色のホログラムの歯車。正確な時刻は読めなくてよい）
@@ -757,6 +961,7 @@ function buildClock() {
   g.add(mesh(new T.CylinderGeometry(0.01, 0.01, 0.01, 12), brassMat(), 0, 0, 0.02).rotateX(Math.PI / 2));
   R.parts.clockHour = hour;
   R.parts.clockMin = min;
+  R.parts.clockGroup = g;   // v44：取り込んだ .glb と入れ替える
   R.scene.add(g);
 }
 
@@ -789,6 +994,7 @@ function buildDesk() {
   // 左端の家具（画面の左端で切れる棚）
   g.add(mesh(new T.BoxGeometry(0.5, 0.9, 0.45), std(COLORS.woodDark, { roughness: 0.6 }), -D.w / 2 + 0.1, top + 0.45, D.d / 2 - 0.2));
   R.scene.add(g);
+  R.parts.deskGroup = g;   // v44：取り込んだ .glb と入れ替える
 }
 
 function buildChair() {
@@ -820,9 +1026,10 @@ function buildChair() {
 // ランプ（真鍮の台座とアームにガラスの球。中で魔法の石が浮いて回る。夜だけ点く）
 // v37：枕元のランプも同じ作りを小さくしたもの（makeLamp）
 function buildLamp() {
-  const [x, z] = charLocal(LAYOUT.lamp[0], LAYOUT.lamp[2]);
+  const [x, z] = charLocal(place().lamp[0], place().lamp[2]);
   const L = makeLamp(1.35);   // 画面の左上に見えるよう少し大きく（仮）
   L.group.position.set(x, LAYOUT.deskTop, z);
+  R.parts.lampGroup = L.group;   // v44：縦と横で置き場所を変える
   R.parts.lampLight = L.light;
   R.parts.lampStone = L.stone;
   R.parts.lampGlass = L.glass;
@@ -873,6 +1080,12 @@ function buildBed() {
   const woodDark = std(COLORS.woodDark, { roughness: 0.6 });
   const zBack = LAYOUT.wallZ, zFront = zBack + B.depth, zMid = (zBack + zFront) / 2;
   const len = B.x1 - B.x0, midX = (B.x0 + B.x1) / 2;
+  // v44：枠・マットレス・枕は1つのまとまり（frame）にして、取り込んだ .glb と入れ替えられるようにする。布団と背もたれの枕は動くので別
+  const bedG = g;
+  const frame = new T.Group();
+  bedG.add(frame);
+  {
+  const g = frame;
   // 枠（手前の横板・脚・頭側の板）
   g.add(mesh(new T.BoxGeometry(len + 0.06, B.frameTop, 0.05), wood, midX, B.frameTop / 2, zFront - 0.02));
   g.add(mesh(new T.BoxGeometry(len + 0.06, 0.03, 0.06), woodDark, midX, B.frameTop + 0.005, zFront - 0.02));
@@ -887,6 +1100,8 @@ function buildBed() {
   const pillow = mesh(new T.SphereGeometry(0.2, 20, 12), std(0xf2ece0, { roughness: 0.95 }), B.pillow.x, B.mattressTop, zMid);
   pillow.scale.set(1, (B.pillow.top - B.mattressTop) / 0.2, 1.35);
   g.add(pillow);
+  }
+  R.parts.bedFrame = frame;
   // 背もたれの枕（上半身の角度にそって動く。fitBedding）
   const rest = mesh(new T.SphereGeometry(0.5, 24, 14), std(0xe9e0cf, { roughness: 0.95 }), 0, 0, zMid);   // ふっくらした楕円の枕
   rest.scale.set(B.backrest.len, B.backrest.thick, B.depth * 0.5);
@@ -918,7 +1133,7 @@ function buildBed() {
   g.add(torso);
   R.scene.add(g);
   R.parts.bed = g;
-  R.parts.bedding = { rest: rest, base: base, drape: drape, torso: torso, top: top, fold: fold, up: B.blanketUp.sleep * 0.48, zMid: zMid, zFront: zFront };
+  R.parts.bedding = { rest: rest, base: base, legs: legs, drape: drape, torso: torso, top: top, fold: fold, up: B.blanketUp.sleep * 0.48, zMid: zMid, zFront: zFront };
 }
 
 // v38：掛け布団・背もたれの枕・ドラゴンを、いまの上半身の角度（R.bedRecline）に合わせる
@@ -962,6 +1177,7 @@ function fitBedding(dt) {
     const [dx, dy] = at(B.dragonAlong, B.frontDepth + B.blanketThick);
     D.group.position.set(dx, Math.max(dy, B.legTop) - 0.005, B.hips[2] + 0.05);
   }
+  fitBlanketGlb();
 }
 
 // ヘッドボードの上の小さな壁棚（浮かぶ結晶のパズル・小さな真鍮の計器・観葉植物）
@@ -1001,6 +1217,7 @@ function buildBedTable() {
   const S = BED.table;
   const g = new T.Group();
   g.position.set(S.x, 0, S.z);
+  R.parts.bedTableGroup = g;   // v44：取り込んだ .glb と入れ替える（本はそのまま）
   const wood = std(COLORS.wood, { roughness: 0.6 });
   const woodDark = std(COLORS.woodDark, { roughness: 0.6 });
   g.add(mesh(new T.CylinderGeometry(S.r, S.r, 0.03, 32), wood, 0, S.h - 0.015, 0));
@@ -1123,7 +1340,7 @@ function placeDragon(at) {
     D.group.rotation.set(0, -0.5, 0);
     fitBedding(1);
   } else {
-    const [x, z] = charLocal(LAYOUT.cushion[0], LAYOUT.cushion[2]);
+    const [x, z] = charLocal(place().cushion[0], place().cushion[2]);
     D.group.position.set(x, LAYOUT.deskTop + 0.045, z);
     D.group.rotation.set(0, LAYOUT.charYaw + 1.9, 0);
   }
@@ -1144,6 +1361,352 @@ function softDotTex(inner, outer) {
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
   return tex;
+}
+
+// ---------- v44：窓の外の3D（浮島と飛行船）と草津の本物の天気 ----------
+// ・景色はアプリの世界のもの：木の生えた浮島を真鍮の鎖がつなぎ、灯台は水色。飛行船がゆっくり横切り、夕方と夜は窓に灯りが点く
+// ・草津（滋賀県草津市）は、日の出と日の入り（stage.js の timeOfDay）と天気（雨・雪・空の色）を決めるのにだけ使う
+// ・取り込んだ窓の絵（窓_朝 など）があるときは、今まで通りその絵を出す（3D の景色は隠す）
+// ・天気は Open-Meteo（鍵なし）。送るのは草津の決まった緯度経度だけ。30分ごと・画面が見えているときだけ取りに行き、端末に残す。取れないときは今までの仮の天気
+const WX = {
+  url: 'https://api.open-meteo.com/v1/forecast?latitude=35.02&longitude=135.96&current=weather_code,wind_speed_10m,cloud_cover&wind_speed_unit=ms&timezone=Asia%2FTokyo',
+  key: 'fg_weather_v1',
+  every: 30 * 60 * 1000,   // 取り直す間
+  keep: 3 * 60 * 60 * 1000, // これより古い天気は使わない
+  windy: 10                 // m/s 以上で「強風」（雨や雪がないとき）
+};
+// 天気の種類：clear（晴れ）・cloudy（くもり）・lightRain（小雨）・heavyRain（大雨）・thunder（雷雨）・snow（雪）・wind（強風）
+const WX_SKY = {
+  cloudy: { top: '#7d8796', bottom: '#b9c0c8', nightTop: '#14171f', nightBottom: '#272c38' },
+  rain: { top: '#5d6673', bottom: '#8e97a3', nightTop: '#0e1118', nightBottom: '#1d222c' },
+  snow: { top: '#9aa3ad', bottom: '#d6dbe0', nightTop: '#1a1e27', nightBottom: '#2f3542' }
+};
+
+function readWx() {
+  try { return JSON.parse(localStorage.getItem(WX.key) || 'null'); } catch (e) { return null; }
+}
+function fetchWeather() {
+  const now = Date.now();
+  const c = readWx();
+  if (c && now - c.at < WX.every) return;
+  if (R.wxBusy || (R.wxFail && now - R.wxFail < 10 * 60 * 1000) || document.visibilityState !== 'visible') return;
+  if (typeof fetch !== 'function') return;
+  R.wxBusy = true;
+  fetch(WX.url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+    .then((j) => {
+      const cur = j && j.current;
+      if (!cur || cur.weather_code == null) throw new Error('no data');
+      const rec = { at: Date.now(), code: Number(cur.weather_code), wind: Number(cur.wind_speed_10m) || 0, cloud: Number(cur.cloud_cover) || 0 };
+      try { localStorage.setItem(WX.key, JSON.stringify(rec)); } catch (e) {}
+    })
+    .catch((err) => { R.wxFail = Date.now(); console.warn('[room3d] weather', err && err.message); })
+    .then(() => { R.wxBusy = false; });
+}
+// WMO の天気コード → 種類
+function wxKind(rec) {
+  const c = rec.code;
+  if (c >= 95) return 'thunder';
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+  if (c === 63 || c === 65 || c === 67 || c === 81 || c === 82) return 'heavyRain';
+  if ((c >= 51 && c <= 57) || c === 61 || c === 66 || c === 80) return 'lightRain';
+  if (rec.wind >= WX.windy) return 'wind';
+  if (c === 2 || c === 3 || c === 45 || c === 48 || rec.cloud >= 75) return 'cloudy';
+  return 'clear';
+}
+const isRain = (w) => w === 'lightRain' || w === 'heavyRain' || w === 'thunder';
+// 天気と時間帯 → 環境音の名前（roomsound.js の setAmbience）
+function ambienceName(w, tod) {
+  return { clear: tod === 'night' ? 'clear_night' : 'clear_day', cloudy: 'cloudy', lightRain: 'light_rain', heavyRain: 'heavy_rain', thunder: 'thunder', snow: 'snow', wind: 'wind' }[w] || null;
+}
+
+// 空（3D の景色の奥の大きな板。グラデーション・星・雲の色は天気で変える）
+function drawSky(tod, wt) {
+  const c = R.parts.skyCanvas;
+  if (!c) return;
+  const g = c.getContext('2d');
+  const s = SKY[tod] || SKY.day;
+  const grey = wt === 'cloudy' || wt === 'wind' ? WX_SKY.cloudy : isRain(wt) ? WX_SKY.rain : wt === 'snow' ? WX_SKY.snow : null;
+  const night = tod === 'night';
+  let top = s.top, bottom = s.bottom;
+  if (grey) { top = night ? grey.nightTop : grey.top; bottom = night ? grey.nightBottom : tod === 'evening' ? '#a07a6a' : grey.bottom; }
+  const grad = g.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, top);
+  grad.addColorStop(1, bottom);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+  if (night && !grey) {
+    g.fillStyle = 'rgba(255,255,240,0.85)';
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 97.3) % c.width, y = (i * 53.7) % (c.height * 0.7);
+      g.fillRect(x, y, i % 7 === 0 ? 2 : 1, i % 7 === 0 ? 2 : 1);
+    }
+  }
+  R.parts.skyTex.needsUpdate = true;
+}
+
+function buildOutside() {
+  const T = R.T;
+  const w = LAYOUT.window, wz = LAYOUT.wallZ;
+  const O = { group: new T.Group(), mats: [], glows: [], snow: [], clouds: [], t0: 0 };
+  R.parts.outside = O;
+  R.scene.add(O.group);
+  // 外の物はアニメ風に少し平らな陰影。陰の側も暗くなりすぎないよう、時間帯で自分の明るさ（emissive）を足す（outsideShade）
+  const lam = (color, depth) => {
+    const m = new T.MeshLambertMaterial({ color: color, flatShading: true });
+    m.userData.base = new T.Color(color);
+    m.userData.depth = depth || 0;   // 0（近い）〜1（遠い）。遠いほど空の色にかすむ
+    O.mats.push(m);
+    return m;
+  };
+  const glowMat = (color, op) => new T.MeshBasicMaterial({ color: color, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false });
+  // 空：奥の大きな板
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 256;
+  R.parts.skyCanvas = cv;
+  R.parts.skyTex = new T.CanvasTexture(cv);
+  R.parts.skyTex.colorSpace = T.SRGBColorSpace;
+  const skyMat = new T.MeshBasicMaterial({ map: R.parts.skyTex, depthWrite: false });
+  const sky = mesh(new T.PlaneGeometry(70, 46), skyMat, w.x, w.y + 4, wz - 24);
+  O.group.add(sky);
+  O.sky = sky;
+  // 太陽と月（時間帯で出し分け）
+  const sun = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(255,250,225,1)', 'rgba(255,220,150,0.45)'), transparent: true, depthWrite: false }));
+  sun.position.set(w.x - 5, w.y + 6, wz - 22);
+  sun.scale.setScalar(4.5);
+  O.group.add(sun);
+  O.sun = sun;
+  const moon = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(240,244,255,1)', 'rgba(170,190,255,0.3)'), transparent: true, depthWrite: false }));
+  moon.position.set(w.x + 4, w.y + 5.5, wz - 22);
+  moon.scale.setScalar(3);
+  O.group.add(moon);
+  O.moon = moon;
+
+  // 浮島：下がとがった岩・草の面・木・真鍮の街灯（上に水色の灯り）
+  const rock = 0x7c8aa3, grass = 0x4f7e46, leaf = 0x3f6a3a, leaf2 = 0x4f7e46, trunk = 0x4a3222;
+  const snowMat = new T.MeshLambertMaterial({ color: 0xf4f7fb, flatShading: true });
+  snowMat.userData.base = new T.Color(0xf4f7fb);
+  snowMat.userData.depth = 0;
+  O.mats.push(snowMat);
+  const islands = [];
+  const island = (x, y, z, r, depth, opt) => {
+    const g = new T.Group();
+    g.position.set(x, y, z);
+    const h = r * 1.5;
+    const body = mesh(new T.ConeGeometry(r, h, 7, 2), lam(rock, depth), 0, -h / 2, 0);
+    body.rotation.x = Math.PI;
+    g.add(body);
+    g.add(mesh(new T.CylinderGeometry(r * 1.04, r * 0.98, r * 0.14, 7), lam(grass, depth), 0, r * 0.03, 0));
+    const cap = mesh(new T.CylinderGeometry(r * 1.05, r * 1.05, r * 0.05, 7), snowMat, 0, r * 0.12, 0);
+    g.add(cap);
+    O.snow.push(cap);
+    (opt.trees || []).forEach(([tx, tz, s], i) => {
+      const tr = mesh(new T.CylinderGeometry(0.03 * s, 0.045 * s, 0.35 * s, 5), lam(trunk, depth), tx * r, r * 0.08 + 0.17 * s, tz * r);
+      g.add(tr);
+      const crown = mesh(new T.IcosahedronGeometry(0.26 * s, 0), lam(i % 2 ? leaf2 : leaf, depth), tx * r, r * 0.08 + 0.48 * s, tz * r);
+      crown.scale.y = 1.15;
+      g.add(crown);
+      const sc = mesh(new T.SphereGeometry(0.2 * s, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), snowMat, tx * r, r * 0.08 + 0.6 * s, tz * r);
+      sc.scale.y = 0.5;
+      g.add(sc);
+      O.snow.push(sc);
+    });
+    (opt.posts || []).forEach(([px, pz]) => {
+      g.add(mesh(new T.CylinderGeometry(0.012, 0.018, 0.34, 6), lam(COLORS.brass, depth), px * r, r * 0.08 + 0.17, pz * r));
+      const bulb = mesh(new T.SphereGeometry(0.035, 8, 6), new T.MeshBasicMaterial({ color: COLORS.cyan }), px * r, r * 0.08 + 0.36, pz * r);
+      g.add(bulb);
+      const halo = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(150,240,255,1)', 'rgba(95,227,255,0.35)'), transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+      halo.position.copy(bulb.position);
+      halo.scale.setScalar(0.35);
+      g.add(halo);
+      O.glows.push({ sprite: halo, day: 0.25, night: 1 });
+    });
+    // 島の下から垂れる真鍮の鎖（下の見えない所へ）
+    O.group.add(g);
+    const it = { group: g, r: r, top: new T.Vector3(x, y, z), bottom: new T.Vector3(x, y - h, z), depth: depth };
+    islands.push(it);
+    return it;
+  };
+  const A = island(w.x - 1.15, w.y - 0.7, wz - 6.5, 1.0, 0.35, { trees: [[-0.45, -0.2, 1.1], [0.1, -0.45, 0.9]], posts: [[0.55, 0.3]] });
+  const B = island(w.x + 2.0, w.y + 0.55, wz - 10, 0.85, 0.6, { trees: [[-0.3, 0, 1.0], [0.35, -0.3, 0.8], [0.05, 0.4, 0.7]] });
+  const C = island(w.x + 0.8, w.y - 1.05, wz - 4.6, 0.48, 0.15, { trees: [[-0.2, -0.1, 0.7]], posts: [[0.45, 0.1]] });
+  const D = island(w.x - 3.8, w.y + 1.5, wz - 14, 1.2, 0.85, { trees: [[0, -0.2, 1.3], [0.45, 0.25, 1.0]] });
+  // 灯台（島 A の上。白い塔に真鍮の帯、てっぺんは水色に光る。夜はゆっくり回る光）
+  const lh = new T.Group();
+  lh.position.set(0.25, A.r * 0.08, 0.15);
+  A.group.add(lh);
+  lh.add(mesh(new T.CylinderGeometry(0.09, 0.14, 0.75, 10), lam(0xe8e2d6, A.depth), 0, 0.375, 0));
+  [0.2, 0.5].forEach((y) => lh.add(mesh(new T.CylinderGeometry(0.125 - y * 0.06, 0.13 - y * 0.06, 0.04, 10), lam(COLORS.brass, A.depth), 0, y, 0)));
+  lh.add(mesh(new T.CylinderGeometry(0.12, 0.12, 0.025, 12), lam(COLORS.brass, A.depth), 0, 0.76, 0));
+  const lantern = mesh(new T.CylinderGeometry(0.075, 0.075, 0.13, 10), new T.MeshBasicMaterial({ color: COLORS.cyan }), 0, 0.84, 0);
+  lh.add(lantern);
+  lh.add(mesh(new T.ConeGeometry(0.1, 0.12, 10), lam(COLORS.brass, A.depth), 0, 0.97, 0));
+  const lhGlow = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(170,245,255,1)', 'rgba(95,227,255,0.4)'), transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+  lhGlow.position.set(0, 0.84, 0);
+  lhGlow.scale.setScalar(0.9);
+  lh.add(lhGlow);
+  O.glows.push({ sprite: lhGlow, day: 0.3, night: 1 });
+  const beamGeo = new T.ConeGeometry(0.35, 3.2, 16, 1, true);
+  beamGeo.translate(0, -1.6, 0);
+  beamGeo.rotateZ(Math.PI / 2);   // 灯台から横へのびる光の筋
+  const beam = new T.Mesh(beamGeo, glowMat(COLORS.cyan, 0.1));
+  beam.position.set(0, 0.84, 0);
+  lh.add(beam);
+  O.beam = beam;
+  // 真鍮の鎖：島どうしをつなぐ（たるんだ線）と、島の下へ垂れるもの。輪は向きを交互に
+  const links = [];
+  const catenary = (p0, p1, sag) => {
+    const n = Math.max(6, Math.round(p0.distanceTo(p1) / 0.11));
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) / n;
+      const p = p0.clone().lerp(p1, u);
+      p.y -= sag * 4 * u * (1 - u);
+      const q = p0.clone().lerp(p1, Math.min(1, u + 0.01));
+      q.y -= sag * 4 * Math.min(1, u + 0.01) * (1 - Math.min(1, u + 0.01));
+      links.push({ p: p, dir: q.sub(p).normalize(), twist: i % 2 });
+    }
+  };
+  const edge = (it, sx) => it.top.clone().add(new T.Vector3(sx * it.r * 0.9, -it.r * 0.15, 0));
+  catenary(edge(A, 1), edge(C, -1), 0.35);
+  catenary(edge(C, 1), edge(B, -1), 0.6);
+  catenary(edge(A, -1).add(new T.Vector3(0, 0.1, 0)), edge(D, 1), 0.7);
+  [A, B, C].forEach((it) => catenary(it.bottom.clone().add(new T.Vector3(0, 0.05, 0)), it.bottom.clone().add(new T.Vector3(0.05, -3.2, 0)), 0));
+  const linkGeo = new T.TorusGeometry(0.045, 0.012, 5, 10);
+  const linkMat = lam(COLORS.brass, 0.4);
+  const chain = new T.InstancedMesh(linkGeo, linkMat, links.length);
+  const m4 = new T.Matrix4(), q4 = new T.Quaternion(), qt = new T.Quaternion(), one = new T.Vector3(1, 1, 1);
+  links.forEach((L, i) => {
+    q4.setFromUnitVectors(new T.Vector3(1, 0, 0), L.dir);
+    if (L.twist) q4.multiply(qt.setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2));
+    m4.compose(L.p, q4, one);
+    chain.setMatrixAt(i, m4);
+  });
+  O.group.add(chain);
+  // 飛行船（右から左へゆっくり横切る。4分で1回。夕方と夜は窓に灯り）
+  const ship = new T.Group();
+  const balloon = mesh(new T.SphereGeometry(1, 18, 10), lam(0x7a5a34, 0.5), 0, 0, 0);
+  balloon.scale.set(1.25, 0.42, 0.42);
+  ship.add(balloon);
+  const band = mesh(new T.TorusGeometry(0.425, 0.018, 6, 24), lam(COLORS.brass, 0.5), 0.15, 0, 0);
+  band.rotation.y = Math.PI / 2;
+  ship.add(band);
+  ship.add(mesh(new T.BoxGeometry(1.9, 0.02, 0.02), lam(COLORS.brass, 0.5), 0, 0, 0.42));
+  [[1, 0], [0, 1]].forEach(([a, b]) => {
+    const fin = mesh(new T.BoxGeometry(0.32, a ? 0.36 : 0.03, b ? 0.36 : 0.03), lam(0x5a4026, 0.5), 1.15, 0, 0);
+    ship.add(fin);
+  });
+  ship.add(mesh(new T.BoxGeometry(0.62, 0.15, 0.2), lam(0x3a2c22, 0.5), 0, -0.55, 0));
+  [-0.18, 0.12].forEach((x) => ship.add(mesh(new T.CylinderGeometry(0.008, 0.008, 0.16, 4), lam(0x3a2c22, 0.5), x, -0.42, 0)));
+  const winMat = new T.MeshBasicMaterial({ color: 0xd9a35a });
+  O.shipWin = winMat;
+  [-0.18, 0, 0.18].forEach((x) => ship.add(mesh(new T.PlaneGeometry(0.08, 0.06), winMat, x, -0.55, 0.101)));
+  const prop = mesh(new T.TorusGeometry(0.12, 0.012, 6, 18), lam(COLORS.brass, 0.5), 1.42, 0, 0);
+  prop.rotation.y = Math.PI / 2;
+  ship.add(prop);
+  ship.scale.setScalar(0.9);
+  O.group.add(ship);
+  O.ship = ship;
+  O.shipPath = { x0: w.x + 7, x1: w.x - 8, y: w.y + 0.55, z: wz - 8.5, sec: 240 };
+  // 雲（白い玉を寄せたもの。ゆっくり流れる。くもり・雨では増えて灰色に）
+  const cloudMat = new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
+  cloudMat.userData.base = new T.Color(0xffffff);
+  cloudMat.userData.depth = 0.5;
+  O.mats.push(cloudMat);
+  O.cloudMat = cloudMat;
+  for (let i = 0; i < 9; i++) {
+    const c = new T.Group();
+    const k = 3 + (i % 3);
+    for (let j = 0; j < k; j++) c.add(mesh(new T.SphereGeometry(0.6 + ((i + j) % 3) * 0.25, 8, 6), cloudMat, j * 0.7 - k * 0.35, ((j * 37) % 5) * 0.06, ((j * 13) % 3) * 0.2));
+    c.scale.set(1.2, 0.55, 0.8);
+    c.userData = { x: (i / 9) * 22 - 11, y: w.y + 3 + (i % 4) * 0.9, z: wz - 16 - (i % 3) * 2, v: 0.05 + (i % 4) * 0.02, extra: i >= 5 };
+    O.group.add(c);
+    O.clouds.push(c);
+  }
+  // 手前の真鍮の手すり（窓のすぐ外のバルコニー）と、両わきの木（雪が積もる）
+  const railY = w.y - w.h / 2 + 0.12, rz = wz - 0.75;
+  const railMat = lam(COLORS.brass, 0);
+  O.group.add(mesh(new T.BoxGeometry(w.w + 1.4, 0.035, 0.035), railMat, w.x, railY, rz));
+  for (let i = 0; i < 12; i++) O.group.add(mesh(new T.BoxGeometry(0.02, 0.22, 0.02), railMat, w.x - (w.w + 1.2) / 2 + i * ((w.w + 1.2) / 11), railY - 0.11, rz));
+  O.group.add(mesh(new T.BoxGeometry(w.w + 1.6, 0.08, 0.6), lam(0x3a3026, 0), w.x, railY - 0.26, rz + 0.25));
+  const railSnow = mesh(new T.BoxGeometry(w.w + 1.4, 0.03, 0.06), snowMat, w.x, railY + 0.03, rz);
+  O.group.add(railSnow);
+  O.snow.push(railSnow);
+  [[-1, 1.0], [1, 0.9]].forEach(([sx, s]) => {
+    const x = w.x + sx * (w.w / 2 + 0.25), z = wz - 1.3;
+    O.group.add(mesh(new T.CylinderGeometry(0.05, 0.07, 2.2, 6), lam(0x2a2018, 0), x, railY - 0.3 + 1.1, z));
+    const crown = mesh(new T.IcosahedronGeometry(0.75 * s, 1), lam(sx < 0 ? leaf : leaf2, 0), x, railY + 1.7, z);
+    O.group.add(crown);
+    const sc = mesh(new T.SphereGeometry(0.6 * s, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), snowMat, x, railY + 2.1, z);
+    sc.scale.y = 0.45;
+    O.group.add(sc);
+    O.snow.push(sc);
+  });
+  O.snow.forEach((m) => { m.visible = false; });
+  O.key = '';
+}
+
+// 時間帯と天気で、外の物の色（かすみ）と明るさを決める
+function outsideShade(tod, wt) {
+  const O = R.parts.outside;
+  if (!O) return;
+  const T = R.T;
+  const s = SKY[tod] || SKY.day;
+  const grey = wt === 'cloudy' || wt === 'wind' || isRain(wt) || wt === 'snow';
+  const haze = new T.Color(grey ? (tod === 'night' ? '#1d222c' : '#9aa3ad') : s.bottom);
+  const light = { morning: 0.5, day: 0.62, evening: 0.38, night: 0.1 }[tod] * (grey ? 0.75 : 1);
+  const tint = new T.Color(s.light);
+  O.mats.forEach((m) => {
+    const d = m.userData.depth || 0;
+    m.color.copy(m.userData.base).lerp(haze, Math.min(0.85, d * (grey ? 0.75 : 0.55) + (tod === 'night' ? 0.25 : 0)));
+    m.emissive.copy(m.color).multiply(tint).multiplyScalar(light);
+  });
+  O.cloudMat.color.multiplyScalar(isRain(wt) ? 0.6 : wt === 'cloudy' ? 0.8 : 1);
+  O.cloudMat.opacity = isRain(wt) || wt === 'cloudy' ? 0.95 : 0.85;
+  O.clouds.forEach((c) => { c.visible = !c.userData.extra || grey; });
+  O.sun.visible = !grey && tod !== 'night';
+  O.sun.material.color.set(tod === 'evening' ? 0xffb27a : tod === 'morning' ? 0xffe2c0 : 0xffffff);
+  O.sun.position.y = LAYOUT.window.y + (tod === 'day' ? 7 : 2.5);
+  O.moon.visible = !grey && tod === 'night';
+  O.shipWin.color.setHex(tod === 'night' || tod === 'evening' ? 0xffc070 : 0x6a5040);
+  O.night = tod === 'night' || tod === 'evening' ? 1 : 0;
+  O.snow.forEach((m) => { m.visible = wt === 'snow'; });
+  drawSky(tod, wt);
+}
+
+function animateOutside(t, dt, wt) {
+  const O = R.parts.outside;
+  if (!O) return;
+  const painted = typeof R.winSrc === 'string' && R.winSrc.indexOf('image:') === 0;
+  O.group.visible = !painted;
+  R.parts.outsidePlane.visible = painted;
+  if (painted) return;
+  const key = R.tod + '|' + wt;
+  if (key !== O.key) { O.key = key; outsideShade(R.tod, wt); }
+  // 飛行船
+  const P = O.shipPath;
+  const u = ((t / P.sec + 0.42) % 1 + 1) % 1;   // 開いてすぐ窓の中ほどを通るように
+  O.ship.position.set(P.x0 + (P.x1 - P.x0) * u, P.y + Math.sin(t * 0.4) * 0.08, P.z);
+  O.ship.rotation.z = Math.sin(t * 0.3) * 0.03;
+  // 雲（強風のときは速く）
+  const speed = wt === 'wind' ? 6 : 1;
+  O.clouds.forEach((c) => {
+    const d = c.userData;
+    const x = ((d.x - t * d.v * speed + 11) % 22 + 22) % 22 - 11;
+    c.position.set(LAYOUT.window.x + x, d.y, d.z);
+  });
+  // 灯台の光の筋（夕方と夜だけ。ゆっくり回る）と、灯りのにじみ
+  O.beam.visible = O.night > 0;
+  O.beam.rotation.y = t * 0.6;
+  O.glows.forEach((g) => { g.sprite.material.opacity = O.night ? g.night : g.day; });
+  // 雷：ときどき空が光る（雷雨のとき）
+  let flash = 0;
+  if (wt === 'thunder') {
+    if (!O.flashAt || t > O.flashAt + 1) O.flashAt = t + 6 + Math.random() * 14;
+    const f = t - O.flashAt;
+    if (f > 0 && f < 0.5) flash = (f < 0.08 || (f > 0.18 && f < 0.26)) ? 1 : 0;
+  }
+  O.sky.material.color.setScalar(1 + flash * 1.6);
+  O.flash = flash;
 }
 
 function buildAmbience() {
@@ -1189,10 +1752,19 @@ function buildAmbience() {
   R.parts.amb44 = { halo, motes, seed, box, rain, snow, drops, win: { x0: w.x - w.w / 2, x1: w.x + w.w / 2, y0: w.y - w.h / 2, y1: w.y + w.h / 2, z0: wz - 0.5, z1: wz - 0.05 }, weather: 'none' };
 }
 
-// 天気：3時間ごとに決まる（読み直しても同じ）。だいたい5回に1回、雨か雪（12〜2月は雪）
+// 天気（v44）：草津の本物の天気（fetchWeather で取って端末に残したもの。3時間より古ければ使わない）。
+// 取れていないときは今までの仮の天気：3時間ごとに決まる（読み直しても同じ）。だいたい5回に1回、雨か雪（12〜2月は雪）
+const LEGACY_WX = { none: 'clear', rain: 'lightRain' };
 function weatherNow() {
   const p = R.preview && R.preview.weather;
-  if (p) return p;
+  if (p) return LEGACY_WX[p] || p;
+  const now = Date.now();
+  if (!R.wxRead || now - R.wxRead.at > 20000) R.wxRead = { at: now, rec: readWx() };
+  const rec = R.wxRead.rec;
+  if (rec && now - rec.at < WX.keep) return wxKind(rec);
+  return LEGACY_WX[weatherFake()] || weatherFake();
+}
+function weatherFake() {
   const d = new Date();
   const slot = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() + Math.floor(d.getHours() / 3) * 0.1;
   let h = Math.floor(slot * 10) >>> 0;
@@ -1224,11 +1796,18 @@ function animateAmbience(t, dt) {
     }
     A.motes.geometry.attributes.position.needsUpdate = true;
   }
-  // 窓の外の天気
+  // 窓の外の天気（v44：草津の天気を 1 分ごとに見に行く。取り直すのは 30 分ごと）
+  if (!R.wxCheck || t - R.wxCheck > 60) { R.wxCheck = t; fetchWeather(); }
   const wt = weatherNow();
   A.weather = wt;
-  A.rain.visible = wt === 'rain';
+  A.rain.visible = isRain(wt);
   A.snow.visible = wt === 'snow';
+  // 小雨は雨粒を半分に、大雨と雷雨は全部
+  A.rain.geometry.setDrawRange(0, wt === 'lightRain' ? Math.floor(A.rain.geometry.attributes.position.count / 4) * 2 : Infinity);
+  animateOutside(t, dt, wt);
+  // 環境音（天気と時間帯で1つ。鳴らす・止めるの決まりは roomsound.js）
+  const an = ambienceName(wt, R.tod);
+  if (an !== R.ambName && window.FGSound && window.FGSound.setAmbience) { R.ambName = an; window.FGSound.setAmbience(an); }
   const W = A.win;
   if (A.rain.visible) {
     const p = A.rain.geometry.attributes.position.array;
@@ -1389,7 +1968,7 @@ function dragonIdle(t, dt, D) {
 function buildCushion() {
   const T = R.T;
   const g = new T.Group();
-  const [x, z] = charLocal(LAYOUT.cushion[0], LAYOUT.cushion[2]);
+  const [x, z] = charLocal(place().cushion[0], place().cushion[2]);
   g.position.set(x, LAYOUT.deskTop, z);
   const body = mesh(new T.CylinderGeometry(0.1, 0.11, 0.045, 28), std(COLORS.cushion, { roughness: 0.95 }), 0, 0.03, 0);
   body.scale.set(1, 1, 0.82);
@@ -1405,7 +1984,7 @@ function buildCushion() {
 function buildGoggles() {
   const T = R.T;
   const g = new T.Group();
-  const [x, z] = charLocal(LAYOUT.goggles[0], LAYOUT.goggles[2]);
+  const [x, z] = charLocal(place().goggles[0], place().goggles[2]);
   g.position.set(x, LAYOUT.deskTop + 0.02, z);
   g.rotation.y = 0.5;
   const b = brassMat();
@@ -1439,8 +2018,10 @@ function makeTimerDevice() {
   const T = R.T;
   const g = new T.Group();
   const b = brassMat();
-  g.add(mesh(new T.CylinderGeometry(0.05, 0.058, 0.022, 24), b, 0, 0.011, 0));
-  g.add(mesh(new T.CylinderGeometry(0.036, 0.042, 0.014, 24), std(COLORS.brassDark, { metalness: 0.8, roughness: 0.4 }), 0, 0.029, 0));
+  const base = mesh(new T.CylinderGeometry(0.05, 0.058, 0.022, 24), b, 0, 0.011, 0);
+  const ring = mesh(new T.CylinderGeometry(0.036, 0.042, 0.014, 24), std(COLORS.brassDark, { metalness: 0.8, roughness: 0.4 }), 0, 0.029, 0);
+  g.add(base);
+  g.add(ring);
   const core = mesh(new T.CylinderGeometry(0.02, 0.02, 0.006, 20), new T.MeshBasicMaterial({ color: COLORS.cyan }), 0, 0.038, 0);
   g.add(core);
   // 光の柱（作業中だけ）
@@ -1454,7 +2035,9 @@ function makeTimerDevice() {
   const panel = mesh(new T.PlaneGeometry(0.15, 0.15), new T.MeshBasicMaterial({ map: tex, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), 0, 0.2, 0);
   g.add(panel);
   R.scene.add(g);
-  return { group: g, core: core, beam: beam, panel: panel, canvas: cv, tex: tex, key: '', blockId: null };
+  const tm = { group: g, core: core, beam: beam, panel: panel, canvas: cv, tex: tex, key: '', blockId: null, base: [base, ring, core], core0: core };
+  if (R.timerGlb) timerGlbOn(tm);   // v44：取り込んだ台の形があれば、あとから増えた台にも付ける
+  return tm;
 }
 
 // 並べ方：台の位置を画面の上の場所（幅と高さの割合）で決め、そこから机の上へ下ろす。
@@ -1796,6 +2379,13 @@ function animateVrm(t, dt) {
       em.setValue('relaxed', asleep ? 0 : ex.relaxed);
     }
   }
+  // v44：寝る前の読書では、目線を本へ（.vrm の目の向き。読んでいないときは正面へ戻す）
+  const L = vrm.lookAt;
+  if (L) {
+    const book = R.motion && R.motion.book ? R.motion.book() : null;
+    if (book && L.target !== book) L.target = book;
+    else if (!book && L.target) { L.target = null; if (L.reset) L.reset(); }
+  }
   vrm.update(dt);
 }
 
@@ -1809,7 +2399,7 @@ function motionCtx() {
     const hp = head ? head.getWorldPosition(new T.Vector3()) : new T.Vector3();
     root.updateMatrixWorld(true);
     const c = root.worldToLocal(R.camera.position.clone()).sub(root.worldToLocal(hp));
-    return { timerPos: new T.Vector3(), timerDir: [0, 0, 1], timerYaw: 0, windowYaw: 0, camYaw: Math.atan2(c.x, c.z), camQuat: R.camera.quaternion };
+    return { timerPos: new T.Vector3(), timerDir: [0, 0, 1], timerYaw: 0, windowYaw: 0, camYaw: Math.atan2(c.x, c.z), camQuat: R.camera.quaternion, camPos: R.camera.position };   // v44：camPos は本の向き
   }
   const frame = new T.Object3D();
   frame.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
@@ -1848,7 +2438,8 @@ function deskCam(aspect) {
   }
   // 見る高さ：頭のてっぺんが画面の上端から headTopFrac 下に来るように（少し見下ろす）
   const half = CAM.dist * Math.tan((fov / 2) * Math.PI / 180);
-  const look = [p[0] + shift + (aspect < 1 ? CAM.lookXPortrait : CAM.lookXLandscape), R.fit.headTop - (1 - 2 * CAM.headTopFrac) * half, p[2]];
+  const htf = aspect < 1 ? CAM.headTopFracPortrait : CAM.headTopFrac;
+  const look = [p[0] + shift + (aspect < 1 ? CAM.lookXPortrait : CAM.lookXLandscape), R.fit.headTop - (1 - 2 * htf) * half, p[2]];
   return { pos: pos, look: look, fov: fov };
 }
 
@@ -2027,10 +2618,32 @@ function updateScene(t, dt) {
 }
 
 // ---------- 描画（1秒30コマまで。見ていないときは止める） ----------
+// v44：縦と横で小物を置き直す（ランプ・クッションとドラゴン・ゴーグル。ランプのにじむ光とほこりも一緒に）
+function applyPlace(key) {
+  if (key === R.placeKey) return;
+  R.placeKey = key;
+  const T = R.T;
+  const P = place();
+  const at = (a, g, y) => { if (!g) return; const [x, z] = charLocal(a[0], a[2]); g.position.set(x, y, z); };
+  at(P.lamp, R.parts.lampGroup, LAYOUT.deskTop);
+  at(P.cushion, R.parts.cushionGroup, LAYOUT.deskTop);
+  at(P.goggles, R.parts.gogglesGroup, LAYOUT.deskTop + 0.02);
+  const D = R.parts.dragon;
+  if (D && D.at === 'desk') placeDragon('desk');
+  const A = R.parts.amb44;
+  if (A && R.parts.lampLight) {
+    R.parts.lampGroup.updateMatrixWorld(true);
+    const lp = R.parts.lampLight.getWorldPosition(new T.Vector3());
+    A.halo.position.copy(lp);
+    A.box.c.copy(lp).add(new T.Vector3(0.12, -0.18, 0.1));
+  }
+}
+
 function resize() {
   if (!R.renderer) return;
   const w = R.el.clientWidth || window.innerWidth;
   const h = R.el.clientHeight || window.innerHeight;
+  applyPlace(w < h ? 'portrait' : 'landscape');
   R.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[R.quality || 'low'].dpr));
   R.renderer.setSize(w, h, false);
   const aspect = w / h;
@@ -2338,6 +2951,8 @@ window.FGRoom = {
   sceneState: sceneState,
   hasVrm: () => Boolean(R.vrm),
   // 確かめる用
+  // v44：確認用（カメラと小物の置き場所をその場で変えて試す）
+  _tune: (c) => { if (c.cam) Object.assign(CAM, c.cam); if (c.portrait) Object.assign(PLACE.portrait, c.portrait); if (c.landscape) Object.assign(PLACE.landscape, c.landscape); if (c.bed) { if (c.bed.portrait) Object.assign(BEDCAM.portrait, c.bed.portrait); if (c.bed.landscape) Object.assign(BEDCAM.landscape, c.bed.landscape); } R.placeKey = null; resize(); return { cam: CAM, place: PLACE, bed: BEDCAM }; },
   _setSlots: (c) => { const S = R.motion && R.motion._slots; if (S && c) c.forEach((x, i) => Object.assign(S[i], x)); },
   _debug: () => ({ frames: R.frames || 0, started: R.started, running: Boolean(R.raf), visible: R.visible, tod: R.tod, vrm: Boolean(R.vrm), placeholder: Boolean(R.placeholder && R.placeholder.root.visible), timerOn: Boolean(R.parts.timer && R.parts.timer.panel.visible), dpr: R.renderer ? R.renderer.getPixelRatio() : 0, quality: R.quality || null, lowAuto: Boolean(R.lowAuto), weather: R.parts.amb44 ? R.parts.amb44.weather : null, motes: Boolean(R.parts.amb44 && R.parts.amb44.motes.visible), halo: Boolean(R.parts.amb44 && R.parts.amb44.halo.visible), dragonIdle: R.parts.dragon && R.parts.dragon.idle ? R.parts.dragon.idle.kind : null, dragonRolled: Boolean(R.parts.dragon && R.parts.dragon.rolled), cam: R.camera ? { pos: R.camera.position.toArray().map((x) => +x.toFixed(3)), fov: +R.camera.fov.toFixed(1), fit: R.fit } : null })
 };
