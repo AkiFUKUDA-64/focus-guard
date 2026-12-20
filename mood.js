@@ -257,14 +257,15 @@
   }
   function motion() {
     const e = E.now();
-    if (!on()) return { a: e.a, p: e.p, c: e.c, f: 0, speed: 1 };
+    if (!on()) return { a: e.a, p: e.p, c: e.c, f: 0, speed: 1, att: window.FGMemory && window.FGMemory.attachment ? window.FGMemory.attachment() : 0 };
     const f = fatigue();
     return {
       on: true, a: e.a, p: e.p, c: e.c, f: f,
       speed: clamp(1 + 0.18 * e.a - 0.25 * f, 0.7, 1.2),
       happy: clamp((e.p - 0.25) * 0.5, 0, 0.3),
       relaxed: clamp(e.p * 0.4 - e.a * 0.3, 0, 0.3) * (1 - f * 0.5),
-      sad: clamp((-e.p - 0.15) * 0.6, 0, 0.4)
+      sad: clamp((-e.p - 0.15) * 0.6, 0, 0.4),
+      att: window.FGMemory && window.FGMemory.attachment ? window.FGMemory.attachment() : 0   // 段階3：なじみ（目が合う回数）
     };
   }
   // 生活のブロックの動き（学習のブロックが動いていれば null）

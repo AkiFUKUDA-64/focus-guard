@@ -1216,7 +1216,9 @@ export function createMotion(env) {
       if (M.workRun >= limit && !M.act && !M.gest) { play('stretch', { forced: true, calm: true }); M.workRun = 0; }
     } else M.workRun = 0;
     // v43：ときどき目が合う（間隔も見方も毎回ちがう）
-    const gap = d.eyeGap || EYE_GAP;
+    // v46 段階3：なじみ（att）が育つと、目が合う間隔が少し短くなる（最大 3割）
+    const att = Math.max(0, Math.min(1, M.mood.att || 0));
+    const gap = d.eyeGap || (att > 0 ? [EYE_GAP[0] * (1 - 0.35 * att), EYE_GAP[1] * (1 - 0.35 * att)] : EYE_GAP);
     if (M.eyeNext < 0) M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
     if (atDesk && t >= M.eyeNext) {
       if (!M.act && !M.overlay && !M.gest) play('glance', { random: true });

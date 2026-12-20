@@ -1984,6 +1984,8 @@
     const Md = window.FGMood;
     const mk = Md && Md.lineMood ? Md.lineMood() : null;
     const moodSet = mk && window.FG_LINES_MOOD && window.FG_LINES_MOOD[mk] ? (window.FG_LINES_MOOD[mk][kind] || []) : [];
+    // v46 段階3：なじみが育つと、タップの返事に近いセリフが混ざる
+    if (kind === 'tap' && window.FGMemory && window.FGMemory.attachment() > 0.4) all = all.concat(window.FGMemory.MONO_LINES.close);
     if (moodSet.length) all = Math.random() < 0.6 ? moodSet.concat(Math.random() < 0.5 ? [] : all) : all.concat(moodSet);
     const usable = all.filter((t) => (t.indexOf('{next}') < 0 || vars.next) && (t.indexOf('{block}') < 0 || vars.block));
     const fill = (t) => t.split('{block}').join(vars.block || '').split('{next}').join(vars.next || '');
@@ -2001,8 +2003,8 @@
   }
 
   // v46：声（voice.js）。読みは lines.js の FG_YOMI（差し込みの読みは yomi.js）。読めないときは吹き出しだけ
-  const VOICE_KINDS = { morning: 1, start: 2, done: 3, skip: 2, gap: 1, break: 1, sleep: 2, tap: 1 };
-  function voiceFor(kind, text, tpl, vars) {
+  const VOICE_KINDS = { morning: 1, start: 2, done: 3, skip: 2, gap: 1, break: 1, sleep: 2, tap: 1, mono: 0.5 };
+  function voiceFor(kind, text, tpl, vars, extra) {
     const V = window.FGVoice;
     if (!V || !VOICE_KINDS[kind] || !roomOn()) return;
     const yt = window.FG_YOMI && tpl ? window.FG_YOMI[tpl] : null;
@@ -2010,11 +2012,14 @@
     // 気持ちで声の調子を少し変える（段階1は覚醒だけ：朝は少し速く高め、夜はゆっくり低め）
     const em = window.FGEmotion ? window.FGEmotion.now() : null;
     const tone = window.FGMood && window.FGMood.voiceTone ? window.FGMood.voiceTone(kind, reading) : (em ? { speed: 1 + em.a * 0.06, pitchShift: em.a * 0.04, pitchRange: 1, vol: 1 } : {});
-    V.say(Object.assign({ text: text, reading: reading, kind: kind, priority: VOICE_KINDS[kind] }, tone));
+    const o = Object.assign({ text: text, reading: reading, kind: kind, priority: VOICE_KINDS[kind] }, tone);
+    if (extra && extra.vol != null) o.vol = (o.vol == null ? 1 : o.vol) * extra.vol;   // v46 段階3：ひとりごとは小さな声
+    V.say(o);
   }
 
   // v46：気持ちへの刺激（ブロックの種類で強さを変えるのは段階2の FGMood。なければ決まった強さ）
   function feelFor(kind, ev) {
+    if (window.FGMemory && window.FGMemory.note) window.FGMemory.note(kind, ev);   // v46 段階3：覚えておく
     if (window.FGMood && window.FGMood.event) { window.FGMood.event(kind, ev); return; }
     if (window.FGEmotion && window.FGEmotion.STIM[kind]) window.FGEmotion.stimulus(kind);
   }
@@ -2025,7 +2030,14 @@
     const limit = (window.FG_LINES && window.FG_LINES.LIMIT_PER_HOUR) || 8;
     speech.times = speech.times.filter((t) => now - t < 3600e3);
     if (speech.times.length >= limit) return;
-    const text = pickLine(kind, vars || {});
+    // v46 段階3：記録が裏づけるときは、前のことにふれるセリフ（memory.js）
+    const vv = vars || {};
+    const past = window.FGMemory && window.FGMemory.pastLine ? window.FGMemory.pastLine(kind, vv) : null;
+    let text = '';
+    if (past && (past.tpl.indexOf('{block}') < 0 || vv.block)) {
+      text = past.tpl.split('{block}').join(vv.block || '');
+      speech.lastTpl = past.tpl;
+    } else text = pickLine(kind, vv);
     if (!text) return;
     speech.lastText = text;
     speech.times.push(now);
@@ -2033,6 +2045,23 @@
     if (roomOn()) showRoomBubble(text, 5000);   // v45：2D のステージの吹き出しはなくした
     voiceFor(kind, text, speech.lastTpl, vars || {});
   }
+
+  // v46 段階3：ひとりごと（memory.js から。集中中は memory.js が呼ばない）。言えたら true
+  window.FGApp_say = function (tpl, vars, opt) {
+    if (state.activeTab !== 'now' || document.visibilityState === 'hidden' || !roomOn()) return false;
+    if (!$('menu-modal').classList.contains('hidden')) return false;
+    const now = Date.now();
+    const limit = (window.FG_LINES && window.FG_LINES.LIMIT_PER_HOUR) || 8;
+    speech.times = speech.times.filter((t) => now - t < 3600e3);
+    if (speech.times.length >= limit) return false;
+    if (speech.times.length && now - speech.times[speech.times.length - 1] < 3 * 60e3) return false;   // ほかのセリフのすぐあとは言わない
+    const v = vars || {};
+    const text = tpl.split('{block}').join(v.block || '').split('{next}').join(v.next || '');
+    speech.times.push(now);
+    showRoomBubble(text, 3500);
+    voiceFor((opt && opt.kind) || 'mono', text, tpl, v, opt || {});
+    return true;
+  };
 
   // v36：机の場面の吹き出し（キャラの頭の位置について行く。読めないときは画面の上のほう）
   const bubble = { timer: null, raf: 0, until: 0 };
@@ -2807,6 +2836,11 @@
     $('room-sound').setAttribute('aria-pressed', String(on));
   }
 
+  // v46：気持ち・覚えていること（mood.js・memory.js）に渡す今の様子
+  function moodCtx(phase, running, model) {
+    return { phase: phase, running: running, next: model.nextBlock ? Object.assign({}, model.nextBlock, { startMs: blockStartMs(state.date, model.nextBlock.startMinutes) }) : null, nowMs: model.nowMs, departures: state.departures, weather: window.FGRoom && window.FGRoom.weather ? window.FGRoom.weather() : null, date: state.date };
+  }
+
   // renderHome の最後に呼ぶ：右上のボタンと机のホログラムのタイマー
   function renderRoom(model, running, paused, mainLabel, mainIcon, beforeStart) {
     if (!roomOn()) return;
@@ -2840,9 +2874,10 @@
     const d = { phase: phase, paused: paused };
     // v46 段階2：気持ちに今の様子を渡す（30秒ごと。mood.js）と、生活のブロックの動き（kind.js の種類から）
     if (window.FGMood) {
-      if (model.isToday) window.FGMood.tick({ phase: phase, running: running, next: model.nextBlock ? Object.assign({}, model.nextBlock, { startMs: blockStartMs(state.date, model.nextBlock.startMinutes) }) : null, nowMs: model.nowMs, departures: state.departures, weather: window.FGRoom && window.FGRoom.weather ? window.FGRoom.weather() : null, date: state.date });
+      if (model.isToday) window.FGMood.tick(moodCtx(phase, running, model));
       if (phase === 'work') { const life = window.FGMood.lifePose(running); if (life) d.life = life; }
     }
+    if (window.FGMemory && model.isToday) window.FGMemory.tick(moodCtx(phase, running, model));   // v46 段階3
     // v37：着替え（普段着はその日の1着。寝間着はベッドへ行った晩に1着使う。朝は前の晩の寝間着のまま）
     const W = window.FGWardrobe;
     if (W) {
