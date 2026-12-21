@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v45.3';
+  const APP_BUILD = 'v45.4';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -2512,6 +2512,10 @@
   // v45.2：iPhone のホーム画面から開いたとき、innerHeight が本体の高さより短く（上のステータスバーの分）なり、
   // 回した部屋の右に黒い帯が出た。画面いっぱい（100lvh）の高さも測って、大きい方を使う
   let rotProbe = null;
+  function isStandalone() {
+    return navigator.standalone === true || Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  }
+
   function fullHeight() {
     if (!rotProbe) {
       rotProbe = document.createElement('div');
@@ -2525,7 +2529,10 @@
   function applyRotation() {
     const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     const W = window.innerWidth;
-    const H = fullHeight();
+    let H = fullHeight();
+    // v45.4：ホーム画面から開いた iPhone は、画面の高さが本体より短く出ることがある（右に黒い帯が残る）。
+    // ホーム画面からなら画面いっぱいなので、本体の高さを使う（幅が本体と同じ＝縦向きのときだけ）
+    if (coarse && isStandalone() && window.screen && screen.width === W && screen.height > H && screen.height - H < 140) H = screen.height;
     const on = coarse && H > W;
     const root = document.documentElement;
     root.style.setProperty('--rot-w', (on ? H : W) + 'px');
@@ -2681,6 +2688,7 @@
     const cls = Boolean(model && model.isToday && running.some((b) => isClassBlock(b)));
     S.setQuiet('class', cls);
     S.setQuiet('place', quietPlaceNow());
+    updateRoomSound();
   }
 
   function roomEvent(name) {
@@ -2775,7 +2783,10 @@
     if (!S || !$('room-sound')) return;
     const on = S.get().on;
     $('room-sound-ico').innerHTML = on ? SOUND_ICON_ON : SOUND_ICON_OFF;
-    $('room-sound-label').textContent = on ? '音オン' : '音オフ';
+    // v45.4：音オンでも、授業中・大学にいるあいだは鳴らさない。ボタンに理由を出す（「鳴らない」と思わないように）
+    const q = window.FGStage.quietReasons ? window.FGStage.quietReasons() : [];
+    const why = q.indexOf('class') >= 0 ? '授業中' : q.indexOf('place') >= 0 ? '大学' : '';
+    $('room-sound-label').textContent = !on ? '音オフ' : why ? '音（' + why + '）' : '音オン';
     $('room-sound').setAttribute('aria-label', on ? '音（いまはオン。押すとオフ）' : '音（いまはオフ。押すとオン）');
     $('room-sound').setAttribute('aria-pressed', String(on));
   }
@@ -3256,6 +3267,37 @@
       .catch((err) => { $('room-glb-status').textContent = err.message || String(err); });
   }
 
+  // v45.4：音と画面の状態（本人がスクショで送れるように）。秘密の値は出さない
+  function showRoomDiag(head) {
+    const out = $('room-diag');
+    if (!out) return;
+    const lines = [];
+    if (head) lines.push(head);
+    lines.push('画面 ' + APP_BUILD);
+    const st = window.FGSound && window.FGSound.state ? window.FGSound.state() : null;
+    if (st) {
+      lines.push('音：設定 ' + (st.settings.on ? 'オン' : 'オフ') + '・音量 ' + Math.round(st.settings.vol * 100) + '%・使える ' + (st.unlocked ? 'はい' : 'まだ') + '・鳴らしてよい ' + (st.allowed ? 'はい' : 'いいえ'));
+      lines.push('止める理由：' + (st.quiet.length ? st.quiet.join('・') : 'なし') + '・机の場面 ' + (st.wantBgm ? 'はい' : 'いいえ') + '・見えている ' + st.vis);
+      lines.push('Web Audio：' + (st.ctx || 'なし') + '・扱い ' + (st.session || '不明'));
+      lines.push('環境音：ほしい ' + (st.ambWant || 'なし') + '・鳴っている ' + (st.ambPlayed || 'なし') + '（' + st.ambVolume + '）・読んだ ' + (st.ambBuffers.join(' ') || 'なし') + (st.ambLoading ? '・読み込み中' : ''));
+      lines.push('曲：' + st.tracks.length + '曲・再生中 ' + (st.playing ? 'はい' : 'いいえ') + '・止まっている ' + st.audioPaused + '・音量 ' + (+st.bgmVolume).toFixed(2) + (st.audioErr ? '・エラー ' + st.audioErr : ''));
+      lines.push('チャイム ' + (st.lastChime ? Math.round((Date.now() - st.lastChime) / 1000) + '秒前' : 'まだ') + '・作業の音 ' + st.workCount + '回');
+    } else {
+      lines.push('音：読み込めていません');
+    }
+    const cs = getComputedStyle(document.documentElement);
+    const probe = rotProbe ? rotProbe.offsetHeight : 0;
+    const standalone = isStandalone();
+    lines.push('画面：内側 ' + window.innerWidth + '×' + window.innerHeight + '・100lvh ' + probe + '・html ' + document.documentElement.clientWidth + '×' + document.documentElement.clientHeight);
+    lines.push('本体 ' + screen.width + '×' + screen.height + '・ホーム画面から ' + (standalone ? 'はい' : 'いいえ') + '・回す ' + (rot.on ? 'はい' : 'いいえ') + '（' + cs.getPropertyValue('--rot-w').trim() + '×' + cs.getPropertyValue('--rot-h').trim() + '）');
+    const vv = window.visualViewport;
+    if (vv) lines.push('見えている所 ' + Math.round(vv.width) + '×' + Math.round(vv.height) + '・ずれ ' + Math.round(vv.offsetTop));
+    const b = document.body.getBoundingClientRect();
+    lines.push('body ' + Math.round(b.left) + ',' + Math.round(b.top) + ' ' + Math.round(b.width) + '×' + Math.round(b.height));
+    out.textContent = lines.join('\n');
+    out.classList.remove('hidden');
+  }
+
   function bindRoomSettings() {
     bindWardrobe();
     $('room-vol').addEventListener('input', (e) => {
@@ -3267,6 +3309,12 @@
       if (window.FGSound) window.FGSound.refresh();
     });
     $('btn-room-reload').addEventListener('click', () => window.location.reload());
+    // v45.4：試しに鳴らす・音と画面の状態
+    $('btn-room-sound-test').addEventListener('click', () => {
+      const ok = window.FGSound && window.FGSound.test ? window.FGSound.test() : false;
+      setTimeout(() => showRoomDiag(ok ? 'チャイムを鳴らしました' : 'チャイムを鳴らせませんでした'), 300);
+    });
+    $('btn-room-diag').addEventListener('click', () => showRoomDiag(''));
     $('btn-room-glb').addEventListener('click', () => $('room-glb-file').click());
     $('room-glb-file').addEventListener('change', (e) => {
       const files = Array.from(e.target.files || []);

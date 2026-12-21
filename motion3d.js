@@ -18,7 +18,7 @@ export function workKind(key) {
 
 // ---------- v34：PC の作業のホログラムのキーボード（仮の値。メートル・ラジアン） ----------
 export const KEYBOARD = {
-  handAboveDesk: 0.075, // v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
+  handAboveDesk: 0.15,  // v45.4：キーボードを少し浮かせる（本人「キーボードは少し浮かして」。前は 0.075）。v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
   palmAhead: 0.06,     // 手首から指の方へ、手のひらの真ん中まで
   below: 0.04,         // v45.3：前は 0.035。 手のひらの真ん中から、キーの面まで下へ（指先が乗る高さ）
   ahead: 0.02,         // 手のひらより少し奥へ
@@ -583,6 +583,19 @@ export function createMotion(env) {
   const keyboard = mesh(new T.PlaneGeometry(0.32, 0.12), new T.MeshBasicMaterial({ map: keysTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + KEYBOARD.fallbackLift, 0.34);
   keyboard.rotation.x = -Math.PI / 2 - KEYBOARD.tilt;
   pc.add(keyboard);
+  // v45.4：キーボードを浮かせたので、真下の机にうすい光を落とす（浮いているのが分かるように。模様はつけない）
+  const poolTex = canvasTex(128, 64, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(110,225,255,0.55)');
+    gr.addColorStop(0.6, 'rgba(110,225,255,0.18)');
+    gr.addColorStop(1, 'rgba(110,225,255,0)');
+    g.fillStyle = gr;
+    g.save(); g.scale(1, h / w); g.translate(0, (w - h) / 2); g.fillRect(0, 0, w, w); g.restore();
+  });
+  const kbPool = mesh(new T.PlaneGeometry(0.4, 0.17), new T.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 1, blending: T.AdditiveBlending, depthWrite: false }), 0, LAYOUT.deskTop + 0.003, 0.34);
+  kbPool.rotation.x = -Math.PI / 2;
+  pc.add(kbPool);
+  keyboard.userData.pool = kbPool;
   // v43：横に浮かぶ小さめの画面（2〜3枚目。グラフと一覧の絵。左手でつまんで並べ替える）
   const sideScreen = (kind) => {
     const tex = canvasTex(192, 128, (g, w, h) => {
@@ -884,9 +897,11 @@ export function createMotion(env) {
     if (!l || !r) return;
     kbTarget.set((l.x + r.x) / 2, Math.min(l.y, r.y) - KEYBOARD.below, (l.z + r.z) / 2 + KEYBOARD.ahead);
     // 机にめり込ませない
-    kbTarget.y = Math.max(LAYOUT.deskTop + 0.012, kbTarget.y);   // v45.3：机のすぐ上まで下ろせる（前は +0.03。手のひらとキーが同じ高さになっていた）
+    kbTarget.y = Math.max(LAYOUT.deskTop + 0.09, kbTarget.y);   // v45.4：机から少し浮かせる（前は +0.012）。v45.3：机のすぐ上まで下ろせる（前は +0.03。手のひらとキーが同じ高さになっていた）
     if (snap) kb.position.copy(kbTarget);
     else kb.position.lerp(kbTarget, 1 - Math.exp(-dt * 4));
+    const pool = kb.userData.pool;
+    if (pool) { pool.position.x = kb.position.x; pool.position.z = kb.position.z; }
     // 画面はキーボードの少し奥に（手が画面に刺さらないように。v43：横の画面もこれに合わせて並べる）
     M.props.pc.baseZ = Math.min(KEYBOARD.screenMaxZ, kb.position.z + KEYBOARD.screenBehind);
   }

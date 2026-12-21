@@ -90,19 +90,26 @@
     } catch (e) {}
   }
 
-  // v45.3：iPhone は消音モード（横のスイッチ）だと、Web Audio（環境音・チャイム）を鳴らさない（素材の取り込みの試聴は <audio> なので鳴る）。
-  // 本人「音がならない。取り込みのところの試聴では聞ける」。音楽アプリと同じ「再生」の扱いにして、消音モードでも鳴らす
-  function playbackSession() {
-    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
+  // v45.4：消音モード（横のスイッチ）のときは鳴らさない（本人の決定。v45.3 の「消音モードでも鳴らす」はやめる）。
+  // 「ambient」にすると、曲（<audio>）も環境音・チャイム（Web Audio）も消音モードに従う
+  function ambientSession() {
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient'; } catch (e) {}
+  }
+  ambientSession();
+
+  // v45.4：iPhone は、ほかのアプリや通知のあと「interrupted」（中断）になって止まったままになる。suspended と同じく、タップで動かし直す
+  function wake(ctx) {
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    try { Promise.resolve(ctx.resume()).then(refresh, () => {}); } catch (e) {}
   }
 
   // 最初のタップで音を使える状態にする（無音を1回鳴らす）
   function unlock() {
-    playbackSession();
+    ambientSession();
     const ctx = ensureCtx();
     if (!ctx) return;
     try {
-      if (ctx.state === 'suspended') Promise.resolve(ctx.resume()).then(refresh, () => {});
+      wake(ctx);
       const b = ctx.createBuffer(1, 1, 22050);
       const s = ctx.createBufferSource();
       s.buffer = b;
@@ -117,16 +124,16 @@
       refresh();   // v45：前に鳴らせなかった（iPhone が止めた）ときは、次のタップでもう一度試す
     }
   }
-  ['pointerdown', 'touchend', 'keydown'].forEach((t) => window.addEventListener(t, unlock, { capture: true, passive: true }));
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach((t) => window.addEventListener(t, unlock, { capture: true, passive: true }));
 
   // ---------- チャイム ----------
 
-  function chime(kind) {
-    if (!allowed()) return false;
+  function chime(kind, force) {
+    if (!force && !allowed()) return false;
     const ctx = ensureCtx();
-    if (!ctx || ctx.state !== 'running') return false;
+    if (!ctx || (!force && ctx.state !== 'running')) return false;
     const now = Date.now();
-    if (now - snd.lastChime < 400) return false;
+    if (!force && now - snd.lastChime < 400) return false;
     snd.lastChime = now;
     const vol = settings().vol * CHIME_SCALE;
     // 出る（start）は上がる2音、消える（done）は下がる2音。正弦波に小さな倍音、ゆっくり消える
@@ -302,7 +309,7 @@
       if (!list.length || !shouldPlay()) return;
       snd.playing = true;
       const ctx = ensureCtx();
-      if (ctx && ctx.state === 'suspended') ctx.resume();
+      wake(ctx);
       const p = snd.audio && snd.audio.src && snd.trackPos >= 0 ? startAudio() : playTrack(snd.trackPos + 1);
       return p.then((ok) => { if (!ok) snd.playing = false; });
     });
@@ -420,8 +427,22 @@
       ambStop(false);
       ambUpdate();
     },
-    // 確認用（テスト）
+    // v45.4：設定の「試しに鳴らす」。鳴らさない決まりを無視して、チャイムを1回だけ鳴らす（消音モードなら鳴らない）
+    test: () => {
+      unlock();
+      wake(snd.ctx);
+      return chime('start', true);
+    },
+    // 確認用（テスト・設定の「音の状態」）
     state: () => ({
+      session: (navigator.audioSession && navigator.audioSession.type) || null,
+      ambBuffers: Object.keys(amb.buffers).map((k) => k + (amb.buffers[k] ? '' : '×')),
+      ambLoading: Boolean(amb.loading),
+      audioSrc: Boolean(snd.audio && snd.audio.src),
+      audioPaused: snd.audio ? snd.audio.paused : null,
+      audioErr: snd.audio && snd.audio.error ? snd.audio.error.code : null,
+      vis: document.visibilityState,
+      settings: settings(),
       ambWant: amb.want,
       ambKey: amb.key,
       ambPlayed: amb.src ? amb.played : null,

@@ -913,3 +913,15 @@ body.fg-room #assets-modal .modal-panel {
   box-shadow: -8px 0 20px rgba(0, 0, 0, 0.5);
   animation: fg-panel-in 0.28s ease-out;
 }
+
+/* v45.4：設定の「音と画面の状態」 */
+.room-diag {
+  margin: 6px 0 0;
+  padding: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 8px;
+}
