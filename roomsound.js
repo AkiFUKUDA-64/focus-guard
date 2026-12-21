@@ -75,6 +75,24 @@
     silentUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
     return silentUrl;
   }
+  // v45.4.1：試しに鳴らす用の短い音（660Hz・0.5秒）
+  let toneUrl = null;
+  function toneWav() {
+    if (toneUrl) return toneUrl;
+    const rate = 22050, n = Math.round(rate * 0.5), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, s2) => { for (let i = 0; i < s2.length; i++) v.setUint8(o + i, s2.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const env = Math.min(1, i / 400) * Math.exp(-i / (rate * 0.18));
+      v.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 660 * i / rate) * env * 9000), true);
+    }
+    toneUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    return toneUrl;
+  }
+
   function primeAudio() {
     if (snd.primed) return;
     const a = ensureAudio();
@@ -87,6 +105,18 @@
         // 曲がまだ入っていなければ止めておく（曲を入れたあとは playTrack が src を替える）
         if (a.src === silentUrl) { a.pause(); a.removeAttribute('src'); }
       }).catch(() => { snd.primed = false; });
+    } catch (e) {}
+  }
+
+  // v45.4.1：環境音の <audio>（Web Audio で読めないとき用）も、タップの中で一度無音で鳴らしておく
+  function primeAmbAudio() {
+    if (amb.primed) return;
+    const a = ambAudioEl();
+    if (a.src) { amb.primed = true; return; }
+    try {
+      a.src = silentWav();
+      amb.primed = true;
+      Promise.resolve(a.play()).then(() => { if (a.src === silentUrl) { a.pause(); a.removeAttribute('src'); } }).catch(() => { amb.primed = false; });
     } catch (e) {}
   }
 
@@ -117,10 +147,11 @@
       s.start(0);
     } catch (e) {}
     primeAudio();
+    primeAmbAudio();
     if (!snd.unlocked) {
       snd.unlocked = true;
       refresh();
-    } else if (shouldPlay() && ((!snd.playing && snd.tracks.length) || (amb.want && !amb.gain))) {
+    } else if (shouldPlay() && ((!snd.playing && snd.tracks.length) || (amb.want && !amb.gain && !amb.audioOn))) {
       refresh();   // v45：前に鳴らせなかった（iPhone が止めた）ときは、次のタップでもう一度試す
     }
   }
@@ -320,22 +351,73 @@
   }
 
   // ---------- v44：窓の外の環境音 ----------
-  const amb = { want: null, key: null, src: null, gain: null, buffers: {}, loading: null };
+  const amb = { want: null, key: null, src: null, gain: null, buffers: {}, loading: null, info: {} };
 
   function ambBuffer(name) {
     if (amb.buffers[name] !== undefined) return Promise.resolve(amb.buffers[name]);
     const ctx = ensureCtx();
     if (!ctx || !window.FGAssets) return Promise.resolve(null);
     return window.FGAssets.get('amb_' + name + ':1').then((rec) => {
-      if (!rec || !rec.blob) return null;
+      if (!rec || !rec.blob) { amb.info[name] = 'ファイルなし'; return null; }
+      const mb = (rec.blob.size / 1048576).toFixed(1) + 'MB';
       return rec.blob.arrayBuffer().then((ab) => new Promise((resolve) => {
         // 古い Safari は Promise を返さないので、コールバックの形で
-        ctx.decodeAudioData(ab, resolve, () => resolve(null));
+        ctx.decodeAudioData(ab, (buf) => { amb.info[name] = '読めた ' + mb + '・' + Math.round(buf.duration) + '秒'; resolve(buf); }, (err) => {
+          // v45.4.1：iPhone で Web Audio が読めない形のとき（取り込みの試聴は <audio> なので鳴る）は、<audio> で鳴らす
+          amb.info[name] = 'Web Audio で読めない ' + mb + '（' + ((err && err.name) || 'エラー') + '）→ <audio> で鳴らす';
+          resolve({ blob: rec.blob });
+        });
       }));
-    }).catch(() => null).then((buf) => { amb.buffers[name] = buf; return buf; });
+    }).catch((err) => { amb.info[name] = '読み込みエラー（' + ((err && err.name) || '') + '）'; return null; }).then((buf) => { amb.buffers[name] = buf; return buf; });
   }
 
+  // v45.4.1：環境音を <audio> で鳴らす（Web Audio で読めなかったとき）。音量は Web Audio の gain でつける
+  function ambAudioEl() {
+    if (amb.audio) return amb.audio;
+    const a = new Audio();
+    a.loop = true;
+    a.preload = 'auto';
+    amb.audio = a;
+    const ctx = ensureCtx();
+    if (ctx) {
+      try {
+        const src = ctx.createMediaElementSource(a);
+        amb.audioGain = ctx.createGain();
+        amb.audioGain.gain.value = 0;
+        src.connect(amb.audioGain);
+        amb.audioGain.connect(ctx.destination);
+      } catch (e) { amb.audioGain = null; }
+    }
+    return a;
+  }
+  function ambAudioStop() {
+    const a = amb.audio;
+    if (!a || a.paused) return;
+    if (amb.audioGain && snd.ctx) {
+      const g = amb.audioGain.gain, t = snd.ctx.currentTime;
+      g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + FADE_SEC);
+      setTimeout(() => { if (!amb.audioOn) a.pause(); }, FADE_SEC * 1000 + 100);
+    } else a.pause();
+    amb.audioOn = false;
+  }
+  function ambAudioPlay(name, blob) {
+    const a = ambAudioEl();
+    if (amb.audioName !== name) {
+      if (amb.audioUrl) URL.revokeObjectURL(amb.audioUrl);
+      amb.audioUrl = URL.createObjectURL(blob);
+      a.src = amb.audioUrl;
+      amb.audioName = name;
+    }
+    amb.audioOn = true;
+    const v = settings().vol * AMB_SCALE;
+    if (amb.audioGain && snd.ctx) amb.audioGain.gain.setTargetAtTime(v, snd.ctx.currentTime, 0.4);
+    else a.volume = Math.max(0, Math.min(1, v));
+    return Promise.resolve(a.play()).then(() => true, (err) => { amb.audioOn = false; amb.info[name] = (amb.info[name] || '') + '・<audio> も止められた（' + ((err && err.name) || '') + '）'; return false; });
+  }
+
+
   function ambStop(fade) {
+    ambAudioStop();
     const ctx = snd.ctx;
     if (!amb.src || !ctx) { amb.key = null; return; }
     const src = amb.src, g = amb.gain, t = ctx.currentTime;
@@ -352,6 +434,10 @@
     if (!shouldPlay() || !amb.want) { ambStop(true); return; }
     const ctx = ensureCtx();
     if (!ctx || ctx.state !== 'running') return;
+    if (amb.key === amb.want && amb.audioOn) {
+      if (amb.audioGain) amb.audioGain.gain.setTargetAtTime(settings().vol * AMB_SCALE, ctx.currentTime, 0.2);
+      return;
+    }
     if (amb.key === amb.want && amb.gain) {
       // 音量だけ合わせる
       amb.gain.gain.setTargetAtTime(settings().vol * AMB_SCALE, ctx.currentTime, 0.2);
@@ -368,6 +454,12 @@
       if (amb.want !== want || !shouldPlay()) { ambUpdate(); return; }
       ambStop(true);
       if (!r.buf) { amb.key = want; return; }
+      if (r.buf.blob) {
+        amb.key = want;
+        amb.played = r.name;
+        ambAudioPlay(r.name, r.buf.blob);
+        return;
+      }
       const src = ctx.createBufferSource();
       src.buffer = r.buf;
       src.loop = true;
@@ -394,7 +486,7 @@
 
   window.addEventListener('fg-quiet', refresh);
   // v44：素材を取り込み直したら、環境音を読み直す
-  window.addEventListener('fg-assets-changed', () => { amb.buffers = {}; ambStop(false); ambUpdate(); });
+  window.addEventListener('fg-assets-changed', () => { amb.buffers = {}; amb.info = {}; amb.audioName = null; ambStop(false); ambUpdate(); });
   document.addEventListener('visibilitychange', refresh);
 
   window.FGSound = {
@@ -424,19 +516,30 @@
     // 環境音を取り込み直したとき
     reloadAmbience: () => {
       amb.buffers = {};
+      amb.info = {};
+      amb.audioName = null;
       ambStop(false);
       ambUpdate();
     },
     // v45.4：設定の「試しに鳴らす」。鳴らさない決まりを無視して、チャイムを1回だけ鳴らす（消音モードなら鳴らない）
+    // v45.4.1：1回目（ピポン）は Web Audio、0.9秒後の2回目（ポーン）は <audio> だけで鳴らす。どちらが聞こえるかで、止まっている所が分かる
     test: () => {
       unlock();
       wake(snd.ctx);
-      return chime('start', true);
+      const ok = chime('start', true);
+      const a = new Audio(toneWav());
+      a.volume = 1;
+      snd.testAudio = 'まだ';
+      setTimeout(() => {
+        Promise.resolve(a.play()).then(() => { snd.testAudio = '鳴らした'; }, (err) => { snd.testAudio = '止められた（' + ((err && err.name) || '') + '）'; });
+      }, 900);
+      return ok;
     },
     // 確認用（テスト・設定の「音の状態」）
     state: () => ({
       session: (navigator.audioSession && navigator.audioSession.type) || null,
       ambBuffers: Object.keys(amb.buffers).map((k) => k + (amb.buffers[k] ? '' : '×')),
+      ambAudio: amb.audio ? { paused: amb.audio.paused, err: amb.audio.error ? amb.audio.error.code : null } : null,
       ambLoading: Boolean(amb.loading),
       audioSrc: Boolean(snd.audio && snd.audio.src),
       audioPaused: snd.audio ? snd.audio.paused : null,
@@ -445,8 +548,9 @@
       settings: settings(),
       ambWant: amb.want,
       ambKey: amb.key,
-      ambPlayed: amb.src ? amb.played : null,
-      ambVolume: amb.gain ? +amb.gain.gain.value.toFixed(3) : 0,
+      ambPlayed: amb.src || amb.audioOn ? amb.played + (amb.audioOn ? '（<audio>）' : '') : null,
+      ambInfo: Object.keys(amb.info).map((k) => k + '：' + amb.info[k]),
+      ambVolume: amb.gain ? +amb.gain.gain.value.toFixed(3) : amb.audioGain ? +amb.audioGain.gain.value.toFixed(3) : 0,
       unlocked: snd.unlocked,
       playing: snd.playing,
       tracks: snd.tracks.slice(),
@@ -456,6 +560,7 @@
       bgmVolume: snd.bgmGain ? snd.bgmGain.gain.value : (snd.audio ? snd.audio.volume : 0),
       ctx: snd.ctx ? snd.ctx.state : null,
       lastChime: snd.lastChime,
+      testAudio: snd.testAudio || null,
       lastWork: snd.lastWork || null,
       workCount: snd.workCount || 0
     })

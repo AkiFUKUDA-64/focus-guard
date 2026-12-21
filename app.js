@@ -3284,6 +3284,8 @@
       lines.push('いまの場所：' + ((loc && (loc.current_place_label || loc.current_place)) || '不明') + '（' + (loc && loc.current_place_updated_at ? fmtDateTime(loc.current_place_updated_at) + ' に記録' : '記録の時刻なし') + '）');
       lines.push('Web Audio：' + (st.ctx || 'なし') + '・扱い ' + (st.session || '不明'));
       lines.push('環境音：ほしい ' + (st.ambWant || 'なし') + '・鳴っている ' + (st.ambPlayed || 'なし') + '（' + st.ambVolume + '）・読んだ ' + (st.ambBuffers.join(' ') || 'なし') + (st.ambLoading ? '・読み込み中' : ''));
+      if (st.ambInfo && st.ambInfo.length) lines.push('環境音のファイル：' + st.ambInfo.join(' / '));
+      if (st.ambAudio) lines.push('環境音の <audio>：止まっている ' + st.ambAudio.paused + (st.ambAudio.err ? '・エラー ' + st.ambAudio.err : ''));
       lines.push('曲：' + st.tracks.length + '曲・再生中 ' + (st.playing ? 'はい' : 'いいえ') + '・止まっている ' + st.audioPaused + '・音量 ' + (+st.bgmVolume).toFixed(2) + (st.audioErr ? '・エラー ' + st.audioErr : ''));
       lines.push('チャイム ' + (st.lastChime ? Math.round((Date.now() - st.lastChime) / 1000) + '秒前' : 'まだ') + '・作業の音 ' + st.workCount + '回');
     } else {
@@ -3316,7 +3318,7 @@
     // v45.4：試しに鳴らす・音と画面の状態
     $('btn-room-sound-test').addEventListener('click', () => {
       const ok = window.FGSound && window.FGSound.test ? window.FGSound.test() : false;
-      setTimeout(() => showRoomDiag(ok ? 'チャイムを鳴らしました' : 'チャイムを鳴らせませんでした'), 300);
+      setTimeout(() => showRoomDiag((ok ? '1回目（ピポン・Web Audio）を鳴らしました' : '1回目（ピポン・Web Audio）を鳴らせませんでした') + '。2回目（ポーン・<audio>）：' + ((window.FGSound.state().testAudio) || '不明')), 1500);
     });
     $('btn-room-diag').addEventListener('click', () => showRoomDiag(''));
     $('btn-room-glb').addEventListener('click', () => $('room-glb-file').click());
