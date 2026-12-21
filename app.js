@@ -3278,6 +3278,8 @@
     if (st) {
       lines.push('音：設定 ' + (st.settings.on ? 'オン' : 'オフ') + '・音量 ' + Math.round(st.settings.vol * 100) + '%・使える ' + (st.unlocked ? 'はい' : 'まだ') + '・鳴らしてよい ' + (st.allowed ? 'はい' : 'いいえ'));
       lines.push('止める理由：' + (st.quiet.length ? st.quiet.join('・') : 'なし') + '・机の場面 ' + (st.wantBgm ? 'はい' : 'いいえ') + '・見えている ' + st.vis);
+      const loc = state.locationState;
+      lines.push('いまの場所：' + ((loc && (loc.current_place_label || loc.current_place)) || '不明') + '（' + (loc && loc.current_place_updated_at ? fmtDateTime(loc.current_place_updated_at) + ' に記録' : '記録の時刻なし') + '）');
       lines.push('Web Audio：' + (st.ctx || 'なし') + '・扱い ' + (st.session || '不明'));
       lines.push('環境音：ほしい ' + (st.ambWant || 'なし') + '・鳴っている ' + (st.ambPlayed || 'なし') + '（' + st.ambVolume + '）・読んだ ' + (st.ambBuffers.join(' ') || 'なし') + (st.ambLoading ? '・読み込み中' : ''));
       lines.push('曲：' + st.tracks.length + '曲・再生中 ' + (st.playing ? 'はい' : 'いいえ') + '・止まっている ' + st.audioPaused + '・音量 ' + (+st.bgmVolume).toFixed(2) + (st.audioErr ? '・エラー ' + st.audioErr : ''));
