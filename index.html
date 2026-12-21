@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v45.4" />
-    <link rel="stylesheet" href="./style.css?v=45.4" />
-    <link rel="stylesheet" href="./camp.css?v=45.4" />
-    <link rel="stylesheet" href="./room.css?v=45.4" />
+    <meta name="fg-build" content="v45.4.1" />
+    <link rel="stylesheet" href="./style.css?v=45.4.1" />
+    <link rel="stylesheet" href="./camp.css?v=45.4.1" />
+    <link rel="stylesheet" href="./room.css?v=45.4.1" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,12 +29,12 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=45.4"></script>
-    <script src="./lines.js?v=45.4" defer></script>
-    <script src="./stage.js?v=45.4" defer></script>
-    <script src="./roomsound.js?v=45.4" defer></script>
-    <script src="./wardrobe.js?v=45.4" defer></script>
-    <script src="./app.js?v=45.4" defer></script>
+    <script src="./config.js?v=45.4.1"></script>
+    <script src="./lines.js?v=45.4.1" defer></script>
+    <script src="./stage.js?v=45.4.1" defer></script>
+    <script src="./roomsound.js?v=45.4.1" defer></script>
+    <script src="./wardrobe.js?v=45.4.1" defer></script>
+    <script src="./app.js?v=45.4.1" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -413,7 +413,7 @@
           <label class="sound-row"><span class="sound-name">音量</span><input type="range" id="room-vol" class="sound-vol" min="0" max="100" step="5" value="60" /><span id="room-vol-text" class="mono sound-vol-text">60%</span></label>
           <p id="room-sound-status" class="dim-text-xs">曲は「素材の取り込み」で入れたものを小さく流します。授業のブロック中と、大学・図書館にいるあいだは鳴らしません。</p>
           <!-- v45.4：音が鳴らない・右に黒い帯が出るときの確かめ（スクショで送れるように文字で出す） -->
-          <button type="button" id="btn-room-sound-test" class="btn btn-sm btn-outline">試しに鳴らす（チャイム1回）</button>
+          <button type="button" id="btn-room-sound-test" class="btn btn-sm btn-outline">試しに鳴らす（2回鳴る）</button>
           <button type="button" id="btn-room-diag" class="btn btn-sm btn-outline">音と画面の状態を表示</button>
           <pre id="room-diag" class="room-diag hidden"></pre>
         </section>
@@ -481,7 +481,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v45.4</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v45.4.1</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

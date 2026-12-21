@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v45.4';
+  const APP_BUILD = 'v45.4.1';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -2523,16 +2523,18 @@
       rotProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none;';
       document.documentElement.appendChild(rotProbe);
     }
+    // v45.4.1：ホーム画面からのときは 100lvh を使わない（iOS 26 は 100lvh＝本体の高さ 874 なのに、下の 62pt は描かない）
+    if (isStandalone()) return Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
     return Math.max(window.innerHeight || 0, rotProbe.offsetHeight || 0, document.documentElement.clientHeight || 0);
   }
 
   function applyRotation() {
     const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     const W = window.innerWidth;
-    let H = fullHeight();
-    // v45.4：ホーム画面から開いた iPhone は、画面の高さが本体より短く出ることがある（右に黒い帯が残る）。
-    // ホーム画面からなら画面いっぱいなので、本体の高さを使う（幅が本体と同じ＝縦向きのときだけ）
-    if (coarse && isStandalone() && window.screen && screen.width === W && screen.height > H && screen.height - H < 140) H = screen.height;
+    const H = fullHeight();
+    // v45.4.1：v45.4 の「ホーム画面からなら本体の高さ（screen.height）で回す」はやめる。iOS 26 のホーム画面のアプリは、
+    // 下（回すと右）の 62pt を描かない（WebKit の不具合。本人の「音と画面の状態」で内側 812・本体 874）。
+    // 本体の高さで並べると、右端の丸いタイマーとボタンがその帯の下に隠れていた。描ける所（innerHeight）に収める
     const on = coarse && H > W;
     const root = document.documentElement;
     root.style.setProperty('--rot-w', (on ? H : W) + 'px');
@@ -2785,7 +2787,7 @@
     $('room-sound-ico').innerHTML = on ? SOUND_ICON_ON : SOUND_ICON_OFF;
     // v45.4：音オンでも、授業中・大学にいるあいだは鳴らさない。ボタンに理由を出す（「鳴らない」と思わないように）
     const q = window.FGStage.quietReasons ? window.FGStage.quietReasons() : [];
-    const why = q.indexOf('class') >= 0 ? '授業中' : q.indexOf('place') >= 0 ? '大学' : '';
+    const why = S.get().vol <= 0 ? '音量0' : q.indexOf('class') >= 0 ? '授業中' : q.indexOf('place') >= 0 ? '大学' : '';   // v45.4.1：音量0も出す
     $('room-sound-label').textContent = !on ? '音オフ' : why ? '音（' + why + '）' : '音オン';
     $('room-sound').setAttribute('aria-label', on ? '音（いまはオン。押すとオフ）' : '音（いまはオフ。押すとオン）');
     $('room-sound').setAttribute('aria-pressed', String(on));
@@ -3278,8 +3280,12 @@
     if (st) {
       lines.push('音：設定 ' + (st.settings.on ? 'オン' : 'オフ') + '・音量 ' + Math.round(st.settings.vol * 100) + '%・使える ' + (st.unlocked ? 'はい' : 'まだ') + '・鳴らしてよい ' + (st.allowed ? 'はい' : 'いいえ'));
       lines.push('止める理由：' + (st.quiet.length ? st.quiet.join('・') : 'なし') + '・机の場面 ' + (st.wantBgm ? 'はい' : 'いいえ') + '・見えている ' + st.vis);
+      const loc = state.locationState;
+      lines.push('いまの場所：' + ((loc && (loc.current_place_label || loc.current_place)) || '不明') + '（' + (loc && loc.current_place_updated_at ? fmtDateTime(loc.current_place_updated_at) + ' に記録' : '記録の時刻なし') + '）');
       lines.push('Web Audio：' + (st.ctx || 'なし') + '・扱い ' + (st.session || '不明'));
       lines.push('環境音：ほしい ' + (st.ambWant || 'なし') + '・鳴っている ' + (st.ambPlayed || 'なし') + '（' + st.ambVolume + '）・読んだ ' + (st.ambBuffers.join(' ') || 'なし') + (st.ambLoading ? '・読み込み中' : ''));
+      if (st.ambInfo && st.ambInfo.length) lines.push('環境音のファイル：' + st.ambInfo.join(' / '));
+      if (st.ambAudio) lines.push('環境音の <audio>：止まっている ' + st.ambAudio.paused + (st.ambAudio.err ? '・エラー ' + st.ambAudio.err : ''));
       lines.push('曲：' + st.tracks.length + '曲・再生中 ' + (st.playing ? 'はい' : 'いいえ') + '・止まっている ' + st.audioPaused + '・音量 ' + (+st.bgmVolume).toFixed(2) + (st.audioErr ? '・エラー ' + st.audioErr : ''));
       lines.push('チャイム ' + (st.lastChime ? Math.round((Date.now() - st.lastChime) / 1000) + '秒前' : 'まだ') + '・作業の音 ' + st.workCount + '回');
     } else {
@@ -3312,7 +3318,7 @@
     // v45.4：試しに鳴らす・音と画面の状態
     $('btn-room-sound-test').addEventListener('click', () => {
       const ok = window.FGSound && window.FGSound.test ? window.FGSound.test() : false;
-      setTimeout(() => showRoomDiag(ok ? 'チャイムを鳴らしました' : 'チャイムを鳴らせませんでした'), 300);
+      setTimeout(() => showRoomDiag((ok ? '1回目（ピポン・Web Audio）を鳴らしました' : '1回目（ピポン・Web Audio）を鳴らせませんでした') + '。2回目（ポーン・<audio>）：' + ((window.FGSound.state().testAudio) || '不明')), 1500);
     });
     $('btn-room-diag').addEventListener('click', () => showRoomDiag(''));
     $('btn-room-glb').addEventListener('click', () => $('room-glb-file').click());
