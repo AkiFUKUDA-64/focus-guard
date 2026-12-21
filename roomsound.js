@@ -135,7 +135,7 @@
     const now = Date.now();
     if (!force && now - snd.lastChime < 400) return false;
     snd.lastChime = now;
-    const vol = settings().vol * CHIME_SCALE;
+    const vol = (force ? Math.max(settings().vol, 0.6) : settings().vol) * CHIME_SCALE;   // v45.4.1：試しに鳴らすは音量0でも聞こえるように
     // 出る（start）は上がる2音、消える（done）は下がる2音。正弦波に小さな倍音、ゆっくり消える
     const notes = kind === 'done' ? [1046.5, 784.0] : [784.0, 1174.7];
     const t0 = ctx.currentTime + 0.02;

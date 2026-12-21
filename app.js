@@ -2523,16 +2523,18 @@
       rotProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none;';
       document.documentElement.appendChild(rotProbe);
     }
+    // v45.4.1：ホーム画面からのときは 100lvh を使わない（iOS 26 は 100lvh＝本体の高さ 874 なのに、下の 62pt は描かない）
+    if (isStandalone()) return Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
     return Math.max(window.innerHeight || 0, rotProbe.offsetHeight || 0, document.documentElement.clientHeight || 0);
   }
 
   function applyRotation() {
     const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     const W = window.innerWidth;
-    let H = fullHeight();
-    // v45.4：ホーム画面から開いた iPhone は、画面の高さが本体より短く出ることがある（右に黒い帯が残る）。
-    // ホーム画面からなら画面いっぱいなので、本体の高さを使う（幅が本体と同じ＝縦向きのときだけ）
-    if (coarse && isStandalone() && window.screen && screen.width === W && screen.height > H && screen.height - H < 140) H = screen.height;
+    const H = fullHeight();
+    // v45.4.1：v45.4 の「ホーム画面からなら本体の高さ（screen.height）で回す」はやめる。iOS 26 のホーム画面のアプリは、
+    // 下（回すと右）の 62pt を描かない（WebKit の不具合。本人の「音と画面の状態」で内側 812・本体 874）。
+    // 本体の高さで並べると、右端の丸いタイマーとボタンがその帯の下に隠れていた。描ける所（innerHeight）に収める
     const on = coarse && H > W;
     const root = document.documentElement;
     root.style.setProperty('--rot-w', (on ? H : W) + 'px');
@@ -2785,7 +2787,7 @@
     $('room-sound-ico').innerHTML = on ? SOUND_ICON_ON : SOUND_ICON_OFF;
     // v45.4：音オンでも、授業中・大学にいるあいだは鳴らさない。ボタンに理由を出す（「鳴らない」と思わないように）
     const q = window.FGStage.quietReasons ? window.FGStage.quietReasons() : [];
-    const why = q.indexOf('class') >= 0 ? '授業中' : q.indexOf('place') >= 0 ? '大学' : '';
+    const why = S.get().vol <= 0 ? '音量0' : q.indexOf('class') >= 0 ? '授業中' : q.indexOf('place') >= 0 ? '大学' : '';   // v45.4.1：音量0も出す
     $('room-sound-label').textContent = !on ? '音オフ' : why ? '音（' + why + '）' : '音オン';
     $('room-sound').setAttribute('aria-label', on ? '音（いまはオン。押すとオフ）' : '音（いまはオフ。押すとオン）');
     $('room-sound').setAttribute('aria-pressed', String(on));
