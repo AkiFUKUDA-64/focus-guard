@@ -139,10 +139,6 @@
               <div id="room-clock" class="room-clock">
                 <p id="room-date" class="room-date"></p>
                 <p id="room-time" class="room-time"></p>
-                <div class="room-clock-tools">
-                  <button type="button" id="room-place" class="room-mini" aria-label="現在地を切り替え">📍</button>
-                  <button type="button" id="room-refresh" class="room-mini" aria-label="最新の状態に更新">↻</button>
-                </div>
               </div>
               <!-- お知らせ（ほかの日を表示中・帰宅待ち・Tasks 未完了・離脱の理由） -->
               <div id="home-notes" class="home-notes">
@@ -153,8 +149,11 @@
                 <div id="home-notes-dynamic"></div>
               </div>
             </div>
-            <!-- 右上：作業中は 一時停止 と この作業終わり。作業がないときは おはよう か おやすみ -->
+            <!-- 右上：現在地・更新と、作業中は 一時停止 と この作業終わり（作業がないときは おはよう か おやすみ）。その右に丸いタイマー（v45.2。room-cards） -->
             <div class="room-actions">
+              <!-- v45.2：現在地と更新も右上へ（本人。前は左上の額の中） -->
+              <button type="button" id="room-place" class="room-act room-act-icon" aria-label="現在地を切り替え">📍</button>
+              <button type="button" id="room-refresh" class="room-act room-act-icon" aria-label="最新の状態に更新">↻</button>
               <button type="button" id="room-btn-pause" class="room-act hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-pause-ico"></g></svg><span id="room-pause-label">一時停止</span></button>
               <button type="button" id="room-btn-main" class="room-act room-act-main hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-main-ico"></g></svg><span id="room-main-label"></span></button>
             </div>
@@ -420,6 +419,10 @@
           <!-- v36：音量（曲・チャイム・鳴き声。最初から小さめ）。曲は「素材の取り込み」で入れる -->
           <label class="sound-row"><span class="sound-name">音量</span><input type="range" id="room-vol" class="sound-vol" min="0" max="100" step="5" value="60" /><span id="room-vol-text" class="mono sound-vol-text">60%</span></label>
           <p id="room-sound-status" class="dim-text-xs">曲は「素材の取り込み」で入れたものを小さく流します。授業のブロック中と、大学・図書館にいるあいだは鳴らしません。</p>
+          <!-- v45.4：音が鳴らない・右に黒い帯が出るときの確かめ（スクショで送れるように文字で出す） -->
+          <button type="button" id="btn-room-sound-test" class="btn btn-sm btn-outline">試しに鳴らす（2回鳴る）</button>
+          <button type="button" id="btn-room-diag" class="btn btn-sm btn-outline">音と画面の状態を表示</button>
+          <pre id="room-diag" class="room-diag hidden"></pre>
         </section>
 
         <!-- v37：着替え（普段着7着・寝間着3着。服の .vrm はこの端末にだけ保存し、読むのはその日の1着だけ。中身は app.js と wardrobe.js） -->

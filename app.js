@@ -2577,10 +2577,32 @@
   // 指で触る端末で縦長のときだけ。ページ全体（body）を回す（room.css の html.fg-rot）。--rot-w・--rot-h は回した後の横と縦
   const rot = { on: false };
 
+  // v45.2：iPhone のホーム画面から開いたとき、innerHeight が本体の高さより短く（上のステータスバーの分）なり、
+  // 回した部屋の右に黒い帯が出た。画面いっぱい（100lvh）の高さも測って、大きい方を使う
+  let rotProbe = null;
+  function isStandalone() {
+    return navigator.standalone === true || Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  }
+
+  function fullHeight() {
+    if (!rotProbe) {
+      rotProbe = document.createElement('div');
+      rotProbe.setAttribute('aria-hidden', 'true');
+      rotProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none;';
+      document.documentElement.appendChild(rotProbe);
+    }
+    // v45.4.1：ホーム画面からのときは 100lvh を使わない（iOS 26 は 100lvh＝本体の高さ 874 なのに、下の 62pt は描かない）
+    if (isStandalone()) return Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+    return Math.max(window.innerHeight || 0, rotProbe.offsetHeight || 0, document.documentElement.clientHeight || 0);
+  }
+
   function applyRotation() {
     const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     const W = window.innerWidth;
-    const H = window.innerHeight;
+    const H = fullHeight();
+    // v45.4.1：v45.4 の「ホーム画面からなら本体の高さ（screen.height）で回す」はやめる。iOS 26 のホーム画面のアプリは、
+    // 下（回すと右）の 62pt を描かない（WebKit の不具合。本人の「音と画面の状態」で内側 812・本体 874）。
+    // 本体の高さで並べると、右端の丸いタイマーとボタンがその帯の下に隠れていた。描ける所（innerHeight）に収める
     const on = coarse && H > W;
     const root = document.documentElement;
     root.style.setProperty('--rot-w', (on ? H : W) + 'px');
@@ -2737,6 +2759,7 @@
     const cls = Boolean(model && model.isToday && running.some((b) => isClassBlock(b)));
     S.setQuiet('class', cls);
     S.setQuiet('place', quietPlaceNow());
+    updateRoomSound();
   }
 
   function roomEvent(name) {
@@ -2831,7 +2854,10 @@
     if (!S || !$('room-sound')) return;
     const on = S.get().on;
     $('room-sound-ico').innerHTML = on ? SOUND_ICON_ON : SOUND_ICON_OFF;
-    $('room-sound-label').textContent = on ? '音オン' : '音オフ';
+    // v45.4：音オンでも、授業中・大学にいるあいだは鳴らさない。ボタンに理由を出す（「鳴らない」と思わないように）
+    const q = window.FGStage.quietReasons ? window.FGStage.quietReasons() : [];
+    const why = S.get().vol <= 0 ? '音量0' : q.indexOf('class') >= 0 ? '授業中' : q.indexOf('place') >= 0 ? '大学' : '';   // v45.4.1：音量0も出す
+    $('room-sound-label').textContent = !on ? '音オフ' : why ? '音（' + why + '）' : '音オン';
     $('room-sound').setAttribute('aria-label', on ? '音（いまはオン。押すとオフ）' : '音（いまはオフ。押すとオン）');
     $('room-sound').setAttribute('aria-pressed', String(on));
   }
@@ -2917,41 +2943,85 @@
         totalSec: Math.max(60, (Number(x.durationMinutes) || 0) * 60)
       }));
     }
-    renderRoomCards(phase === 'work' && !roomPreview.key ? running : [], model);
+    renderRoomCards(phase === 'work' && !roomPreview.key ? running : [], model, paused);
     room.last = d;
     if (window.FGRoom) window.FGRoom.update(d);
     else loadRoomModule().then((R) => R.update(room.last)).catch(() => {});
   }
 
-  // ---------- v36→v37：同時に動いている作業ごとの机のタイマー装置（ホログラムの機械） ----------
-  // ・作業ごとに1台（3D は room3d.js）。その装置の丸いところ（ホログラムの輪）を長押し（LONG_PRESS_MS）でその作業だけ終わり。
-  //   ふつうのタップでは終わらない（「長押しで終わり」と出すだけ）
-  // ・ここで作るのは、装置の輪に重ねた見えない押し場所だけ（v36 の半透明の札はやめた）。押しているあいだだけ輪がたまる
+  // ---------- v45.2：右上の丸いタイマー（Chill with you のように。机のホログラムのタイマー装置はやめた。本人の決定） ----------
+  // ・いま動いている作業の残り時間と光の輪。同時に2つ以上動いているときは「1/2」を出し、ふつうのタップで次の作業へ切り替える
+  // ・長押し（LONG_PRESS_MS）で、いま出している作業だけ終わり（v37 からの決まりのまま）。1つだけのときのふつうのタップは「長押しで終わり」と出すだけ
   const LONG_PRESS_MS = 900;
-  const cards = { ids: '', timer: 0, press: null };
+  const cards = { ids: '', timer: 0, press: null, list: [], idx: 0, paused: false };
+  const DIAL_R = 46;
+  const DIAL_LEN = 2 * Math.PI * DIAL_R;
 
-  function renderRoomCards(running, model) {
+  function renderRoomCards(running, model, paused) {
     const box = $('room-cards');
     if (!box) return;
+    cards.list = running.slice();
+    cards.paused = Boolean(paused);
     const ids = running.map((b) => b.id + ':' + b.title).join('|');
     if (ids !== cards.ids) {
       cards.ids = ids;
       cancelCardPress();
-      box.innerHTML = running.map((b) =>
-        '<button type="button" class="room-holo" data-card-id="' + b.id + '" aria-label="' + escHtml(b.title) + '（〜' + fmtMin(b.startMinutes + b.durationMinutes) + '。長押しでこの作業を終わる）">' +
+      box.innerHTML = running.length ? (
+        '<button type="button" class="room-holo room-dial" id="room-dial">' +
+          '<svg class="room-dial-svg" viewBox="0 0 100 100" aria-hidden="true">' +
+            '<circle class="room-dial-track" cx="50" cy="50" r="' + DIAL_R + '"></circle>' +
+            '<circle class="room-dial-bar" id="room-dial-bar" cx="50" cy="50" r="' + DIAL_R + '" stroke-dasharray="' + DIAL_LEN.toFixed(2) + '"></circle>' +
+          '</svg>' +
+          '<span class="room-dial-body">' +
+            '<span class="room-dial-count mono" id="room-dial-count"></span>' +
+            '<span class="room-dial-title" id="room-dial-title"></span>' +
+            '<span class="room-dial-time mono" id="room-dial-time"></span>' +
+            '<span class="room-dial-state" id="room-dial-state"></span>' +
+          '</span>' +
           '<span class="room-holo-ring" aria-hidden="true"></span>' +
         '</button>'
-      ).join('');
-      box.querySelectorAll('.room-holo').forEach(bindCardPress);
+      ) : '';
+      const el = $('room-dial');
+      if (el) bindCardPress(el);
     }
-    layoutRoomCards();
-    // 装置が出てくるまで（始まりの動き）・画面の大きさが変わったときに合わせて、少しずつ置き直す
+    if (cards.idx >= cards.list.length) cards.idx = 0;
+    document.documentElement.classList.toggle('fg-dial-on', running.length > 0);
+    tickRoomDial();
     clearInterval(cards.timer);
-    cards.timer = running.length ? setInterval(layoutRoomCards, 300) : 0;
+    cards.timer = running.length ? setInterval(tickRoomDial, 1000) : 0;
+  }
+
+  function fmtDial(sec) {
+    const over = sec < 0;
+    let s = Math.abs(Math.round(sec));
+    const h = Math.floor(s / 3600);
+    s -= h * 3600;
+    const m = Math.floor(s / 60);
+    const p2 = (n) => (n < 10 ? '0' : '') + n;
+    return (over ? '+' : '') + (h > 0 ? h + ':' + p2(m) : p2(m)) + ':' + p2(s % 60);
+  }
+
+  // 1秒ごと：残り時間と輪を書き直す（いま出している作業）
+  function tickRoomDial() {
+    const el = $('room-dial');
+    const b = cards.list[cards.idx];
+    if (!el || !b) return;
+    el.setAttribute('data-card-id', String(b.id));
+    const rem = remainingSecForBlock(b, Date.now());
+    const total = Math.max(60, (Number(b.durationMinutes) || 0) * 60);
+    const frac = rem < 0 ? 1 : Math.max(0, Math.min(1, rem / total));
+    $('room-dial-bar').style.strokeDashoffset = (DIAL_LEN * (1 - frac)).toFixed(2);
+    el.classList.toggle('over', rem < 0);
+    const n = cards.list.length;
+    $('room-dial-count').textContent = n > 1 ? (cards.idx + 1) + '/' + n : '';
+    $('room-dial-title').textContent = b.title || '';
+    $('room-dial-time').textContent = fmtDial(rem);
+    $('room-dial-state').textContent = cards.paused ? '一時停止中' : '';
+    el.setAttribute('aria-label', (b.title || 'この作業') + '（残り ' + fmtDial(rem) + '・〜' + fmtMin(b.startMinutes + b.durationMinutes) + '。長押しでこの作業を終わる' + (n > 1 ? '・タップで次の作業' : '') + '）');
   }
 
   function bindCardPress(el) {
-    const id = Number(el.getAttribute('data-card-id'));
+    const idNow = () => Number(el.getAttribute('data-card-id'));
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => {
       if (e.button != null && e.button > 0) return;
@@ -2959,6 +3029,7 @@
       cancelCardPress();
       try { el.setPointerCapture(e.pointerId); } catch (err) {}
       const t0 = performance.now();
+      const id = idNow();
       el.classList.add('pressing');
       cards.press = { el: el, id: id, raf: 0, done: false };
       const step = () => {
@@ -2980,7 +3051,13 @@
       if (!pr || pr.el !== el) return;
       const short = !pr.done;
       cancelCardPress();
-      if (short && e.type === 'pointerup') showToast('長押しすると「' + ((state.blocks.find((b) => b.id === id) || {}).title || 'この作業') + '」を終わります');
+      if (!short || e.type !== 'pointerup') return;
+      if (cards.list.length > 1) {   // 2つ以上：次の作業を出す
+        cards.idx = (cards.idx + 1) % cards.list.length;
+        tickRoomDial();
+        return;
+      }
+      showToast('長押しすると「' + ((state.blocks.find((b) => b.id === pr.id) || {}).title || 'この作業') + '」を終わります');
     };
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
@@ -3010,31 +3087,6 @@
     if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
     doCompleteBlock(blk);
   }
-
-  // 押し場所を各装置のホログラムの輪に重ねる（装置がまだ出ていない作業の押し場所は隠す）
-  function layoutRoomCards() {
-    const box = $('room-cards');
-    if (!box) return;
-    const els = Array.from(box.querySelectorAll('.room-holo'));
-    if (!els.length) {
-      clearInterval(cards.timer);
-      cards.timer = 0;
-      return;
-    }
-    if (box.offsetParent === null) return;   // 見えていない
-    const targets = window.FGRoom && window.FGRoom.timerTargets ? window.FGRoom.timerTargets() : [];
-    els.forEach((el) => {
-      const id = Number(el.getAttribute('data-card-id'));
-      const t = targets.find((x) => x.id === id);
-      el.classList.toggle('hidden', !t);
-      if (!t) return;
-      const r = Math.max(22, Math.round(t.r));
-      el.style.left = Math.round(t.x - r) + 'px';
-      el.style.top = Math.round(t.y - r) + 'px';
-      el.style.width = el.style.height = (r * 2) + 'px';
-    });
-  }
-  window.addEventListener('resize', () => setTimeout(layoutRoomCards, 100));
 
   // v37：寝る前（ベッドへ移る）：今日の1日が始まっていて終わっていない・作業中のブロック（active）がない・
   // 22時（BEDTIME_MIN）を過ぎたか、今日の作業が全部済んだ（右上が「おやすみ」になるのと同じ決まり）
@@ -3298,6 +3350,41 @@
       .catch((err) => { $('room-glb-status').textContent = err.message || String(err); });
   }
 
+  // v45.4：音と画面の状態（本人がスクショで送れるように）。秘密の値は出さない
+  function showRoomDiag(head) {
+    const out = $('room-diag');
+    if (!out) return;
+    const lines = [];
+    if (head) lines.push(head);
+    lines.push('画面 ' + APP_BUILD);
+    const st = window.FGSound && window.FGSound.state ? window.FGSound.state() : null;
+    if (st) {
+      lines.push('音：設定 ' + (st.settings.on ? 'オン' : 'オフ') + '・音量 ' + Math.round(st.settings.vol * 100) + '%・使える ' + (st.unlocked ? 'はい' : 'まだ') + '・鳴らしてよい ' + (st.allowed ? 'はい' : 'いいえ'));
+      lines.push('止める理由：' + (st.quiet.length ? st.quiet.join('・') : 'なし') + '・机の場面 ' + (st.wantBgm ? 'はい' : 'いいえ') + '・見えている ' + st.vis);
+      const loc = state.locationState;
+      lines.push('いまの場所：' + ((loc && (loc.current_place_label || loc.current_place)) || '不明') + '（' + (loc && loc.current_place_updated_at ? fmtDateTime(loc.current_place_updated_at) + ' に記録' : '記録の時刻なし') + '）');
+      lines.push('Web Audio：' + (st.ctx || 'なし') + '・扱い ' + (st.session || '不明'));
+      lines.push('環境音：ほしい ' + (st.ambWant || 'なし') + '・鳴っている ' + (st.ambPlayed || 'なし') + '（' + st.ambVolume + '）・読んだ ' + (st.ambBuffers.join(' ') || 'なし') + (st.ambLoading ? '・読み込み中' : ''));
+      if (st.ambInfo && st.ambInfo.length) lines.push('環境音のファイル：' + st.ambInfo.join(' / '));
+      if (st.ambAudio) lines.push('環境音の <audio>：止まっている ' + st.ambAudio.paused + (st.ambAudio.err ? '・エラー ' + st.ambAudio.err : ''));
+      lines.push('曲：' + st.tracks.length + '曲・再生中 ' + (st.playing ? 'はい' : 'いいえ') + '・止まっている ' + st.audioPaused + '・音量 ' + (+st.bgmVolume).toFixed(2) + (st.audioErr ? '・エラー ' + st.audioErr : ''));
+      lines.push('チャイム ' + (st.lastChime ? Math.round((Date.now() - st.lastChime) / 1000) + '秒前' : 'まだ') + '・作業の音 ' + st.workCount + '回');
+    } else {
+      lines.push('音：読み込めていません');
+    }
+    const cs = getComputedStyle(document.documentElement);
+    const probe = rotProbe ? rotProbe.offsetHeight : 0;
+    const standalone = isStandalone();
+    lines.push('画面：内側 ' + window.innerWidth + '×' + window.innerHeight + '・100lvh ' + probe + '・html ' + document.documentElement.clientWidth + '×' + document.documentElement.clientHeight);
+    lines.push('本体 ' + screen.width + '×' + screen.height + '・ホーム画面から ' + (standalone ? 'はい' : 'いいえ') + '・回す ' + (rot.on ? 'はい' : 'いいえ') + '（' + cs.getPropertyValue('--rot-w').trim() + '×' + cs.getPropertyValue('--rot-h').trim() + '）');
+    const vv = window.visualViewport;
+    if (vv) lines.push('見えている所 ' + Math.round(vv.width) + '×' + Math.round(vv.height) + '・ずれ ' + Math.round(vv.offsetTop));
+    const b = document.body.getBoundingClientRect();
+    lines.push('body ' + Math.round(b.left) + ',' + Math.round(b.top) + ' ' + Math.round(b.width) + '×' + Math.round(b.height));
+    out.textContent = lines.join('\n');
+    out.classList.remove('hidden');
+  }
+
   function bindRoomSettings() {
     bindWardrobe();
     $('room-vol').addEventListener('input', (e) => {
@@ -3309,6 +3396,12 @@
       if (window.FGSound) window.FGSound.refresh();
     });
     $('btn-room-reload').addEventListener('click', () => window.location.reload());
+    // v45.4：試しに鳴らす・音と画面の状態
+    $('btn-room-sound-test').addEventListener('click', () => {
+      const ok = window.FGSound && window.FGSound.test ? window.FGSound.test() : false;
+      setTimeout(() => showRoomDiag((ok ? '1回目（ピポン・Web Audio）を鳴らしました' : '1回目（ピポン・Web Audio）を鳴らせませんでした') + '。2回目（ポーン・<audio>）：' + ((window.FGSound.state().testAudio) || '不明')), 1500);
+    });
+    $('btn-room-diag').addEventListener('click', () => showRoomDiag(''));
     $('btn-room-glb').addEventListener('click', () => $('room-glb-file').click());
     $('room-glb-file').addEventListener('change', (e) => {
       const files = Array.from(e.target.files || []);

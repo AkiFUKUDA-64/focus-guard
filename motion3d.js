@@ -18,14 +18,14 @@ export function workKind(key) {
 
 // ---------- v34：PC の作業のホログラムのキーボード（仮の値。メートル・ラジアン） ----------
 export const KEYBOARD = {
-  handAboveDesk: 0.13, // 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
+  handAboveDesk: 0.15,  // v45.4：キーボードを少し浮かせる（本人「キーボードは少し浮かして」。前は 0.075）。v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
   palmAhead: 0.06,     // 手首から指の方へ、手のひらの真ん中まで
-  below: 0.035,        // 手のひらの真ん中から、キーの面まで下へ（指先が乗る高さ）
+  below: 0.04,         // v45.3：前は 0.035。 手のひらの真ん中から、キーの面まで下へ（指先が乗る高さ）
   ahead: 0.02,         // 手のひらより少し奥へ
-  tilt: 0.3,           // 奥を上げて手前（キャラの方）へ傾ける
+  tilt: 0.3,           // v45.4.1：キャラの方へもっと傾ける（本人「キーボードキャラ側に傾けて欲しい」。前は 0.08）。v45.2：ほぼ机に寝かせる（前は 0.3）。 奥を上げて手前（キャラの方）へ傾ける
   fallbackLift: 0.12,  // 手の位置がまだ分からないときの、机からの高さ
-  screenBehind: 0.12,  // ホロ画面をキーボードの何メートル奥に立てるか
-  screenMaxZ: 0.56     // ただし体からこれより遠くには出さない（横画面の左下で切れないように）
+  screenBehind: 0.25,  // v45.2：画面はずっと奥へ（画面の端にほんの少しだけ映る。前は 0.12）。 ホロ画面をキーボードの何メートル奥に立てるか
+  screenMaxZ: 1.1      // v45.2：前は 0.56。 ただし体からこれより遠くには出さない（横画面の左下で切れないように）
 };
 
 // ---------- できごとの動きの長さ（秒）。完了とエラーの動きは仮決め（下の poseDone・poseError を直せば変わる） ----------
@@ -73,6 +73,8 @@ const GLANCE_KINDS = {
 // PC の作業のホログラム画面を手で動かす身ぶり（左手）。長さ（秒）
 export const GESTURES = { swipe: 1.5, pull: 3.4, swap: 2.2 };
 const GESTURE_GAP = [8, 16];   // 身ぶりと身ぶりの間（秒）
+// v45.2：画面を奥へ離して端にほんの少し映るだけにしたので、左手で画面を動かす身ぶりは自分からはしない（d.gesture で決めたときだけ）
+const AUTO_GESTURES = false;
 // v44：ピアスを付ける所（頭の骨から見た左の耳たぶ。キャラの左が +X・前が +Z。メートル。目安）
 const EAR = [0.076, 0.018, 0.0];
 // v44：ベッドで読む本。開いたときの片側の傾き（ラジアン。0 で平ら）と、ページを顔とカメラのどちらへ向けるか（0 顔・1 カメラ）
@@ -177,10 +179,11 @@ function poseTyping(t, lift) {
   const follow = Math.max(0, Math.sin(t * 11.0 + 2.1)) * 0.06;
   const tapL = LEFT_HANDED ? lead : follow;
   const tapR = LEFT_HANDED ? follow : lead;
-  p.L.up = V(0.24, -0.8, 0.45);
-  p.R.up = V(-0.24, -0.8, 0.45);
-  p.L.low = V(-0.22, -0.16 + lift + tapL, 1);
-  p.R.low = V(0.22, -0.16 + lift + tapR, 1);
+  // v45.2：腕を前へのばして、体から離れた机の上のキーボードを打つ（Chill with you くらい。本人）
+  p.L.up = V(0.2, -0.62, 0.76);
+  p.R.up = V(-0.2, -0.62, 0.76);
+  p.L.low = V(-0.2, -0.3 + lift + tapL, 1);
+  p.R.low = V(0.2, -0.3 + lift + tapR, 1);
   p.curlL = 0.45; p.curlR = 0.45;
   return p;
 }
@@ -685,7 +688,8 @@ export function createMotion(env) {
   const pc = new T.Group();
   const circle = mesh(new T.PlaneGeometry(0.46, 0.46), new T.MeshBasicMaterial({ map: circleTex, color: 0xb48cff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }), 0, LAYOUT.deskTop + 0.004, 0.42);
   circle.rotation.x = -Math.PI / 2;
-  pc.add(circle);
+  // v45.3：キーボードの下の魔法陣は出さない（本人「消していい」）。形は残して部屋には置かない
+  // pc.add(circle);
   // 画面（キャラの方を向く。カメラからは裏が見えるので、字を左右反対に描いて読めるようにする）
   const screenTex = canvasTex(256, 160, () => {});
   const screen = mesh(new T.PlaneGeometry(0.36, 0.225), new T.MeshBasicMaterial({ map: screenTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + 0.28, 0.52);
@@ -713,6 +717,19 @@ export function createMotion(env) {
   const keyboard = mesh(new T.PlaneGeometry(0.32, 0.12), new T.MeshBasicMaterial({ map: keysTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, LAYOUT.deskTop + KEYBOARD.fallbackLift, 0.34);
   keyboard.rotation.x = -Math.PI / 2 - KEYBOARD.tilt;
   pc.add(keyboard);
+  // v45.4：キーボードを浮かせたので、真下の机にうすい光を落とす（浮いているのが分かるように。模様はつけない）
+  const poolTex = canvasTex(128, 64, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(110,225,255,0.55)');
+    gr.addColorStop(0.6, 'rgba(110,225,255,0.18)');
+    gr.addColorStop(1, 'rgba(110,225,255,0)');
+    g.fillStyle = gr;
+    g.save(); g.scale(1, h / w); g.translate(0, (w - h) / 2); g.fillRect(0, 0, w, w); g.restore();
+  });
+  const kbPool = mesh(new T.PlaneGeometry(0.4, 0.17), new T.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 1, blending: T.AdditiveBlending, depthWrite: false }), 0, LAYOUT.deskTop + 0.003, 0.34);
+  kbPool.rotation.x = -Math.PI / 2;
+  pc.add(kbPool);
+  keyboard.userData.pool = kbPool;
   // v43：横に浮かぶ小さめの画面（2〜3枚目。グラフと一覧の絵。左手でつまんで並べ替える）
   const sideScreen = (kind) => {
     const tex = canvasTex(192, 128, (g, w, h) => {
@@ -1030,9 +1047,11 @@ export function createMotion(env) {
     if (!l || !r) return;
     kbTarget.set((l.x + r.x) / 2, Math.min(l.y, r.y) - KEYBOARD.below, (l.z + r.z) / 2 + KEYBOARD.ahead);
     // 机にめり込ませない
-    kbTarget.y = Math.max(LAYOUT.deskTop + 0.03, kbTarget.y);
+    kbTarget.y = Math.max(LAYOUT.deskTop + 0.09, kbTarget.y);   // v45.4：机から少し浮かせる（前は +0.012）。v45.3：机のすぐ上まで下ろせる（前は +0.03。手のひらとキーが同じ高さになっていた）
     if (snap) kb.position.copy(kbTarget);
     else kb.position.lerp(kbTarget, 1 - Math.exp(-dt * 4));
+    const pool = kb.userData.pool;
+    if (pool) { pool.position.x = kb.position.x; pool.position.z = kb.position.z; }
     // 画面はキーボードの少し奥に（手が画面に刺さらないように。v43：横の画面もこれに合わせて並べる）
     M.props.pc.baseZ = Math.min(KEYBOARD.screenMaxZ, kb.position.z + KEYBOARD.screenBehind);
   }
@@ -1067,7 +1086,7 @@ export function createMotion(env) {
 
   function hidePc(burst) {
     const P = M.props.pc;
-    if (burst && P.group.visible && M.pcShow > 0.3) burstFrom([P.keyboard, P.circle].concat(P.screens.filter((o) => o.visible)));
+    if (burst && P.group.visible && M.pcShow > 0.3) burstFrom([P.keyboard].concat(P.screens.filter((o) => o.visible)));
     P.group.visible = false;
     M.pcShow = 0;
     M.gest = null;
@@ -1372,7 +1391,7 @@ export function createMotion(env) {
       if (!P.group.visible || M.act) { M.gest = null; P.grab = null; }
       else { const G = M.gest; reach = stepGesture(dt); pose = reachPose(pose, reach, G.hand); }
     }
-    if (phase === 'work' && kind === 'pc' && P.group.visible && M.pcShow >= 1.2 && !M.act && !M.gest && !M.overlay) {
+    if (phase === 'work' && kind === 'pc' && P.group.visible && M.pcShow >= 1.2 && !M.act && !M.gest && !M.overlay && (AUTO_GESTURES || d.gesture)) {
       const gg = d.gestGap || GESTURE_GAP;
       if (M.gestNext < 0 || M.gestNext - t > gg[1]) M.gestNext = t + gg[0] + Math.random() * (gg[1] - gg[0]);
       if (t >= M.gestNext) {
@@ -1441,7 +1460,15 @@ export function createMotion(env) {
     // v45：ペン回しのあいだは、空き時間でもペンを持って指の上で回す
     const spin = M.act && M.act.name === 'penspin' && phase === 'free';
     const Q = M.props.write.quill;
-    M.props.write.quill.visible = wantWrite || spin;
+    const showQuill = wantWrite || spin;
+    M.props.write.quill.visible = showQuill;
+    // v45.3：取り込んだ羽根ペン（.glb）が、隠しているはずの PC の作業中も手に見えていた（本人「羽ペン持ちながら作業しているのはだめ」）。
+    // 隠すだけでは消えなかった（外すと消える）ので、使わないあいだは手から外しておき、書く・ペン回しのときだけ付ける
+    const QH = Q.userData.glbHolder;
+    if (QH) {
+      if (showQuill && QH.parent !== Q) Q.add(QH);
+      else if (!showQuill && QH.parent === Q) Q.remove(QH);
+    }
     if (spin) {
       if (!Q.userData.baseRot) Q.userData.baseRot = Q.rotation.clone();
       const u = M.act.u, live = u > 0.8 && u < ACTIONS.penspin - 0.8;
@@ -1669,8 +1696,10 @@ export function createMotion(env) {
       swapped[name] = () => showKids(P.write.well);
     } else if (name === 'quill') {
       hideKids(P.write.quill);
-      P.write.quill.add(holderOf(scene));
-      swapped[name] = () => showKids(P.write.quill);
+      const qh = holderOf(scene);
+      P.write.quill.add(qh);
+      P.write.quill.userData.glbHolder = qh;   // v45.3：使わないあいだは手から外す（update）
+      swapped[name] = () => { if (qh.parent) qh.parent.remove(qh); P.write.quill.userData.glbHolder = null; showKids(P.write.quill); };
     } else if (name === 'parchment') {
       // 紙の板は横に寝かせてある（rotation.x = -π/2）。.glb は上が +Y なので、紙の中で起こし直す。文字は巻いた紙の上に浮かせる
       const h = holderOf(scene);

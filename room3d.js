@@ -83,7 +83,7 @@ const LAYOUT = {
   },
   // v45：参考の絵で物が置いてある画面の位置から決めた（ランプ・ゴーグルは窓ぎわの長い机。ドラゴンは右手が届く所）
   lamp: [-0.808, 0, 0.498],      // ランプ（画面の左上・窓ぎわの机）
-  cushion: [-0.62, 0, -0.06],    // ドラゴンのクッション（キャラの右うしろ・窓ぎわの机）。v45：[-0.735, 0, -0.104] では右手が 15cm 届かなかった
+  cushion: [-0.43, 0, 0.55],     // v45.3：キーボードの右横（窓ぎわの長い板の上。本人「キーボードの横らへん」）。v45.2 まで [-0.62, 0, -0.06]。 ドラゴンのクッション（キャラの右うしろ・窓ぎわの机）。v45：[-0.735, 0, -0.104] では右手が 15cm 届かなかった
   goggles: [-0.55, 0, 0.14],     // ゴーグル（窓ぎわの机。v45：空き時間にいじるので右手が届く所へ。v44 までは [-1.12, 0, -0.418] の奥）
   // v45：丸みのあるゆったりした椅子（ワールドの位置・向き・大きさ）。キャラの前の細い机に正対
   chair: { pos: [0.24, -0.317], yawDeg: -(51 + VIEW45.roomDeg), scale: 0.8 }
@@ -148,8 +148,8 @@ const BEDCAM = {
 // v45：左上の日付・時刻・お知らせは、壁に掛けた真鍮の額の中のホロ（文字は app.js が HTML を額の中へ重ねる。押せるまま）
 // x：額のまん中・top：額の上の端・z：掛ける面・w：中の画面の幅（m）。高さは中身に合わせて下へのびる
 const INFO = {
-  desk: { x: -0.1, top: 1.5, z: -1.49, w: 0.6 },     // 窓の左の柱に掛ける（左は壁・右は窓に少しかかる）
-  bed: { x: 3.02, top: 1.2, z: -1.53, w: 0.34 },       // ベッドの壁棚の左（v45：カメラを寄せたので、左上に入るよう下げて小さく）
+  desk: { x: -0.32, top: 1.42, z: -1.49, w: 0.36 },  // v45.4：左上に全部入るよう、小さく下げる（本人「青丸のところに日時を」。前は x -0.36・top 1.5・w 0.42）。v45.3：窓（左の端 x -0.115）にかからないよう左へ。右の端 -0.124（本人。前は -0.1）。v45.2：小さく（前は 0.6）     // 窓の左の柱に掛ける（左は壁・右は窓に少しかかる）
+  bed: { x: 3.02, top: 1.2, z: -1.53, w: 0.26 },     // v45.2：前は 0.34       // ベッドの壁棚の左（v45：カメラを寄せたので、左上に入るよう下げて小さく）
   aspect: 0.5                                          // 高さ ÷ 幅（中身が来るまでの仮）
 };
 const BED_PHASES = ['bedtime', 'sleep', 'before'];
@@ -2310,6 +2310,9 @@ function fmtRemain(sec) {
   return (over ? '+' : '') + (h > 0 ? h + ':' + p2(m) : String(m)) + ':' + p2(ss);
 }
 
+// v45.2：ホログラムのタイマー装置はやめた（本人「ホロタイマー自体無くして。右上に丸いやつだけ」）。作りは残して、出さない
+const TIMER_3D = false;
+
 function updateTimer(nowMs) {
   const d = phaseNow();
   // 作業ごとの残り時間（app.js の d.blocks。ないとき・お試しのときは d.endMs の1件）
@@ -2324,12 +2327,12 @@ function updateTimer(nowMs) {
   R.parts.timers.forEach((tm, i) => {
     const b = list[i];
     const on = Boolean(b) && ready;
-    tm.group.visible = i === 0 || Boolean(b);
+    tm.group.visible = TIMER_3D && (i === 0 || Boolean(b));   // v45.2：机の上の装置は出さない（右上の丸いタイマーは app.js）
     tm.blockId = b ? b.id : null;
-    tm.beam.visible = on;
-    tm.panel.visible = on;
+    tm.beam.visible = on && TIMER_3D;
+    tm.panel.visible = on && TIMER_3D;
     tm.core.material.color.setHex(on ? COLORS.cyan : 0x2b5560);
-    if (on) drawTimer(tm, b, nowMs, d.paused);
+    if (on && TIMER_3D) drawTimer(tm, b, nowMs, d.paused);
   });
 }
 
