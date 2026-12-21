@@ -164,6 +164,11 @@ body.fg-room.tab-now.home-live #notice-banner {
   transition: opacity 0.2s ease, visibility 0s 0.2s;
 }
 
+/* v45.4.1：額はそのままで、日付と時刻の文字だけ右へ（本人「左上の日時を文字だけ右に」。左は切り欠きに近い） */
+.room-clock {
+  padding-left: 34px;
+}
+
 .room-date {
   margin: 0;
   font-size: 16px;
