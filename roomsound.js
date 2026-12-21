@@ -90,8 +90,15 @@
     } catch (e) {}
   }
 
+  // v45.3：iPhone は消音モード（横のスイッチ）だと、Web Audio（環境音・チャイム）を鳴らさない（素材の取り込みの試聴は <audio> なので鳴る）。
+  // 本人「音がならない。取り込みのところの試聴では聞ける」。音楽アプリと同じ「再生」の扱いにして、消音モードでも鳴らす
+  function playbackSession() {
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
+  }
+
   // 最初のタップで音を使える状態にする（無音を1回鳴らす）
   function unlock() {
+    playbackSession();
     const ctx = ensureCtx();
     if (!ctx) return;
     try {

@@ -713,7 +713,12 @@ html.fg-rot.fg-dial-on .room-side {
 /* ---------- v45：縦に持っても、中身を90度回して横の部屋で描く（画面の上＝本体の右側。app.js の applyRotation） ----------
    ページ全体（body）を回す。画面に貼りつく部品（position: fixed）は回した body の中に並ぶ。
    --rot-w・--rot-h は回した後の横と縦（px）。100vh・100vw は回す前の画面の大きさのままなので、ここで置き換える */
-html.fg-rot,
+/* v45.3：html に overflow: hidden を付けると、iPhone のホーム画面から開いたとき、画面の下（回すと右）の
+   ステータスバーの高さぶんが切れて黒い帯になっていた（v45.2 で高さを合わせても、丸いタイマーが帯の下に隠れた）。切るのは body だけにする */
+html.fg-rot {
+  overscroll-behavior: none;
+}
+
 html.fg-rot body {
   overflow: hidden;
   overscroll-behavior: none;
