@@ -268,7 +268,7 @@
   }
 
   function bgmTarget() {
-    return settings().vol * BGM_SCALE;
+    return settings().vol * BGM_SCALE * (snd.duck || 1);
   }
 
   function setBgmVolume(v, fade) {
@@ -409,7 +409,7 @@
       amb.audioName = name;
     }
     amb.audioOn = true;
-    const v = settings().vol * AMB_SCALE;
+    const v = settings().vol * AMB_SCALE * (snd.duck || 1);
     if (amb.audioGain && snd.ctx) amb.audioGain.gain.setTargetAtTime(v, snd.ctx.currentTime, 0.4);
     else a.volume = Math.max(0, Math.min(1, v));
     return Promise.resolve(a.play()).then(() => true, (err) => { amb.audioOn = false; amb.info[name] = (amb.info[name] || '') + '・<audio> も止められた（' + ((err && err.name) || '') + '）'; return false; });
@@ -435,12 +435,12 @@
     const ctx = ensureCtx();
     if (!ctx || ctx.state !== 'running') return;
     if (amb.key === amb.want && amb.audioOn) {
-      if (amb.audioGain) amb.audioGain.gain.setTargetAtTime(settings().vol * AMB_SCALE, ctx.currentTime, 0.2);
+      if (amb.audioGain) amb.audioGain.gain.setTargetAtTime(settings().vol * AMB_SCALE * (snd.duck || 1), ctx.currentTime, 0.2);
       return;
     }
     if (amb.key === amb.want && amb.gain) {
       // 音量だけ合わせる
-      amb.gain.gain.setTargetAtTime(settings().vol * AMB_SCALE, ctx.currentTime, 0.2);
+      amb.gain.gain.setTargetAtTime(settings().vol * AMB_SCALE * (snd.duck || 1), ctx.currentTime, 0.2);
       return;
     }
     if (amb.loading) return;
@@ -466,7 +466,7 @@
       const g = ctx.createGain();
       const t = ctx.currentTime;
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(settings().vol * AMB_SCALE, t + FADE_SEC * 2);
+      g.gain.linearRampToValueAtTime(settings().vol * AMB_SCALE * (snd.duck || 1), t + FADE_SEC * 2);
       src.connect(g);
       g.connect(ctx.destination);
       src.start(t, Math.random() * Math.max(0, r.buf.duration - 1));   // 毎回同じ所から始まらないように
@@ -491,6 +491,17 @@
 
   window.FGSound = {
     allowed: allowed,
+    // v46：キャラの声（voice.js）が使う音の台（最初のタップで動き出したもの）
+    ctx: () => snd.ctx,
+    // v46：喋るあいだ、曲と環境音を少し下げる（on で下げる・false で戻す）
+    duck: (on) => {
+      const d = on ? 0.45 : 1;
+      if (snd.duck === d) return;
+      snd.duck = d;
+      if (snd.playing) setBgmVolume(bgmTarget(), false);
+      if (amb.gain && snd.ctx) amb.gain.gain.setTargetAtTime(settings().vol * AMB_SCALE * d, snd.ctx.currentTime, on ? 0.12 : 0.5);
+      if (amb.audioOn && amb.audioGain && snd.ctx) amb.audioGain.gain.setTargetAtTime(settings().vol * AMB_SCALE * d, snd.ctx.currentTime, on ? 0.12 : 0.5);   // v45.4.1 の <audio> の環境音も
+    },
     chime: chime,
     work: work,
     refresh: refresh,
@@ -560,6 +571,7 @@
       bgmVolume: snd.bgmGain ? snd.bgmGain.gain.value : (snd.audio ? snd.audio.volume : 0),
       ctx: snd.ctx ? snd.ctx.state : null,
       lastChime: snd.lastChime,
+      duck: snd.duck || 1,
       testAudio: snd.testAudio || null,
       lastWork: snd.lastWork || null,
       workCount: snd.workCount || 0

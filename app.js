@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v45.4.1';
+  const APP_BUILD = 'v46';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -1956,7 +1956,8 @@
       dayEnded: Boolean(ds.dayEnded),
       running: model.runningBlocks.slice(),
       runIds: new Set(model.runningBlocks.map((b) => b.id)),
-      status: status
+      status: status,
+      blocks: state.blocks.map((b) => ({ id: b.id, title: b.title, status: b.status, fixed: b.fixed, mode: b.mode, startMinutes: b.startMinutes, durationMinutes: b.durationMinutes, taskId: b.taskId, meta: b.meta, source_candidate: b.source_candidate }))
     };
   }
 
@@ -1966,20 +1967,61 @@
     if (!prev.dayStarted && cur.dayStarted) return { kind: 'morning' };
     if (!cur.dayStarted || cur.dayEnded) return null;
     const doneNow = state.blocks.filter((b) => b.status === 'done' && prev.status.has(b.id) && prev.status.get(b.id) !== 'done');
-    if (doneNow.length) return { kind: 'done', block: doneNow[0].title };
+    if (doneNow.length) return { kind: 'done', block: doneNow[0].title, b: doneNow[0] };
     const started = cur.running.filter((b) => !prev.runIds.has(b.id));
-    if (started.length) return { kind: started[0].mode === 'break' ? 'break' : 'start', block: started[0].title };
+    if (started.length) return { kind: started[0].mode === 'break' ? 'break' : 'start', block: started[0].title, b: started[0] };
+    // v46：見送り（始まる時刻を過ぎた・もうすぐのブロックが、終わらないまま消えた）
+    const nowMin = (Date.now() - blockStartMs(state.date, 0)) / 60000;
+    const gone = (prev.blocks || []).filter((b) => !cur.status.has(b.id) && b.status !== 'done' && !b.fixed && b.startMinutes <= nowMin + 10);
+    if (gone.length) return { kind: 'skip', block: gone[0].title, b: gone[0] };
     if (prev.running.length > 0 && cur.running.length === 0) return { kind: 'gap', next: model.nextBlock ? model.nextBlock.title : '' };
     return null;
   }
 
   function pickLine(kind, vars) {
-    const all = (window.FG_LINES && window.FG_LINES[kind]) || [];
+    let all = (window.FG_LINES && window.FG_LINES[kind]) || [];
+    // v46 段階2：気持ちに合うセリフを混ぜる（合うときは6割その組から）。疲れているときは短いほうから選ぶ
+    const Md = window.FGMood;
+    const mk = Md && Md.lineMood ? Md.lineMood() : null;
+    const moodSet = mk && window.FG_LINES_MOOD && window.FG_LINES_MOOD[mk] ? (window.FG_LINES_MOOD[mk][kind] || []) : [];
+    // v46 段階3：なじみが育つと、タップの返事に近いセリフが混ざる
+    if (kind === 'tap' && window.FGMemory && window.FGMemory.attachment() > 0.4) all = all.concat(window.FGMemory.MONO_LINES.close);
+    if (moodSet.length) all = Math.random() < 0.6 ? moodSet.concat(Math.random() < 0.5 ? [] : all) : all.concat(moodSet);
     const usable = all.filter((t) => (t.indexOf('{next}') < 0 || vars.next) && (t.indexOf('{block}') < 0 || vars.block));
     const fill = (t) => t.split('{block}').join(vars.block || '').split('{next}').join(vars.next || '');
-    const pool = usable.map(fill).filter((t) => t !== speech.lastText);
+    let pool = usable.filter((t) => fill(t) !== speech.lastText);
+    if (!pool.length && moodSet.length) pool = ((window.FG_LINES && window.FG_LINES[kind]) || []).filter((t) => (t.indexOf('{next}') < 0 || vars.next) && (t.indexOf('{block}') < 0 || vars.block) && fill(t) !== speech.lastText);
+    if (Md && Md.preferShort && Md.preferShort() && pool.length > 1) {
+      const lens = pool.map((t) => fill(t).length).sort((x, y) => x - y);
+      const cut = lens[Math.floor((lens.length - 1) / 2)];
+      pool = pool.filter((t) => fill(t).length <= cut);
+    }
     if (!pool.length) return '';
-    return pool[Math.floor(Math.random() * pool.length)];
+    const tpl = pool[Math.floor(Math.random() * pool.length)];
+    speech.lastTpl = tpl;
+    return fill(tpl);
+  }
+
+  // v46：声（voice.js）。読みは lines.js の FG_YOMI（差し込みの読みは yomi.js）。読めないときは吹き出しだけ
+  const VOICE_KINDS = { morning: 1, start: 2, done: 3, skip: 2, gap: 1, break: 1, sleep: 2, tap: 1, mono: 0.5 };
+  function voiceFor(kind, text, tpl, vars, extra) {
+    const V = window.FGVoice;
+    if (!V || !VOICE_KINDS[kind] || !roomOn()) return;
+    const yt = window.FG_YOMI && tpl ? window.FG_YOMI[tpl] : null;
+    const reading = yt && window.FGYomi ? window.FGYomi.fill(yt, vars) : null;
+    // 気持ちで声の調子を少し変える（段階1は覚醒だけ：朝は少し速く高め、夜はゆっくり低め）
+    const em = window.FGEmotion ? window.FGEmotion.now() : null;
+    const tone = window.FGMood && window.FGMood.voiceTone ? window.FGMood.voiceTone(kind, reading) : (em ? { speed: 1 + em.a * 0.06, pitchShift: em.a * 0.04, pitchRange: 1, vol: 1 } : {});
+    const o = Object.assign({ text: text, reading: reading, kind: kind, priority: VOICE_KINDS[kind] }, tone);
+    if (extra && extra.vol != null) o.vol = (o.vol == null ? 1 : o.vol) * extra.vol;   // v46 段階3：ひとりごとは小さな声
+    V.say(o);
+  }
+
+  // v46：気持ちへの刺激（ブロックの種類で強さを変えるのは段階2の FGMood。なければ決まった強さ）
+  function feelFor(kind, ev) {
+    if (window.FGMemory && window.FGMemory.note) window.FGMemory.note(kind, ev);   // v46 段階3：覚えておく
+    if (window.FGMood && window.FGMood.event) { window.FGMood.event(kind, ev); return; }
+    if (window.FGEmotion && window.FGEmotion.STIM[kind]) window.FGEmotion.stimulus(kind);
   }
 
   function speak(kind, vars) {
@@ -1988,13 +2030,38 @@
     const limit = (window.FG_LINES && window.FG_LINES.LIMIT_PER_HOUR) || 8;
     speech.times = speech.times.filter((t) => now - t < 3600e3);
     if (speech.times.length >= limit) return;
-    const text = pickLine(kind, vars || {});
+    // v46 段階3：記録が裏づけるときは、前のことにふれるセリフ（memory.js）
+    const vv = vars || {};
+    const past = window.FGMemory && window.FGMemory.pastLine ? window.FGMemory.pastLine(kind, vv) : null;
+    let text = '';
+    if (past && (past.tpl.indexOf('{block}') < 0 || vv.block)) {
+      text = past.tpl.split('{block}').join(vv.block || '');
+      speech.lastTpl = past.tpl;
+    } else text = pickLine(kind, vv);
     if (!text) return;
     speech.lastText = text;
     speech.times.push(now);
     // v36：机の場面ではキャラの頭の上の吹き出し
     if (roomOn()) showRoomBubble(text, 5000);   // v45：2D のステージの吹き出しはなくした
+    voiceFor(kind, text, speech.lastTpl, vars || {});
   }
+
+  // v46 段階3：ひとりごと（memory.js から。集中中は memory.js が呼ばない）。言えたら true
+  window.FGApp_say = function (tpl, vars, opt) {
+    if (state.activeTab !== 'now' || document.visibilityState === 'hidden' || !roomOn()) return false;
+    if (!$('menu-modal').classList.contains('hidden')) return false;
+    const now = Date.now();
+    const limit = (window.FG_LINES && window.FG_LINES.LIMIT_PER_HOUR) || 8;
+    speech.times = speech.times.filter((t) => now - t < 3600e3);
+    if (speech.times.length >= limit) return false;
+    if (speech.times.length && now - speech.times[speech.times.length - 1] < 3 * 60e3) return false;   // ほかのセリフのすぐあとは言わない
+    const v = vars || {};
+    const text = tpl.split('{block}').join(v.block || '').split('{next}').join(v.next || '');
+    speech.times.push(now);
+    showRoomBubble(text, 3500);
+    voiceFor((opt && opt.kind) || 'mono', text, tpl, v, opt || {});
+    return true;
+  };
 
   // v36：机の場面の吹き出し（キャラの頭の位置について行く。読めないときは画面の上のほう）
   const bubble = { timer: null, raf: 0, until: 0 };
@@ -2054,6 +2121,7 @@
     if (!prev || prev.date !== cur.date) return;
     const ev = speechEventFor(prev, cur, model);
     if (ev) {
+      feelFor(ev.kind, ev);
       speak(ev.kind, ev);
     }
   }
@@ -2670,6 +2738,7 @@
     const ph = e.detail && e.detail.phase;
     // v37：眠っているとき（おやすみ中・おはようの前）もしゃべらない
     if (ph === 'work' || ph === 'other' || ph === 'sleep' || ph === 'before' || roomPreview.key) return;
+    feelFor('tap', {});
     speak('tap', {});
   });
 
@@ -2793,6 +2862,11 @@
     $('room-sound').setAttribute('aria-pressed', String(on));
   }
 
+  // v46：気持ち・覚えていること（mood.js・memory.js）に渡す今の様子
+  function moodCtx(phase, running, model) {
+    return { phase: phase, running: running, next: model.nextBlock ? Object.assign({}, model.nextBlock, { startMs: blockStartMs(state.date, model.nextBlock.startMinutes) }) : null, nowMs: model.nowMs, departures: state.departures, weather: window.FGRoom && window.FGRoom.weather ? window.FGRoom.weather() : null, date: state.date };
+  }
+
   // renderHome の最後に呼ぶ：右上のボタンと机のホログラムのタイマー
   function renderRoom(model, running, paused, mainLabel, mainIcon, beforeStart) {
     if (!roomOn()) return;
@@ -2824,6 +2898,13 @@
     else if (running.length > 0) phase = 'work';
     else if (isBedtime(model)) phase = 'bedtime';
     const d = { phase: phase, paused: paused };
+    // v46 段階2：気持ちに今の様子を渡す（30秒ごと。mood.js）と、生活のブロックの動き（kind.js の種類から）
+    if (window.FGMood) {
+      if (model.isToday) window.FGMood.tick(moodCtx(phase, running, model));
+      if (phase === 'work') { const life = window.FGMood.lifePose(running); if (life) d.life = life; }
+    }
+    if (window.FGMemory && model.isToday) window.FGMemory.tick(moodCtx(phase, running, model));   // v46 段階3
+    if (window.FGFinish && model.isToday) window.FGFinish.tick(moodCtx(phase, running, model));   // v46 段階4
     // v37：着替え（普段着はその日の1着。寝間着はベッドへ行った晩に1着使う。朝は前の晩の寝間着のまま）
     const W = window.FGWardrobe;
     if (W) {
@@ -5213,11 +5294,122 @@
     $('btn-logout').classList.toggle('hidden', !loggedIn);
   }
 
+  // ---------- v46：声と気持ちの設定 ----------
+  const VOICE_STATE_TEXT = {
+    idle: 'まだ準備していません（最初に話すときに声のモデル 約3.1MB を取ります）',
+    loading: '声の準備中…',
+    ready: '話せます',
+    offline: '電波がないので声のモデルを取れません（吹き出しだけ出します。電波が戻ったら取り直します）',
+    error: '声の準備に失敗しました（吹き出しだけ出します）',
+    unsupported: 'この端末では声を作れません（吹き出しだけ出します）'
+  };
+  const VOICE_REASON_TEXT = { nosimd: 'WebAssembly SIMD がありません', nowasm: 'WebAssembly がありません', noworker: 'Worker が使えません',
+    insecure: '安全な接続（https）ではありません', noaudio: '音を鳴らせません', download: '声のモデルを取れませんでした', init: '声のモデルを読めませんでした', worker: '裏方が止まりました' };
+
+  function currentBlockForKind() {
+    const running = state.blocks.filter((b) => b.status === 'active');
+    if (running.length) return { b: running[0], now: true };
+    const nowMin = (Date.now() - blockStartMs(state.date, 0)) / 60000;
+    const next = state.blocks.filter((b) => b.status === 'scheduled' && b.startMinutes >= nowMin - 1).sort((x, y) => x.startMinutes - y.startMinutes)[0];
+    return next ? { b: next, now: false } : null;
+  }
+
+  function renderVoiceSettings() {
+    const V = window.FGVoice;
+    if (!V || !$('voice-on')) return;
+    const st = V.settings();
+    $('voice-on').checked = Boolean(st.on);
+    const S = V.status();
+    // 取り込んだ声（add-voice で足した声）の名前も選べるように、モデルの声の一覧で選択肢を作り直す
+    const names = (S.voices && S.voices.length ? S.voices : ['yamato', 'mio']).slice();
+    if (names.indexOf(st.voice) < 0) names.push(st.voice);
+    const sel = $('voice-name');
+    if (sel.getAttribute('data-names') !== names.join(',')) {
+      sel.innerHTML = names.map((n) => '<option value="' + escHtml(n) + '">' + escHtml(n) + '</option>').join('');
+      sel.setAttribute('data-names', names.join(','));
+    }
+    sel.value = st.voice;
+    let t = VOICE_STATE_TEXT[S.state] || S.state;
+    if (S.state === 'loading' && S.progress) t += '（' + Math.round(S.progress * 100) + '%）';
+    if (S.reason && VOICE_REASON_TEXT[S.reason]) t += '：' + VOICE_REASON_TEXT[S.reason];
+    if (S.state === 'ready') t += S.source === 'local' ? '（取り込んだ声）' : '（chibi-tts ' + (S.voices || []).join('・') + '）';
+    if (S.synthMs) t += '。最後に作った時間 ' + S.synthMs + 'ms';
+    t += '。取っておいた声 ' + S.items + '件・' + Math.round(S.bytes / 1024) + 'KB';
+    if (!st.on) t = '声で話しません（吹き出しだけ）';
+    $('voice-status').textContent = t;
+    // いまのブロックの種類
+    const cb = currentBlockForKind();
+    const K = window.FGKind && cb ? window.FGKind.of(cb.b) : null;
+    $('voice-kind').textContent = K ? (cb.now ? 'いまのブロック' : '次のブロック') + '「' + cb.b.title + '」の種類：' + K.label + '（' + K.how + 'で判定）' : 'いまのブロックはありません';
+    // 気持ち（段階2で地図に替わる。FGMood があればそちらが描く）
+    const E = window.FGEmotion;
+    if (window.FGMood && window.FGMood.renderSettings) window.FGMood.renderSettings($('voice-emotion'), $('voice-stage-extra'));
+    else if (E) {
+      const e = E.now();
+      const f = (v) => (v >= 0 ? '+' : '') + v.toFixed(2);
+      $('voice-emotion').textContent = '気持ち：' + e.zoneLabel + '（快 ' + f(e.p) + '・覚醒 ' + f(e.a) + '・コントロール感 ' + f(e.c) + '）';
+    }
+    // 読み
+    const Y = window.FGYomi;
+    if (Y) {
+      const miss = Y.misses();
+      $('voice-yomi-miss').innerHTML = miss.length ? '<p class="dim-text-xs">読めなかった語（押すと下の欄に入ります）：</p>' + miss.map((w) => '<button type="button" class="chip voice-miss" data-w="' + escHtml(w) + '">' + escHtml(w) + '</button>').join('') : '<p class="dim-text-xs">読めなかった語はありません</p>';
+      const u = Y.userDict();
+      const ks = Object.keys(u);
+      $('voice-yomi-user').innerHTML = ks.length ? '<p class="dim-text-xs">足した読み：</p>' + ks.map((w) => '<div class="voice-yomi-item"><span>' + escHtml(w) + ' → ' + escHtml(u[w]) + '</span> <button type="button" class="btn btn-xs btn-outline voice-yomi-del" data-w="' + escHtml(w) + '">消す</button></div>').join('') : '';
+    }
+    V.voiceFileInfo().then((info) => {
+      $('voice-file-status').textContent = info ? '取り込んだ声：' + info.name + '（' + Math.round(info.size / 1024) + 'KB）' : '取り込んだ声はありません';
+      $('btn-voice-file-remove').classList.toggle('hidden', !info);
+    });
+  }
+
+  function bindVoiceSettings() {
+    const V = window.FGVoice;
+    if (!V || !$('voice-on')) return;
+    $('voice-on').addEventListener('change', (e) => { V.set({ on: e.target.checked }); renderVoiceSettings(); });
+    $('voice-name').addEventListener('change', (e) => { V.set({ voice: e.target.value }); renderVoiceSettings(); });
+    $('btn-voice-test').addEventListener('click', () => {
+      const text = 'こんにちは、今日もいっしょにがんばろうね';
+      V.say({ text: text, reading: "コンニチワ_キョ'ーモ/イッショニ/ガンバロ'ーネ", kind: 'test', priority: 9 }).then((r) => {
+        if (!r.spoken) showToast(r.reason === 'muted' ? '音がオフか、鳴らさない場所です' : r.reason === 'loading' ? '声の準備中です。もう一度押してください' : '話せませんでした（' + r.reason + '）', { isError: r.reason !== 'loading' });
+        renderVoiceSettings();
+      });
+      if (roomOn()) showRoomBubble(text, 4000);
+    });
+    $('voice-yomi-miss').addEventListener('click', (e) => {
+      const b = e.target.closest('.voice-miss');
+      if (b) { $('voice-yomi-word').value = b.getAttribute('data-w'); $('voice-yomi-read').focus(); }
+    });
+    $('voice-yomi-user').addEventListener('click', (e) => {
+      const b = e.target.closest('.voice-yomi-del');
+      if (b && window.FGYomi) { window.FGYomi.setUser(b.getAttribute('data-w'), ''); renderVoiceSettings(); }
+    });
+    $('btn-voice-yomi-add').addEventListener('click', () => {
+      const ok = window.FGYomi && window.FGYomi.setUser($('voice-yomi-word').value, $('voice-yomi-read').value);
+      if (!ok) { showToast('読みはカタカナと \' / _ だけで書いてください', { isError: true }); return; }
+      $('voice-yomi-word').value = ''; $('voice-yomi-read').value = '';
+      renderVoiceSettings();
+    });
+    $('btn-voice-file').addEventListener('click', () => $('voice-file').click());
+    $('voice-file').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      V.importVoiceFile(f).then(() => { showToast('声のファイルを取り込みました'); renderVoiceSettings(); }, (err) => showToast(err.message || String(err), { isError: true }));
+    });
+    $('btn-voice-file-remove').addEventListener('click', () => V.removeVoiceFile().then(() => { showToast('取り込んだ声を外しました'); renderVoiceSettings(); }));
+    $('btn-voice-cache-clear').addEventListener('click', () => V.clearCache().then(() => { showToast('取っておいた声を消しました'); renderVoiceSettings(); }));
+    V.on((ev) => { if ((ev.type === 'state' || ev.type === 'progress') && !$('menu-modal').classList.contains('hidden')) renderVoiceSettings(); });
+    setInterval(() => { if (!$('menu-modal').classList.contains('hidden')) renderVoiceSettings(); }, 3000);
+  }
+
   function openMenuModal() {
     updateMenuModalFields();
     refreshRoomSettings();
     refreshRoomSoundSettings();
     refreshWardrobe();
+    renderVoiceSettings();
     $('menu-modal').classList.remove('hidden');
     if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);   // v45：右から板が出るあいだは 60コマ
   }
@@ -5419,6 +5611,7 @@
     window.addEventListener('resize', applyRotation);
     window.addEventListener('orientationchange', () => setTimeout(applyRotation, 50));
     bindPortraitInput();
+    bindVoiceSettings();
     // v19: 古いファイルが混ざっていたら、ここで1回だけ入れ直す（読み込み直すので以下は進めない）
     if (checkFileVersionsOnBoot() === 'reloading') return;
     state.timelineZoom = loadTimelineZoom();

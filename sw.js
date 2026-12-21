@@ -1,26 +1,35 @@
-// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v45.4.1）
-// 画面のファイルは ?v=45.4.1 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
+// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v46）
+// 画面のファイルは ?v=46 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
 // 絵と音の素材はここに入れません（端末の IndexedDB にだけある）。
-const CACHE_NAME = 'focus-guard-shell-v45.4.1';
+const CACHE_NAME = 'focus-guard-shell-v46';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=45.4.1',
-  './camp.css?v=45.4.1',
-  './app.js?v=45.4.1',
-  './lines.js?v=45.4.1',
-  './stage.js?v=45.4.1',
-  './asset-import.js?v=45.4.1',
-  './asset-process.js?v=45.4.1',
-  './lab.js?v=45.4.1',
-  './lab.css?v=45.4.1',
-  './photo.js?v=45.4.1',
-  './room3d.js?v=45.4.1',
-  './room.css?v=45.4.1',
-  './motion3d.js?v=45.4.1',
-  './roomsound.js?v=45.4.1',
-  './wardrobe.js?v=45.4.1',
+  './style.css?v=46',
+  './camp.css?v=46',
+  './app.js?v=46',
+  './lines.js?v=46',
+  './stage.js?v=46',
+  './asset-import.js?v=46',
+  './asset-process.js?v=46',
+  './lab.js?v=46',
+  './lab.css?v=46',
+  './photo.js?v=46',
+  './room3d.js?v=46',
+  './room.css?v=46',
+  './motion3d.js?v=46',
+  './roomsound.js?v=46',
+  './wardrobe.js?v=46',
+  // v46：声と気持ち（声のモデル・vendor/chibi-runtime の wasm は、使ったときに入る。モデルは chibi-runtime の Cache Storage）
+  './yomi.js?v=46',
+  './kind.js?v=46',
+  './emotion.js?v=46',
+  './mood.js?v=46',
+  './memory.js?v=46',
+  './finish.js?v=46',
+  './voice.js?v=46',
+  './voice-worker.js?v=46',
   // v34：3D のライブラリ（vendor/。電波がなくても3Dが出るように最初に入れておく）
   './vendor/three/build/three.module.js',
   './vendor/three/build/three.core.js',
@@ -28,7 +37,7 @@ const SHELL_ASSETS = [
   './vendor/three/examples/jsm/utils/BufferGeometryUtils.js',
   './vendor/three/examples/jsm/utils/SkeletonUtils.js',
   './vendor/three-vrm/three-vrm.module.min.js',
-  './config.js?v=45.4.1',
+  './config.js?v=46',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -49,7 +58,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        // v46：消すのはこのアプリの古い版の画面だけ（声のモデル chibi-runtime・取っておいた声 fg-voice-v1 は残す）
+        keys.filter((k) => k !== CACHE_NAME && /^focus-guard-shell-/.test(k)).map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );
