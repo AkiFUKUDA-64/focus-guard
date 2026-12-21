@@ -1,26 +1,26 @@
-// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v45.2）
-// 画面のファイルは ?v=45.2 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
+// sw.js — ネットワーク優先 Service Worker（強制更新 UI 対応・v45.3）
+// 画面のファイルは ?v=45.3 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
 // 絵と音の素材はここに入れません（端末の IndexedDB にだけある）。
-const CACHE_NAME = 'focus-guard-shell-v45.2';
+const CACHE_NAME = 'focus-guard-shell-v45.3';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=45.2',
-  './camp.css?v=45.2',
-  './app.js?v=45.2',
-  './lines.js?v=45.2',
-  './stage.js?v=45.2',
-  './asset-import.js?v=45.2',
-  './asset-process.js?v=45.2',
-  './lab.js?v=45.2',
-  './lab.css?v=45.2',
-  './photo.js?v=45.2',
-  './room3d.js?v=45.2',
-  './room.css?v=45.2',
-  './motion3d.js?v=45.2',
-  './roomsound.js?v=45.2',
-  './wardrobe.js?v=45.2',
+  './style.css?v=45.3',
+  './camp.css?v=45.3',
+  './app.js?v=45.3',
+  './lines.js?v=45.3',
+  './stage.js?v=45.3',
+  './asset-import.js?v=45.3',
+  './asset-process.js?v=45.3',
+  './lab.js?v=45.3',
+  './lab.css?v=45.3',
+  './photo.js?v=45.3',
+  './room3d.js?v=45.3',
+  './room.css?v=45.3',
+  './motion3d.js?v=45.3',
+  './roomsound.js?v=45.3',
+  './wardrobe.js?v=45.3',
   // v34：3D のライブラリ（vendor/。電波がなくても3Dが出るように最初に入れておく）
   './vendor/three/build/three.module.js',
   './vendor/three/build/three.core.js',
@@ -28,7 +28,7 @@ const SHELL_ASSETS = [
   './vendor/three/examples/jsm/utils/BufferGeometryUtils.js',
   './vendor/three/examples/jsm/utils/SkeletonUtils.js',
   './vendor/three-vrm/three-vrm.module.min.js',
-  './config.js?v=45.2',
+  './config.js?v=45.3',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
