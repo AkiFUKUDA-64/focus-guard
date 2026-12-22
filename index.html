@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v49" />
-    <link rel="stylesheet" href="./style.css?v=49" />
-    <link rel="stylesheet" href="./camp.css?v=49" />
-    <link rel="stylesheet" href="./room.css?v=49" />
+    <meta name="fg-build" content="v50" />
+    <link rel="stylesheet" href="./style.css?v=50" />
+    <link rel="stylesheet" href="./camp.css?v=50" />
+    <link rel="stylesheet" href="./room.css?v=50" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,19 +29,19 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=49"></script>
-    <script src="./lines.js?v=49" defer></script>
-    <script src="./stage.js?v=49" defer></script>
-    <script src="./roomsound.js?v=49" defer></script>
-    <script src="./wardrobe.js?v=49" defer></script>
-    <script src="./yomi.js?v=49" defer></script>
-    <script src="./kind.js?v=49" defer></script>
-    <script src="./emotion.js?v=49" defer></script>
-    <script src="./mood.js?v=49" defer></script>
-    <script src="./memory.js?v=49" defer></script>
-    <script src="./finish.js?v=49" defer></script>
-    <script src="./voice.js?v=49" defer></script>
-    <script src="./app.js?v=49" defer></script>
+    <script src="./config.js?v=50"></script>
+    <script src="./lines.js?v=50" defer></script>
+    <script src="./stage.js?v=50" defer></script>
+    <script src="./roomsound.js?v=50" defer></script>
+    <script src="./wardrobe.js?v=50" defer></script>
+    <script src="./yomi.js?v=50" defer></script>
+    <script src="./kind.js?v=50" defer></script>
+    <script src="./emotion.js?v=50" defer></script>
+    <script src="./mood.js?v=50" defer></script>
+    <script src="./memory.js?v=50" defer></script>
+    <script src="./finish.js?v=50" defer></script>
+    <script src="./voice.js?v=50" defer></script>
+    <script src="./app.js?v=50" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -157,7 +157,7 @@
               <button type="button" id="room-btn-pause" class="room-act hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-pause-ico"></g></svg><span id="room-pause-label">一時停止</span></button>
               <button type="button" id="room-btn-main" class="room-act room-act-main hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-main-ico"></g></svg><span id="room-main-label"></span></button>
             </div>
-            <!-- 右端：真鍮の丸ボタン（予定／設定）。v48：研究所と写真は本人の指示で外した -->
+            <!-- 右端：真鍮の丸ボタン（予定／設定／気持ち／音）。v48：研究所と写真は本人の指示で外した -->
             <nav class="room-side" aria-label="ボタン">
               <div class="room-side-item">
                 <button type="button" id="room-btn-plan" class="room-btn" aria-label="予定"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2.8 1.6 4.6 4.9.1-3.9 3 1.4 4.7L12 12.4l-4 2.8 1.4-4.7-3.9-3 4.9-.1L12 2.8Z"/><circle cx="5" cy="19" r="1.6" fill="currentColor"/><circle cx="19" cy="18" r="1.6" fill="currentColor"/><path d="M6.4 18.6 12 15.6l5.6 2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
@@ -167,15 +167,20 @@
                 <button type="button" id="room-btn-settings" class="room-btn" aria-label="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.6 2h2.8l.5 2.6c.7.2 1.3.5 1.9.9l2.3-1.4 2 2-1.4 2.3c.4.6.7 1.2.9 1.9l2.6.5v2.8l-2.6.5c-.2.7-.5 1.3-.9 1.9l1.4 2.3-2 2-2.3-1.4c-.6.4-1.2.7-1.9.9l-.5 2.6h-2.8l-.5-2.6c-.7-.2-1.3-.5-1.9-.9l-2.3 1.4-2-2 1.4-2.3c-.4-.6-.7-1.2-.9-1.9L2 13.4v-2.8l2.6-.5c.2-.7.5-1.3.9-1.9L4.1 5.9l2-2 2.3 1.4c.6-.4 1.2-.7 1.9-.9L10.6 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/></svg></button>
                 <span class="room-label">設定</span>
               </div>
+              <!-- v50：気持ちと音も右の列へ（本人）。前は画面の下のまん中 -->
+              <div class="room-side-item">
+                <button type="button" id="room-mood" class="room-btn" aria-label="気持ちの地図を開く"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21s-7.5-4.6-9.4-9.2C1.2 8.4 3.4 5 6.8 5c2 0 3.6 1.1 5.2 3 1.6-1.9 3.2-3 5.2-3 3.4 0 5.6 3.4 4.2 6.8C19.5 16.4 12 21 12 21Z"/></svg></button>
+                <span class="room-label">気持ち</span>
+              </div>
+              <div class="room-side-item">
+                <button type="button" id="room-sound" class="room-btn" aria-label="音"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-sound-ico"></g></svg></button>
+                <span id="room-sound-label" class="room-label">音オン</span>
+              </div>
             </nav>
             <!-- v37：同時に動いている作業ごとの机のタイマー装置の押し場所（装置は 3D。輪を長押しでその作業だけ終わり。中身は app.js） -->
             <div id="room-cards" class="room-cards" role="group" aria-label="いま動いている作業"></div>
             <!-- v36：キャラの吹き出し（状態が変わったときと、集中中以外にタップしたとき。中身は lines.js） -->
             <div id="room-bubble" class="room-bubble hidden" aria-live="polite"><span id="room-bubble-text"></span></div>
-            <!-- 下：音のオンとオフ（1タップで切り替え） -->
-            <button type="button" id="room-sound" class="room-sound" aria-label="音"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-sound-ico"></g></svg><span id="room-sound-label">音オン</span></button>
-            <!-- v48：気持ちの地図（3D）を開く（本人：設定から独立させる） -->
-            <button type="button" id="room-mood" class="room-sound room-mood" aria-label="気持ちの地図を開く"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21s-7.5-4.6-9.4-9.2C1.2 8.4 3.4 5 6.8 5c2 0 3.6 1.1 5.2 3 1.6-1.9 3.2-3 5.2-3 3.4 0 5.6 3.4 4.2 6.8C19.5 16.4 12 21 12 21Z"/></svg><span>気持ち</span></button>
             <button type="button" id="room-preview-chip" class="room-preview-chip hidden">確認中の表示です（押すと本物に戻す）</button>
           </div>
           <div class="home-ui home-ui-2d">
@@ -556,7 +561,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v49</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v50</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>
