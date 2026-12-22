@@ -1812,6 +1812,7 @@ export function createMotion(env) {
     // v47：吸う 1：吐く BIO.breathIE。回数は覚醒で BIO.breathPerMin の間。眠い・疲れていると深く
     const bpm = BIO.breathPerMin[0] + (BIO.breathPerMin[1] - BIO.breathPerMin[0]) * (Math.max(-1, Math.min(1, md.a || 0)) + 1) / 2;
     M.breathPh = (M.breathPh + dt * bpm / 60) % 1;
+    M.bpm = bpm;   // v51：ドラゴンが寄り添うとき、息を合わせる（room3d.js）
     const bAmp = BIO.breathChest * (1 + Math.max(0, -(md.a || 0)) * BIO.breathDeep + (md.f || 0) * BIO.breathDeep * 0.5);
     const bv = breathWave(M.breathPh) - 0.5;
     base.chest[0] -= bv * bAmp + M.breathKick * 0.035;   // 吸うと胸が起きる（後ろへ）
@@ -2346,6 +2347,7 @@ export function createMotion(env) {
     // v44：読んでいる本（目線を向ける先。読んでいないときは null）
     book: () => (M.props.book.group.visible && M.bookOpen > 0.5 ? M.props.book.group : null),
     // v43：いま何をしているか（作業の小さな音を鳴らす room3d.js の workSounds 用。軽い）
+    breathRate: () => M.bpm || 15,   // v51：キャラの息（回/分）
     activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
     // v47 段階D：机に置いたり持ったりする小物（接地の影を付ける。k は影の濃さ）
     groundProps: () => [

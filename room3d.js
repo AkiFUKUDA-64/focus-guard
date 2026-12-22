@@ -591,6 +591,7 @@ async function applyModels(force) {
       try {
         const g = await loader.loadAsync(url);
         g.scene.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+        if (n !== 'dragon') glbSurfaces(g.scene);   // v51：素材ごとの光り方
         let undo = null;
         if (n === 'dragon') dragonModelOn(g);
         else if (n === 'timer') {
@@ -628,6 +629,41 @@ async function applyModels(force) {
     void T;
   })();
   try { await R.modelsLoading; } finally { R.modelsLoading = null; }
+}
+
+// v51：前からある .glb の素材ごとの光り方（指示文の残り 7）。段階5の .glb は全部アニメ風の材質（MToon）で、粗さ・金属らしさが
+// 効かず、真鍮も木も布も同じ光り方だった。MToon の「ふちの光（rim）」と「影の色（shade）」で素材を分ける（材質の名前で見分ける）：
+//   金属（真鍮・針・椅子の金具）＝ふちに細く強い金色の照り・影は深く（明暗の差が大きい）
+//   ガラス・石・レンズ＝ふちに広く冷たい照り（つや）・影は浅い
+//   木＝ふちにごく弱い照り（ニスの薄いつや）・影は暖かく中くらい
+//   革＝弱いつや／布・紙・毛布・枕・クッション＝照りなし（光を吸う）・影は浅く柔らかい
+//   光るもの（ホロ・魔法・ルーン・文字盤）は変えない
+// rim：ふちの光の色（灯りに掛かる前の色）・power：大きいほど ふちだけ細く・lift：ふち以外も少し明るく・shade：影の色＝もとの色 × shade
+const GLB_SURFACE = [
+  { re: /brass|metal|needle/, rim: [0.55, 0.42, 0.2], power: 2.2, lift: 0.05, mix: 0.6, shade: 0.42 },
+  { re: /glass|lens|crystal|stone|shard|ink$/, rim: [0.35, 0.42, 0.5], power: 1.4, lift: 0.12, mix: 0.6, shade: 0.7 },
+  { re: /leather/, rim: [0.16, 0.1, 0.06], power: 3.5, lift: 0, mix: 0.7, shade: 0.55 },
+  { re: /wood/, rim: [0.08, 0.05, 0.03], power: 4.5, lift: 0, mix: 0.7, shade: 0.58 },
+  { re: /cloth|linen|blanket|pillow|cushion|strap|parchment|pages|cover|feather|leaf|pot/, rim: [0, 0, 0], power: 5, lift: 0, mix: 1, shade: 0.72 }
+];
+const GLB_KEEP = /glow|holo|magic|rune|face|lamp_stone/;
+function glbSurfaces(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+      if (!m || !m.isMToonMaterial || m.userData.surface) return;
+      const nm = String(m.name || '').toLowerCase();
+      if (GLB_KEEP.test(nm)) return;
+      const S = GLB_SURFACE.find((x) => x.re.test(nm));
+      if (!S) return;
+      m.userData.surface = true;
+      if (m.parametricRimColorFactor) m.parametricRimColorFactor.setRGB(S.rim[0], S.rim[1], S.rim[2]);
+      m.parametricRimFresnelPowerFactor = S.power;
+      m.parametricRimLiftFactor = S.lift;
+      m.rimLightingMixFactor = S.mix;
+      if (m.shadeColorFactor && m.color) m.shadeColorFactor.copy(m.color).multiplyScalar(S.shade);
+    });
+  });
 }
 
 // v44：寝間着ごとの毛布（.glb）。入れたら場面に置き、どれを見せるかは毎コマ fitBlanketGlb で決める
@@ -2229,9 +2265,71 @@ function watchCost(ms) {
   R.costN = (R.costN || 0) + 1;
   if (R.costN > 90 && R.costAvg > 45) {
     R.lowAuto = true;
+    updateShadows(0, true);   // v51：重いときは本物の影もやめる
     R.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY.low.dpr));
     resize();
   }
+}
+
+// ---------- v51：本物の影（指示文の残り 12） ----------
+// 窓からの光（R.parts.sun・平行な光）1つだけで影を描く（灯りの点の光で描くと 6 回描くので重い）。端末の力が high のときだけ。
+// 重いと分かって low へ下げたとき（watchCost）と、localStorage の fg_room_shadow が 'off' のときは描かない。
+// 影を落とす：キャラ・ドラゴン・机の小物（大きさ 1 m 未満の物）。受ける：机・床・壁・ベッド・小物（キャラは受けない＝顔に影のぶつぶつを出さない）。
+// 光るもの・透けるもの（ホロ・空・接地の影の板）はどちらもしない。接地のやわらかい影（placeBlobs）は、ふれている所の暗さとして残す
+const SHADOW = { map: 1024, half: 1.5, near: 0.3, far: 7, bias: -0.0006, normalBias: 0.02, radius: 3, every: 3, big: 1.0,
+  center: { desk: [0.1, 0.74, -0.7], bed: [2.9, 0.5, -0.9] } };
+function shadowWanted() {
+  let off = false;
+  try { off = localStorage.getItem('fg_room_shadow') === 'off'; } catch (e) {}
+  return R.quality === 'high' && !R.lowAuto && !off;
+}
+function updateShadows(t, force) {
+  const T = R.T, sun = R.parts.sun, rd = R.renderer;
+  if (!sun || !rd || !T) return;
+  const on = shadowWanted();
+  const changed = rd.shadowMap.enabled !== on;
+  if (changed) {
+    rd.shadowMap.enabled = on;
+    rd.shadowMap.type = T.PCFShadowMap;   // three r0.186 は PCFSoft をやめて PCF（radius でぼかす）
+    sun.castShadow = on;
+    if (on) {
+      sun.shadow.mapSize.set(SHADOW.map, SHADOW.map);
+      const c = sun.shadow.camera;
+      c.left = -SHADOW.half; c.right = SHADOW.half; c.top = SHADOW.half; c.bottom = -SHADOW.half;
+      c.near = SHADOW.near; c.far = SHADOW.far;
+      c.updateProjectionMatrix();
+      sun.shadow.bias = SHADOW.bias;
+      sun.shadow.normalBias = SHADOW.normalBias;
+      sun.shadow.radius = SHADOW.radius;
+      if (!sun.target.parent) R.scene.add(sun.target);
+    }
+    R.scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
+  }
+  if (!on) return;
+  // 影を描く範囲は、いま見ている場面のまわり
+  const cc = SHADOW.center[R.view === 'bed' ? 'bed' : 'desk'];
+  sun.target.position.set(cc[0], cc[1], cc[2]);
+  // 新しく読み込んだ物（.vrm・.glb）にも付けるため、ときどき見直す
+  if (!changed && !force && t - (R.shadowAt || -99) < SHADOW.every) return;
+  R.shadowAt = t;
+  const vrmRoot = R.vrm ? R.vrm.scene : null;
+  const sph = new T.Sphere(), sc = new T.Vector3();
+  R.scene.traverse((o) => {
+    if (!o.isMesh || o.userData.shadowSet) return;
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    const lit = ms.every((m) => m && !m.transparent && m.blending === T.NormalBlending && !m.isMeshBasicMaterial && !m.isSpriteMaterial);
+    o.userData.shadowSet = true;
+    if (!lit) return;
+    let inVrm = false;
+    for (let p = o; p; p = p.parent) if (p === vrmRoot) { inVrm = true; break; }
+    if (inVrm || o.isSkinnedMesh) { o.castShadow = true; o.receiveShadow = false; return; }
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    sph.copy(o.geometry.boundingSphere);
+    o.getWorldScale(sc);
+    const r = sph.radius * Math.max(sc.x, sc.y, sc.z);
+    o.castShadow = r < SHADOW.big;
+    o.receiveShadow = true;
+  });
 }
 
 // ---------- v43：作業の小さな音（キーを打つ・ペンで書く・ページをめくる。鳴らす決まりは roomsound.js） ----------
@@ -2292,7 +2390,13 @@ const DRAGON_BIO = {
   // v50：毛づくろい（猫の待機行動の主役。急なできごとの直後にも出る＝転位行動）。脇腹へ首を回し、2.5 回/秒 くらいでなめる
   groom: { sec: 6, hz: 2.5, yaw: 1.0, pitch: -0.35, lick: 0.07, afterWake: 0.5, afterStartle: 0.35, idleGap: [60, 150], idleP: 0.5 },
   // v50：音の方へ向く（耳の骨がないので耳の代わりに、目→頭の順で向く。速く向いて、しばらく見て、ゆっくり戻る）
-  orient: { turn: 0.15, hold: 1.2, back: 0.8, max: 0.9 }
+  orient: { turn: 0.15, hold: 1.2, back: 0.8, max: 0.9 },
+  // v51：近さ（近接学を猫に置きかえる）。寄り添う＝ふれる距離（すきま 0。DRAGON_MOVE.arm）・のぞく＝手もとへ頭を向ける距離（クッションから）・
+  //   見ている＝クッションから。いちばん近いのは、キャラが疲れているときだけ（tiredF）
+  // 弱いまね（ミラーリング）：キャラのあくび・伸びを見ると、ときどき同じことをする（犬・猫のあくびのうつりは弱い。3割くらい・1〜3秒あと）
+  mirror: { p: 0.3, lag: [1.0, 3.0] },
+  // 寄り添っているあいだは、息をキャラに合わせていく（キャラの 2 倍の回数にそろえる。猫の呼吸の範囲 20〜30 回/分の中で）。合わせる速さ（秒）
+  sync: { ratio: 2, tau: 20 }
 };
 const DRAGON_ONESHOT = { roll: 3.2, yawn: DRAGON_BIO.wake.yawn, stretch: DRAGON_BIO.wake.stretch, peek: 5.0, groom: DRAGON_BIO.groom.sec };
 
@@ -2309,7 +2413,12 @@ function dragonCold() {
 function dragonBreath(t, dt, D, sleeping) {
   const B = DRAGON_BIO;
   const L = D.breath || (D.breath = { ph: 0, sighNext: t + rand(B.sighGap[0], B.sighGap[1]), sigh: -1 });
-  const rate = sleeping ? B.breathPerMin.sleep : B.breathPerMin.awake;
+  let rate = sleeping ? B.breathPerMin.sleep : B.breathPerMin.awake;
+  // v51：寄り添っているあいだは、キャラの息に少しずつ合わせる（愛着で同期）
+  const near = D.life && D.life.mode === 'snuggle' && R.motion && R.motion.breathRate;
+  const want = near ? Math.max(B.breathPerMin.sleep, Math.min(B.breathPerMin.awake, R.motion.breathRate() * B.sync.ratio)) : rate;
+  L.rate = L.rate == null ? rate : L.rate + (want - L.rate) * Math.min(1, dt / B.sync.tau);
+  if (near || Math.abs(L.rate - rate) > 0.2) rate = L.rate;
   let speed = rate / 60, gain = 1;
   if (L.sigh < 0 && t >= L.sighNext && L.ph < 0.02) L.sigh = 0;
   if (L.sigh >= 0) {
@@ -2343,6 +2452,8 @@ function dragonLife(t, dt, D) {
   const act = a ? a.act : null;
   if (act !== L.lastAct) {
     if (act === 'pet' || act === 'done' || act === 'perk' || act === 'start') L.react.push({ at: t + rand(B.lag[0], B.lag[1]), kind: act });
+    // v51：弱いまね。起きていて、キャラがあくび・伸びをしたら、ときどき遅れて同じことを
+    if ((act === 'yawn' || act === 'stretch') && !sleeping && Math.random() < B.mirror.p) L.react.push({ at: t + rand(B.mirror.lag[0], B.mirror.lag[1]), kind: 'mirror', what: act });
     L.lastAct = act;
   }
   const dial = document.getElementById('room-dial');
@@ -2351,6 +2462,7 @@ function dragonLife(t, dt, D) {
   L.wasFlash = flash;
   while (L.react.length && L.react[0].at <= t) {
     const r = L.react.shift();
+    if (r.kind === 'mirror') { if (!L.seq.length && L.mode !== 'sleep' && !(D.mv && D.mv.trip)) L.seq.push({ kind: r.what, u: 0 }); continue; }
     L.flick = 0;                                  // しっぽをぴくっと
     if (r.kind === 'pet') { n.social = 0; if (sleeping) L.peekEye = 1.6; }   // 寝ていても、撫でられると薄目を開ける
     else if (!sleeping) L.hop = 0;                // 起きていれば、頭をひょいと上げる
@@ -3890,6 +4002,7 @@ function frame(now, force) {
       tm.panel.material.opacity = 0.88 + Math.sin(t * 2.2 + i * 1.3) * 0.06;
     }
   });
+  updateShadows(t);   // v51：本物の影（high のときだけ）
   updateScene(t, dt);
   if (R.motion) {
     let d = phaseNow();

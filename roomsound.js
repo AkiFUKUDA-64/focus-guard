@@ -1,7 +1,7 @@
 // roomsound.js — 集中ガード v36：机の場面の音（取り込んだ曲を小さく流す・ホログラムのチャイム・自動で鳴らさない決まり）
 // ・曲はリポジトリに置かない。「素材の取り込み」で入れた曲（IndexedDB の bgm:1, bgm:2 …）だけを順に流す
 // ・最初から小さめ：曲は 音量 × BGM_SCALE、チャイムは 音量 × CHIME_SCALE（音量は設定の 音 と同じ fg_sound_v1）
-// ・鳴らさないとき：音オフ・音量0・画面が隠れている・FGStage の鳴らさない理由（class 授業中／place 大学や図書館／photo 写真）がある
+// ・鳴らさないとき：音オフ・音量0・画面が隠れている・FGStage の鳴らさない理由（photo 写真）がある・スマホの消音モード（v51：授業中・大学でも鳴らす）
 // ・iPhone は最初のタップまで鳴らせないので、最初のタップで音を使える状態にする
 // ・チャイムはファイルを使わず、その場で作る柔らかい2音（ホログラムが出るとき・消えるとき）
 // ・v43：作業の小さな音（キーを打つ・ペンで書く・ページをめくる）。これもファイルなしでその場で作る（ごく小さく。WORK_SCALE）
@@ -16,6 +16,13 @@
   // 小雨と雷雨がまだ取り込まれていないときは大雨で代える（ほかはなければ鳴らさない）
   const AMB_FALLBACK = { light_rain: 'heavy_rain', thunder: 'heavy_rain' };
   const FADE_SEC = 1.2;
+  // v51：音の大きさと定位の基準（指示文の残り 11）。音量（設定）を 1 としたときの倍率と、だいたいの dB：
+  //   声（voice.js） 1.0（0 dB・いちばん前）＞ チャイム 0.35（約 -9 dB）＞ 環境音 0.3（約 -10.5 dB）＞ 曲 0.25（約 -12 dB）＞ 作業の音 0.1（約 -20 dB）。
+  //   声が出るあいだは曲と環境音を 0.45 倍（約 -7 dB）に下げる（duck）。
+  //   定位（左右。-1 左・+1 右）：作業の音・チャイム・声は画面のまん中のキャラと机から（0）。環境音は窓から入るので窓の側（AMB_PAN）。
+  //   机の場面は窓が左に見える（-0.35）。ベッドの場面は窓が画面の外の左うしろ（-0.55・少し遠く聞こえるよう高い音を落とす AMB_LP）
+  const AMB_PAN = { desk: -0.35, bed: -0.55 };
+  const AMB_LP = { desk: 12000, bed: 5000 };
 
   const snd = {
     ctx: null,
@@ -371,6 +378,36 @@
     }).catch((err) => { amb.info[name] = '読み込みエラー（' + ((err && err.name) || '') + '）'; return null; }).then((buf) => { amb.buffers[name] = buf; return buf; });
   }
 
+  // v51：環境音の出口（左右の定位と、ベッドでは少しこもらせる）。Web Audio の環境音も <audio> の環境音もここを通す
+  function ambOut(ctx) {
+    if (amb.out && amb.out.ctx === ctx) return amb.out.input;
+    let input = ctx.destination;
+    try {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = AMB_LP.desk;
+      lp.Q.value = 0.5;
+      let tail = lp;
+      let pan = null;
+      if (ctx.createStereoPanner) { pan = ctx.createStereoPanner(); pan.pan.value = AMB_PAN.desk; lp.connect(pan); tail = pan; }
+      tail.connect(ctx.destination);
+      input = lp;
+      amb.out = { ctx: ctx, input: lp, lp: lp, pan: pan };
+    } catch (e) { amb.out = { ctx: ctx, input: input, lp: null, pan: null }; }
+    ambPan();
+    return amb.out.input;
+  }
+  function ambPan() {
+    const o = amb.out;
+    if (!o || !o.ctx) return;
+    let view = 'desk';
+    try { const st = window.FGRoom && window.FGRoom.sceneState && window.FGRoom.sceneState(); if (st && st.charAt === 'bed') view = 'bed'; } catch (e) {}
+    const t = o.ctx.currentTime;
+    if (o.pan) o.pan.pan.setTargetAtTime(AMB_PAN[view], t, 0.8);
+    if (o.lp) o.lp.frequency.setTargetAtTime(AMB_LP[view], t, 0.8);
+  }
+  setInterval(() => { if (amb.out && (amb.gain || amb.audioOn)) ambPan(); }, 2000);
+
   // v45.4.1：環境音を <audio> で鳴らす（Web Audio で読めなかったとき）。音量は Web Audio の gain でつける
   function ambAudioEl() {
     if (amb.audio) return amb.audio;
@@ -385,7 +422,7 @@
         amb.audioGain = ctx.createGain();
         amb.audioGain.gain.value = 0;
         src.connect(amb.audioGain);
-        amb.audioGain.connect(ctx.destination);
+        amb.audioGain.connect(ambOut(ctx));   // v51：窓の側から
       } catch (e) { amb.audioGain = null; }
     }
     return a;
@@ -468,7 +505,7 @@
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(settings().vol * AMB_SCALE * (snd.duck || 1), t + FADE_SEC * 2);
       src.connect(g);
-      g.connect(ctx.destination);
+      g.connect(ambOut(ctx));   // v51：窓の側から
       src.start(t, Math.random() * Math.max(0, r.buf.duration - 1));   // 毎回同じ所から始まらないように
       amb.src = src;
       amb.gain = g;
@@ -561,6 +598,7 @@
       ambKey: amb.key,
       ambPlayed: amb.src || amb.audioOn ? amb.played + (amb.audioOn ? '（<audio>）' : '') : null,
       ambInfo: Object.keys(amb.info).map((k) => k + '：' + amb.info[k]),
+      ambPan: amb.out && amb.out.pan ? +amb.out.pan.pan.value.toFixed(2) : null,   // v51
       ambVolume: amb.gain ? +amb.gain.gain.value.toFixed(3) : amb.audioGain ? +amb.audioGain.gain.value.toFixed(3) : 0,
       unlocked: snd.unlocked,
       playing: snd.playing,
