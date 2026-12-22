@@ -1472,7 +1472,7 @@ function placeDragon(at) {
     fitBedding(1);
   } else {
     const [x, z] = charLocal(place().cushion[0], place().cushion[2]);
-    D.group.position.set(x, LAYOUT.deskTop + 0.045, z);
+    D.group.position.set(x, LAYOUT.deskTop + CUSHION_FIT.nest, z);
     D.group.rotation.set(0, LAYOUT.charYaw + 1.9, 0);
   }
 }
@@ -2395,11 +2395,16 @@ function dragonBones(D, p) {
   ['eye.L', 'eye.R'].forEach((nm) => { if (b[nm]) b[nm].scale.z = 0.3 + 0.7 * Math.max(0, Math.min(1, p.open)); });
 }
 
+// v49：ドラゴンのクッション（猫の丸いベッドと同じ考え）。丸くなったドラゴン（約 20×18 cm）がくぼみに収まる大きさにする。
+// 前の大きさ（外 25×21 cm・くぼみ 約 8 cm）では、ドラゴンがふちに乗り上げていた。取り込んだ .glb も縦横高さを同じ倍率で（形は変えない）。
+// nest：ドラゴンの置き場所（体の原点）の高さ。くぼみの底（机から 約 6 cm）に、ドラゴンの重さで 1 cm 沈む
+const CUSHION_FIT = { scale: 1.3, nest: 0.075 };
 function buildCushion() {
   const T = R.T;
   const g = new T.Group();
   const [x, z] = charLocal(place().cushion[0], place().cushion[2]);
   g.position.set(x, LAYOUT.deskTop, z);
+  g.scale.setScalar(CUSHION_FIT.scale);
   const body = mesh(new T.CylinderGeometry(0.1, 0.11, 0.045, 28), std(COLORS.cushion, { roughness: 0.95 }), 0, 0.03, 0);
   body.scale.set(1, 1, 0.82);
   g.add(body);
@@ -2988,12 +2993,40 @@ function dragonReach(r, toLocal) {
   const size = b.getSize(new T.Vector3());
   const top = c.clone().addScaledVector(fwd, -0.15 * Math.max(size.x, size.z));
   top.y = c.y + size.y - 0.012;   // ドラゴンの足もと（クッションの上）＋ドラゴンの高さ
+  // v49：.glb は、いま見えている形（骨で曲がった後の頂点）から背中のいちばん上を測る。箱の大きさは角・翼の先まで入っていて、手が 約 8 cm 浮いていた
+  const back = D.glb ? dragonBackTop(D) : null;
+  if (back) top.copy(back);
   const tl = toLocal(top);
   const ax = toLocal(top.clone().add(fwd)).sub(tl).setY(0).normalize();
   r.top = [tl.x, tl.y, tl.z];
   r.axis = [ax.x, 0, ax.z];
   r.size = [size.x, size.y, size.z];
   return r;
+}
+
+// v49：.glb のドラゴンの背中のいちばん上（世界の座標）。体の骨（body）から横に 3.5 cm 以内で、頭の骨から 6 cm より離れた頂点（耳・角を除く）で一番高い所。
+// 頂点を数えるのは重いので 0.4 秒ごと
+function dragonBackTop(D) {
+  const T = R.T, G = D.glb, now = performance.now();
+  if (G.backAt && now - G.backAt < 400) return G.back;
+  G.backAt = now;
+  let bodyB = null, headB = null;
+  G.holder.traverse((o) => { if (o.isBone && o.name === 'body') bodyB = o; if (o.isBone && o.name === 'head') headB = o; });
+  if (!bodyB) { G.back = null; return null; }
+  const mid = bodyB.getWorldPosition(new T.Vector3());
+  const hp = headB ? headB.getWorldPosition(new T.Vector3()) : null;
+  const v = new T.Vector3(), best = new T.Vector3(mid.x, -1e9, mid.z);
+  G.holder.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pa = o.geometry.attributes.position;
+    for (let i = 0; i < pa.count; i += 2) {
+      if (o.isSkinnedMesh) o.getVertexPosition(i, v); else v.fromBufferAttribute(pa, i);
+      v.applyMatrix4(o.matrixWorld);
+      if (Math.hypot(v.x - mid.x, v.z - mid.z) < 0.035 && v.y > best.y && (!hp || v.distanceTo(hp) > 0.06)) best.copy(v);
+    }
+  });
+  G.back = best.y > -1e8 ? best : null;
+  return G.back;
 }
 
 // 動きに渡す向き（キャラから見たタイマー装置・窓・カメラ）

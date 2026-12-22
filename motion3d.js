@@ -246,8 +246,11 @@ function poseTyping(t, lift) {
 // 背もたれを後ろへ倒して寄りかかると、腰の椎間板の圧は まっすぐ座るより下がる（背もたれ 110〜120° で最も低い：Andersson ほか 1974）。
 // 太ももと胴の角度が 約110° になるよう、背骨を 約17° 後ろへ。目線は水平に近く保つ（首と頭で起こす）。手は太ももの上。
 // 作業中も、ときどき短く寄りかかる（小休止：10分前後ごとに 30秒ほど。体の負担と疲れが減る：Henning ほか 1997）。書く・打つ最中は前かがみのまま
+// v49：座っているときの胸の反りの上限（ラジアン。マイナスが反る）。これより反る分は 1/4 に弱める
+const CHEST_EXT_MAX = -0.05;
 export const RELAX = {
-  spine: -0.2, chest: -0.1, neck: 0.12, head: 0.12,  // ラジアン（マイナスが後ろ）。目線を戻すのは首と頭
+  // v49：胸は反らさない。寄りかかるときは腰から後ろへ倒れ、胸（背中の上）は背もたれに沿って少し丸くなる（反ると「胸を張りすぎ」に見えた）
+  spine: -0.26, chest: 0.06, neck: 0.12, head: 0.1,  // ラジアン（マイナスが後ろ）。目線を戻すのは首と頭
   armUp: [0.2, -0.94, 0.18], armLow: [-0.22, -0.5, 0.84],   // 左腕（右は鏡）。前腕を太ももの上へ
   curl: 0.35,
   settle: 1.4,        // 寄りかかる・起きる時間（秒・なめらかに）
@@ -770,7 +773,8 @@ function postureFrom(base, md, sm, dt) {
   const p = sm.p, c = sm.c, f = sm.f * (sm.fix != null ? sm.fix : 1), g = BIO.moodGain;
   // v47：振れ幅を BIO.moodGain 倍に（前は最大 約 5°で画面で分からなかった）。疲れは「頭が前に出る」（首は前へ・頭は起こす）
   base.spine[0] += g * (-0.03 * c + 0.07 * f + 0.02 * p);
-  base.chest[0] += g * (-0.04 * p - 0.02 * c + 0.05 * f);
+  // v49：快の「胸を開く」は肩を開く程度に弱く（-0.04→-0.015）。胸を反らす向きは CHEST_EXT_MAX まで
+  base.chest[0] += g * (-0.015 * p - 0.01 * c + 0.05 * f);
   base.neck[0] += g * (0.05 * f - 0.02 * c);
   base.head[0] += g * (-0.04 * c + 0.04 * f - 0.02 * p);
   // おどおど（c が低い）と頭が少しかしぐ
@@ -1696,6 +1700,8 @@ export function createMotion(env) {
     // v47：姿勢を直したあとは、疲れの丸まりをいったん浅くして、ゆっくり戻す（悪い姿勢を固定しない）
     M.moodSm.fix = Math.min(1, (M.moodSm.fix == null ? 1 : M.moodSm.fix) + dt / 90);
     if (md.on) postureFrom(base, md, M.moodSm, dt);   // v46 段階2：姿勢（背筋・頭・傾き）
+    // v49：胸（背中の上の方）の反りは小さく（胸椎の伸展は可動域が小さく、座って反ると胸を張りすぎに見える）。深呼吸・伸びなどの動き（act・gest）は除く
+    if (!M.act && !M.gest && base.chest[0] < CHEST_EXT_MAX) base.chest[0] = CHEST_EXT_MAX + (base.chest[0] - CHEST_EXT_MAX) * 0.25;
     if (atDesk && (md.f || 0) > 0.35 && !M.act && !M.gest) {
       if (M.fixNext == null) M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]);
       if (t >= M.fixNext) { play('straighten'); M.moodSm.fix = 0.3; M.breathKick = 1; M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]); }
