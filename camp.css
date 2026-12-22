@@ -41,7 +41,7 @@
   top: var(--topbar-h);
   z-index: 22;
   padding-bottom: 6px;
-  background: linear-gradient(180deg, rgba(11, 17, 41, 0.97), rgba(13, 20, 48, 0.93));
+  background: linear-gradient(180deg, rgb(11, 17, 41), rgb(13, 20, 48));   /* v47：不透明に（下へ流れた予定の文字が透けて見えた。本人の写真2） */
   /* 左右の余白まで夜空の帯をのばす（下を流れる星座や時間割が横から透けないように） */
   box-shadow: 0 0 0 100vmax rgba(12, 18, 44, 0.95), 0 8px 12px -6px rgba(0, 0, 0, 0.55);
   clip-path: inset(0 -100vmax -14px -100vmax);

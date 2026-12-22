@@ -166,6 +166,12 @@ function smooth01(x) {
   return e * e * (3 - 2 * e);
 }
 
+// v47：最小ジャーク（5次式）。人の手の動きは始まりと終わりの加速度も 0 に近い（Flash & Hogan 1985）。0→1
+function minJerk(x) {
+  const e = Math.max(0, Math.min(1, x));
+  return e * e * e * (10 - 15 * e + 6 * e * e);
+}
+
 // ---------- 集中中の形 ----------
 // lift：前腕を上げる量（v34：手が浮いたキーボードの高さに来るよう、毎コマ少しずつ合わせる。typeLift）
 function poseTyping(t, lift) {
@@ -298,9 +304,11 @@ export function poseDone(u, ctx) {
   p.chest = [-0.06, yaw * 0.18 * turn, 0];
   p.neck = [0, yaw * 0.22 * turn, 0];
   p.head = [-0.06, 0.18 + (yaw * 0.45 - 0.18) * turn, 0];
-  const pump = u > 0.7 && u < 2.2 ? Math.max(0, Math.sin((u - 0.7) * 9)) * 0.18 : 0;
-  p.R.up = V(-0.5, -0.4, 0.25);
-  p.R.low = V(0.12, 0.95 + pump, 0.25 - pump);
+  // v47：拳は胸の高さで小さく（前は顔の前まで上がり、目を閉じた笑顔と重なって泣いているように見えた）。肘は体の横
+  const pump = u > 0.7 && u < 2.0 ? Math.max(0, Math.sin((u - 0.7) * 8)) * 0.1 : 0;
+  p.R.up = V(-0.28, -0.88, 0.32);
+  p.R.low = V(0.22, 0.62 + pump, 0.75 - pump * 0.5);
+  p.R.hand = [0, 0, 0.25];
   p.L.up = V(0.2, -0.9, 0.25);
   p.L.low = V(-0.15, -0.45, 0.9);
   p.curlR = 1.0;
@@ -380,17 +388,50 @@ function reachRight(p, at, k) {
   return p;
 }
 
-// ドラゴンをなでる（右手）：手を頭から背中へゆっくり動かす。少し笑う（表情は update）
+// ドラゴンをなでる（右手）。v47：手首の位置を先に決めて IK で腕を決める（前は向きだけで、手がクッションの手前で止まった）。
+// 届かないときは、先に体をドラゴンの方へ傾けてひねる（予備動作）。手のひらを背中に当ててから、頭から背中へゆっくりなでる
+export const PET = {
+  reachIn: 1.0,      // 手をのばす秒（体を寄せるのは先に 0.6 秒）
+  strokeHz: 0.45,    // なでる往復の速さ（回/秒。猫が落ち着くゆっくりした撫で方は 1 往復 2 秒くらい）
+  stroke: 0.05,      // なでる長さの半分（m。体長 約 25 cm の背中の 4 割）
+  palm: 0.075,       // 手首から手のひらの真ん中まで（m）
+  above: 0.012,      // 手のひらの真ん中から頭・背中の面まで（手のひらの厚みの半分）
+  leanMax: 0.5,      // 体を寄せる最大（rad。約 29°。座ったまま上体を倒せる範囲。股関節の屈曲の余り）
+  twistMax: 0.4      // 体をひねる最大（rad）
+};
 function posePet(u, ctx) {
   const p = poseRest();
   const at = ctx.dragonAt;
-  const k = smooth01(u / 0.9) * smooth01((ACTIONS.pet - u) / 0.9);
-  reachRight(p, at, 1);
-  const stroke = u > 0.9 && u < ACTIONS.pet - 0.9 ? Math.sin((u - 0.9) * 2.6) : 0;
-  p.R.low = [p.R.low[0], p.R.low[1] - Math.abs(stroke) * 0.05, p.R.low[2] + stroke * 0.12];
-  p.R.hand = [0.3, 0, 0.2];
-  p.curlR = 0.15;
-  return { pose: p, w: at ? envelope(u, ACTIONS.pet, 0.9, 0.9) : 0, k: k };
+  if (!at || !at.top || !ctx.ik || !ctx.body) return { pose: p, w: 0 };
+  const lean = minJerk(u / 0.6) * minJerk((ACTIONS.pet - u) / 0.7);
+  const reach = minJerk((u - 0.35) / PET.reachIn) * minJerk((ACTIONS.pet - u - 0.1) / 0.9);
+  // 届かない分だけ体を寄せる（右肩のいつもの位置から測る）
+  const sh = ctx.body.shoulderRestR, top = at.top;
+  const dx = top[0] - sh[0], dz = top[2] - sh[2], dy = top[1] + PET.above - sh[1];
+  const need = Math.hypot(dx, dy, dz) - ctx.body.armR * 0.92;
+  const leanA = Math.max(0, Math.min(PET.leanMax, need / 0.3));   // 上体の長さ 約 0.3 m（腰から肩の前への動き）
+  const twist = Math.max(-PET.twistMax, Math.min(PET.twistMax, Math.atan2(dx, dz) * 0.45));   // 右（-X）にあれば右へひねる
+  p.spine = [0.06 + leanA * 0.6 * lean, twist * 0.45 * lean, 0];
+  p.chest = [0.04 + leanA * 0.4 * lean, twist * 0.55 * lean, 0];
+  // なでる：背中の上を、体の向き（at.axis）に沿って往復
+  const st = u > 0.35 + PET.reachIn ? Math.sin((u - 0.35 - PET.reachIn) * PET.strokeHz * 2 * Math.PI) : 0;
+  const ax = at.axis || [1, 0, 0];
+  const palmC = [top[0] + ax[0] * PET.stroke * st, top[1] + PET.above + Math.abs(st) * 0.006, top[2] + ax[2] * PET.stroke * st];
+  // 手首は手のひらの真ん中から、肩の方へ PET.palm 戻った所
+  const shNow = ctx.body.shoulderR;
+  const toSh = [shNow[0] - palmC[0], 0, shNow[2] - palmC[2]];
+  const n = Math.hypot(toSh[0], toSh[2]) || 1;
+  const wrist = [palmC[0] + toSh[0] / n * PET.palm, palmC[1] + 0.02, palmC[2] + toSh[2] / n * PET.palm];
+  const R = ctx.ik('right', wrist, [-1, -0.6, 0]);
+  const w = Math.max(lean, reach);
+  const ka = w > 0 ? reach / w : 0;   // 腕は reach の分だけ（体が先に寄り、手は後から）
+  if (R) { p.R.up = lerpArr(p.R.up, R.up, ka); p.R.low = lerpArr(p.R.low, R.low, ka); }
+  p.R.hand = [0.15 * ka, 0, 0.25 * ka];   // 手首を少し下へ折って、手のひらを背中に沿わせる
+  p.curlR = 0.12;
+  // 目線はドラゴンへ（顔はカメラから見える範囲で）
+  p.head = [Math.max(-0.2, Math.min(0.5, at.pitch)) * 0.8, Math.max(-0.45, Math.min(0.45, at.yaw * 0.35)), 0];
+  // 体を寄せるのは先（lean）、手は後（reach）。手の重みは reach、体は lean で重ねる
+  return { pose: p, w: w, k: reach };
 }
 
 // ゴーグルをいじる（右手）：手をのばして、指でつまんだりはなしたり
@@ -478,17 +519,63 @@ function poseNeckroll(u) {
 }
 
 // ---------- v46 段階2：生活のブロックの形（毎コマの基本の形。左利きの形で書く） ----------
-// 食事：左手でカップを持ち、ときどき口へ（9秒ごと）
-function poseTea(t) {
+// 食事（v47 で作り直し）：両手でカップを包んで持ち、ときどき口へ（TEA.cycle 秒ごと）。
+// 前は片手の手のひらでカップのふたをするような形で、反対の手が宙に浮いていた（本人の写真1）。
+// 手首の位置を先に決めて、腕は IK（ctx.ik）で決める。カップは両手の手のひらのあいだに、いつもまっすぐ立てる（update）
+export const TEA = {
+  cycle: 9,            // 秒。ひと口の間隔（くつろいで飲むときは 5〜15 秒に1口くらい。間をとって 9）
+  lift: 0.9,           // 口へ運ぶ秒（腕を上げる動き。最小ジャーク）
+  sip: 1.3,            // 口に当てている秒
+  lower: 1.0,          // 下ろす秒（重い物を下ろすので上げるより少しゆっくり）
+  rest: [0, -0.2, 0.27],   // 持っているときのカップの中心（両肩の真ん中から見て。m。胸の前・机のふちの上）
+  mouth: [0, -0.06, 0.075], // 飲むときのカップの中心（口から見て。縁 約 0.05 m 上が下唇に当たる・少し前）
+  grip: 0.055,         // カップの中心から手首まで（横。カップの半径 0.039 m ＋ 手のひらの厚み）
+  sink: 0.012,         // 重さで手首が沈む分（m。陶器のカップ＋お茶 約 0.35 kg）
+  tilt: 0.55           // 飲むときにカップを傾ける角度（rad。約 30°。縁が口に当たる）
+};
+const TEA_ROLL = 1.35;   // 手のひらを内へ向けるひねり（rad。約 77°）
+const M_TEA = { s: 0, center: null };
+const MOUTH_FROM_HEAD = [0, 0, 0.08];   // 頭の骨から口へ（前へ m）。下へは bodyNow の 0.035
+function teaPhase(t) {
+  const c = t % TEA.cycle;
+  const up = minJerk(c / TEA.lift);
+  const down = minJerk((c - TEA.lift - TEA.sip) / TEA.lower);
+  return up * (1 - down);
+}
+function poseTea(t, ctx) {
   const p = poseRest();
-  const c = t % 9;
-  const s = smooth01(c / 0.8) * (1 - smooth01((c - 2.0) / 0.8));
-  p.L.up = lerpArr(V(0.2, -0.85, 0.45), V(0.26, -0.55, 0.62), s);
-  p.L.low = lerpArr(V(-0.35, 0.3, 0.88), V(-0.55, 0.8, 0.18), s);
-  p.L.hand = [0, 0, -0.2];
-  p.curlL = 0.75;
-  p.R.low = V(0.22, 0.02, 1);
-  p.head = [0.12 - 0.14 * s, 0.04, 0];
+  const s = teaPhase(t);
+  M_TEA.s = s;
+  const B = ctx && ctx.body;
+  if (!B || !ctx.ik) {
+    // 骨の位置がまだ分からないときの形（両手を胸の前に）
+    p.L.up = V(0.15, -0.85, 0.5); p.L.low = V(-0.6, 0.3, 0.75);
+    p.R.up = V(-0.15, -0.85, 0.5); p.R.low = V(0.6, 0.3, 0.75);
+    p.curlL = 0.55; p.curlR = 0.55;
+    M_TEA.center = null;
+    return p;
+  }
+  const mid = B.shoulderMid;
+  const rest = [mid[0] + TEA.rest[0], mid[1] + TEA.rest[1] - TEA.sink, mid[2] + TEA.rest[2]];
+  const mouth = [B.mouth[0] + TEA.mouth[0], B.mouth[1] + TEA.mouth[1], B.mouth[2] + TEA.mouth[2]];
+  const c = lerpArr(rest, mouth, s);
+  M_TEA.center = c;
+  // 手首は、カップの左右（手のひらが向き合う）。少し手前・下（指がカップを包む）
+  const lw = [c[0] + TEA.grip, c[1] - 0.02, c[2] - 0.035];
+  const rw = [c[0] - TEA.grip, c[1] - 0.02, c[2] - 0.035];
+  // 肘は体の横・下へ（肩をすくめない）
+  const L = ctx.ik('left', lw, [0.35, -1, 0.05]);
+  const R = ctx.ik('right', rw, [-0.35, -1, 0.05]);
+  if (L) { p.L.up = L.up; p.L.low = L.low; }
+  if (R) { p.R.up = R.up; p.R.low = R.low; }
+  // 手のひらを内へ向ける（腕の軸まわりにひねる）。重さで手首は少し下へ
+  p.L.hand = [TEA_ROLL, 0, -0.15];
+  p.R.hand = [TEA_ROLL, 0, 0.15];
+  p.curlL = 0.55; p.curlR = 0.55;
+  // 飲むときは、頭を少しうしろへ（あごを上げて）。目線はカップ
+  p.head = [0.16 - 0.26 * s, 0.0, 0];
+  p.neck = [0.06 - 0.06 * s, 0, 0];
+  p.spine = [0.08, 0, 0];
   return p;
 }
 // 入浴（湯上がり）：背もたれに寄りかかって、手はひざの上
@@ -1011,6 +1098,17 @@ export function createMotion(env) {
     }
   }
 
+  // v47：カップを両手のあいだへ（手首から指の方へ 0.06 の点を、左右の手の真ん中に）
+  function placeMug() {
+    const mug = M.props.mug;
+    if (mug.parent !== frame) frame.add(mug);
+    const pl = palmLocal('left', new T.Vector3()), pr = palmLocal('right', new T.Vector3());
+    if (pl && pr) mug.position.copy(pl).add(pr).multiplyScalar(0.5).add(tmpV.set(0, 0.01, 0.0));
+    else if (M_TEA.center) mug.position.set(M_TEA.center[0], M_TEA.center[1], M_TEA.center[2]);
+    mug.rotation.set(-TEA.tilt * M_TEA.s, 0, 0);   // 口の方（キャラの後ろ＝-Z 側の縁が上がる）へ傾ける
+    mug.scale.setScalar(1.3);
+  }
+
   // キャラから見た向き・位置（ワールド → キャラの枠）
   function toLocal(world) {
     return frame.worldToLocal(world.clone());
@@ -1244,9 +1342,60 @@ export function createMotion(env) {
   }
 
   // ---------- 毎コマ ----------
+  // ---------- v47：腕の IK（手首を決めた位置へ。キャラの枠の座標・m） ----------
+  // 2本の骨（上腕・前腕）の長さは .vrm から測る。肘の向きは pole（体の外・下へ）。届かないときは届く所まで（short に足りない長さ）
+  const armLen = {};
+  function armLens(side) {
+    if (armLen[side]) return armLen[side];
+    const s = bonePos(side + 'UpperArm'), e = bonePos(side + 'LowerArm'), h = bonePos(side + 'Hand');
+    if (!s || !e || !h) return null;
+    armLen[side] = { a: s.distanceTo(e), b: e.distanceTo(h) };
+    return armLen[side];
+  }
+  function ik(side, target, pole) {
+    const L = armLens(side);
+    const sw = bonePos(side + 'UpperArm');
+    if (!L || !sw) return null;
+    const s = toLocal(sw);
+    const d = new T.Vector3(target[0], target[1], target[2]).sub(s);
+    let dist = d.length();
+    const max = (L.a + L.b) * 0.995;
+    const short = Math.max(0, dist - max);
+    dist = Math.max(0.05, Math.min(dist, max));
+    d.normalize();
+    const cosA = Math.max(-1, Math.min(1, (L.a * L.a + dist * dist - L.b * L.b) / (2 * L.a * dist)));
+    const A = Math.acos(cosA);
+    const n = new T.Vector3(pole[0], pole[1], pole[2]);
+    n.addScaledVector(d, -n.dot(d));
+    if (n.lengthSq() < 1e-6) n.set(0, -1, 0);
+    n.normalize();
+    const up = d.clone().multiplyScalar(Math.cos(A)).addScaledVector(n, Math.sin(A));
+    const elbow = s.clone().addScaledVector(up, L.a);
+    const low = s.clone().addScaledVector(d, dist).sub(elbow).normalize();
+    return { up: [up.x, up.y, up.z], low: [low.x, low.y, low.z], short: short };
+  }
+  // 体の目印（キャラの枠の座標）。肩のいつもの位置は、できごとの動きをしていないときに覚えておく
+  const bodyInfo = { shoulderRestR: null, shoulderRestL: null };
+  function bodyNow() {
+    const ls = bonePos('leftUpperArm'), rs = bonePos('rightUpperArm'), hd = bonePos('head');
+    if (!ls || !rs || !hd) return null;
+    const l = toLocal(ls), r = toLocal(rs), h = toLocal(hd);
+    if (!M.act || !bodyInfo.shoulderRestR) { bodyInfo.shoulderRestR = [r.x, r.y, r.z]; bodyInfo.shoulderRestL = [l.x, l.y, l.z]; }
+    const lens = armLens('right');
+    return {
+      shoulderL: [l.x, l.y, l.z], shoulderR: [r.x, r.y, r.z],
+      shoulderMid: [(l.x + r.x) / 2, (l.y + r.y) / 2, (l.z + r.z) / 2],
+      shoulderRestR: bodyInfo.shoulderRestR, shoulderRestL: bodyInfo.shoulderRestL,
+      // 口：頭の骨（耳の高さ・首の付け根の上）から前へ 0.08・下へ 0.035（VRoid の頭の大きさの目安）
+      mouth: [h.x, h.y - 0.035 + MOUTH_FROM_HEAD[1], h.z + MOUTH_FROM_HEAD[2]],
+      armR: lens ? lens.a + lens.b : 0.5
+    };
+  }
+
   function update(t, dt, d, ctx) {
     M.t = t;
     if (!M.rig) return;
+    ctx = Object.assign({}, ctx, { ik: ik, body: bodyNow() });   // v47
     const phase = d.phase || 'free';
     const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
     M.phase = phase;
@@ -1300,7 +1449,7 @@ export function createMotion(env) {
     let base;
     const life = phase === 'work' && LIFE_POSES.indexOf(d.life) >= 0 ? d.life : null;   // v46 段階2
     M.life = life;
-    if (life === 'tea') base = poseTea(t);
+    if (life === 'tea') base = poseTea(t, ctx);
     else if (life === 'relax') base = poseRelax(t);
     else if (life === 'fold') base = poseFold(t);
     else if (life === 'ready' || life === 'view') base = poseView(t, ctx);
@@ -1454,6 +1603,8 @@ export function createMotion(env) {
     const wantWrite = phase === 'work' && !life && kind === 'write' && !startBusy && !doneBusy;
     // v46：生活の道具（カップ・布）
     M.props.mug.visible = life === 'tea' && !startBusy && !doneBusy;
+    // v47：カップは両手の手のひらのあいだに、まっすぐ立てる（飲むときだけ口の方へ傾ける）。手の骨には付けない
+    if (M.props.mug.visible) placeMug();
     M.props.cloth.visible = life === 'fold' && !startBusy && !doneBusy;
     if (M.props.cloth.visible) { const c = (t % 6) / 6; M.props.cloth.scale.set(1 - 0.45 * Math.sin(c * Math.PI), 1, 1); }
     M.props.write.group.visible = wantWrite;

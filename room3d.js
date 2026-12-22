@@ -59,7 +59,10 @@ const CAM = {
 const VIEW45 = {
   roomDeg: 41.58,                       // 窓の壁に対してカメラが斜めに見る角度
   cam: { pos: [-0.719, 1.028, 0.35], look: [0.598, 0.947, -1.153], fov: 41.03 },   // 16:9 のときの上下の画角
-  headTop: 1.283                        // この値を決めたときのキャラの頭のてっぺん（ほかの .vrm は差のぶんだけカメラを上下）
+  headTop: 1.283,                       // この値を決めたときのキャラの頭のてっぺん（ほかの .vrm は差のぶんだけカメラを上下）
+  // v47：これより細い画面は、横の見える幅をこの比の画面と同じにする（上下を広げる）。iPhone の横画面（2556×1179 など）≒ 19.5:9。
+  // cam.fov はこの比の画面での上下の画角（v45〜v46 の iPhone の見え方と同じ）
+  phoneAspect: 19.5 / 9
 };
 
 const LAYOUT = {
@@ -2592,9 +2595,12 @@ function animateVrm(t, dt) {
     // v45：伸びのあいだは目を閉じる（ex.closed）
     // v46：まばたきの間隔と閉じている長さは気持ちで変わる（眠い・疲れていると間があき、閉じている時間が長い。少しまぶたが下がる）
     const blink = blinkTick(t, md);
-    em.setValue('blink', asleep ? 1 : Math.max(blink, ex && ex.closed ? ex.closed : 0));
+    // v47：笑顔は目（AU6）と口（AU12）を分けて動かす（faceTick。動かせない .vrm は今までどおり happy）
+    const smileWant = asleep || !ex ? 0 : Math.min(1, ex.happy + (md.happy || 0));
+    const F = faceTick(vrm, t, dt, smileWant);
+    em.setValue('blink', asleep ? 1 : Math.max(blink * (1 - (F ? F.eye * FACE.blinkUnderJoy : 0)), ex && ex.closed ? ex.closed : 0));
     if (ex) {
-      em.setValue('happy', asleep ? 0 : Math.min(1, ex.happy + (md.happy || 0)));
+      em.setValue('happy', F ? 0 : smileWant);
       em.setValue('relaxed', asleep ? 0 : Math.min(1, ex.relaxed + (md.relaxed || 0)));
       if (md.sad != null) em.setValue('sad', asleep ? 0 : md.sad);
     }
@@ -2605,10 +2611,16 @@ function animateVrm(t, dt) {
     // v46：口（声に合わせて あいうえお）
     const mo = window.FGVoice && window.FGVoice.speaking() ? window.FGVoice.mouth() : (R.mouthWas ? window.FGVoice.mouth() : null);
     if (mo) {
-      em.setValue('aa', asleep ? 0 : mo.aa); em.setValue('ih', asleep ? 0 : mo.ih); em.setValue('ou', asleep ? 0 : mo.ou);
-      em.setValue('ee', asleep ? 0 : mo.ee); em.setValue('oh', asleep ? 0 : mo.oh);
-      R.mouthWas = mo.aa + mo.ih + mo.ou + mo.ee + mo.oh > 0.001;
-    }
+      // v47：口の形の合計は 1 まで（足して 1 を超えると、口の中の形が下唇の下へはみ出して黒く見えた。本人の写真4）。
+      // 笑った口（faceTick）が残っている分は先に引く
+      const sum = mo.aa + mo.ih + mo.ou + mo.ee + mo.oh;
+      const room = Math.max(0, FACE.mouthMax - (F ? F.mouthUsed : 0));
+      const k = sum > room ? room / sum : 1;
+      em.setValue('aa', asleep ? 0 : mo.aa * k); em.setValue('ih', asleep ? 0 : mo.ih * k); em.setValue('ou', asleep ? 0 : mo.ou * k);
+      em.setValue('ee', asleep ? 0 : mo.ee * k); em.setValue('oh', asleep ? 0 : mo.oh * k);
+      R.mouthWas = sum > 0.001;
+      R.talkMouth = sum * k;
+    } else R.talkMouth = 0;
   }
   // v44：寝る前の読書では、目線を本へ（.vrm の目の向き。読んでいないときは正面へ戻す）
   const L = vrm.lookAt;
@@ -2618,6 +2630,55 @@ function animateVrm(t, dt) {
     else if (!book && L.target) { L.target = null; if (L.reset) L.reset(); }
   }
   vrm.update(dt);
+  faceApply(vrm);   // v47：vrm.update のあと（表情の仕組みが触らない形の値を、ここで入れる）
+}
+
+// ---------- v47：笑顔の顔（FACS の AU12 口角・AU6 頬と目元。本物の笑顔は AU6 が少し遅れて入る） ----------
+// VRoid の .vrm は、目だけの笑い（Fcl_EYE_Joy）・口だけの笑い（Fcl_MTH_Fun は口を閉じたまま、Fcl_MTH_Joy は開ける）・眉（Fcl_BRW_Fun）を
+// 別々に持っている。前は「happy」1つ（Fcl_ALL_Joy）を 0.3 などで動かしていて、口だけ歯を見せて目は見開いたまま（本人の写真3）だった
+const FACE = {
+  eyeDelay: 0.4,        // 秒。目元（AU6）は口角より遅れて入る（Duchenne smile の時間差の目安。本人の指示 0.4 秒）
+  mouthRate: 9,         // 口角が追う速さ（1/秒）
+  eyeRate: 5,           // 目元が追う速さ（1/秒）。目元はゆっくり
+  closedUpTo: 0.55,     // この笑いまでは口を閉じたまま（歯を見せない）
+  mthFun: 0.85,         // 口を閉じた笑い（Fcl_MTH_Fun）の最大
+  mthJoy: 0.55,         // 大きく笑ったときに口を開ける分（Fcl_MTH_Joy）の最大
+  eyeJoy: 0.75,         // 目元の笑い（Fcl_EYE_Joy）の最大。1 だと目が閉じきる
+  brow: 0.5,            // 眉（Fcl_BRW_Fun）
+  blinkUnderJoy: 0.7,   // 目が笑っているときは、まばたきを弱める（まぶたが二重に閉じて見えないように）
+  mouthMax: 1.0         // 口の形（笑った口＋声の口）の合計の上限
+};
+function faceRig(vrm) {
+  if (vrm.scene.userData.fgFace !== undefined) return vrm.scene.userData.fgFace;
+  const names = ['Fcl_EYE_Joy', 'Fcl_MTH_Fun', 'Fcl_MTH_Joy', 'Fcl_BRW_Fun'];
+  const list = [];
+  vrm.scene.traverse((o) => {
+    const dict = o.morphTargetDictionary;
+    if (!dict || dict.Fcl_EYE_Joy == null || dict.Fcl_MTH_Fun == null) return;
+    list.push({ mesh: o, idx: names.map((n) => (dict[n] == null ? -1 : dict[n])) });
+  });
+  vrm.scene.userData.fgFace = list.length ? { list: list, mouth: 0, eye: 0, hist: [] } : null;
+  return vrm.scene.userData.fgFace;
+}
+function faceTick(vrm, t, dt, want) {
+  const F = faceRig(vrm);
+  if (!F) return null;
+  F.hist.push([t, want]);
+  while (F.hist.length > 2 && F.hist[1][0] <= t - FACE.eyeDelay) F.hist.shift();
+  const late = F.hist[0][0] <= t - FACE.eyeDelay ? F.hist[0][1] : 0;
+  F.mouth += (want - F.mouth) * Math.min(1, dt * FACE.mouthRate);
+  F.eye += (Math.min(want, late) - F.eye) * Math.min(1, dt * FACE.eyeRate);   // 入るのは遅れて、消えるのは口と同じころ
+  // 喋っているあいだは、笑った口を閉じた笑いだけにする（声の口と重ねない）
+  const talking = (R.talkMouth || 0) > 0.05;
+  const open = talking ? 0 : Math.max(0, (F.mouth - FACE.closedUpTo) / (1 - FACE.closedUpTo));
+  F.w = [F.eye * FACE.eyeJoy, Math.min(F.mouth / FACE.closedUpTo, 1) * FACE.mthFun * (talking ? 0.5 : 1), open * FACE.mthJoy, F.eye * FACE.brow];
+  F.mouthUsed = F.w[2] + F.w[1] * 0.3;
+  return F;
+}
+function faceApply(vrm) {
+  const F = vrm.scene.userData.fgFace;
+  if (!F || !F.w) return;
+  F.list.forEach((x) => x.idx.forEach((i, k) => { if (i >= 0) x.mesh.morphTargetInfluences[i] = F.w[k]; }));
 }
 
 // v46：気持ち（emotion.js・段階2の FGMood）を動きに渡す（0.5秒ごと）。返すのは表情に足す分
@@ -2647,6 +2708,50 @@ function blinkTick(t, md) {
   return Math.max(v, Math.min(0.35, sleepy * 0.22));
 }
 
+// v47：右上の丸いホロタイマーが、部屋の中のどこに見えるか（カメラから DIAL_DEPTH 先の点）。出ていなければ null
+const DIAL_DEPTH = 0.9;   // m。キャラ（カメラから約1.4m）より手前で、輪が画面の右上の丸に吸いこまれて見える距離
+function dialPoint() {
+  const el = document.getElementById('room-dial');
+  if (!el || !R.camera || !R.el) return null;
+  const r = el.getBoundingClientRect();
+  if (!r.width) return null;
+  // 回した画面（縦持ち）では、画面の上の位置を回したページの中の位置に直す（app.js の fgLocal）
+  const loc = window.fgLocal ? window.fgLocal(r.left + r.width / 2, r.top + r.height / 2) : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  const w = R.el.clientWidth || window.innerWidth, h = R.el.clientHeight || window.innerHeight;
+  const v = new R.T.Vector3((loc.x / w) * 2 - 1, -(loc.y / h) * 2 + 1, 0.5).unproject(R.camera);
+  const dir = v.sub(R.camera.position).normalize();
+  // motion3d.js は着く所を「装置の少し上（+0.06 m）」にするので、その分を下げておく（丸の真ん中に着く）
+  return R.camera.position.clone().addScaledVector(dir, DIAL_DEPTH).add(new R.T.Vector3(0, -0.06, 0));
+}
+
+// v47：なでる所（ドラゴンの背中のいちばん上と、体の向き）をキャラの枠の座標で足す。見えている形（.glb か仮の形）の箱から測る
+function dragonReach(r, toLocal) {
+  const D = R.parts.dragon, T = R.T;
+  if (!r || !D) return r;
+  const obj = D.glb && D.glb.holder ? D.glb.holder : D.body;
+  obj.updateWorldMatrix(true, true);
+  const b = new T.Box3();
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    for (let p = o; p; p = p.parent) if (!p.visible) return;
+    b.expandByObject(o);
+  });
+  if (b.isEmpty()) return r;
+  // 箱からは大きさだけを使う（骨で動く .glb は、箱の位置が本当の位置からずれることがある。測ると約 1 m ずれていた）。
+  // 位置はクッションの上の置き場所（D.group）から。背中は真ん中から少し後ろ（頭は前にあるので、体の向きの逆へ 15%）
+  const c = D.group.getWorldPosition(new T.Vector3());
+  const fwd = new T.Vector3(1, 0, 0).applyQuaternion(D.group.getWorldQuaternion(new T.Quaternion())).setY(0).normalize();
+  const size = b.getSize(new T.Vector3());
+  const top = c.clone().addScaledVector(fwd, -0.15 * Math.max(size.x, size.z));
+  top.y = c.y + size.y - 0.012;   // ドラゴンの足もと（クッションの上）＋ドラゴンの高さ
+  const tl = toLocal(top);
+  const ax = toLocal(top.clone().add(fwd)).sub(tl).setY(0).normalize();
+  r.top = [tl.x, tl.y, tl.z];
+  r.axis = [ax.x, 0, ax.z];
+  r.size = [size.x, size.y, size.z];
+  return r;
+}
+
 // 動きに渡す向き（キャラから見たタイマー装置・窓・カメラ）
 function motionCtx() {
   const T = R.T;
@@ -2664,7 +2769,8 @@ function motionCtx() {
   frame.rotation.y = LAYOUT.charYaw;
   frame.updateMatrixWorld(true);
   const toLocal = (v) => frame.worldToLocal(v.clone());
-  const timerPos = R.parts.timer.group.getWorldPosition(new T.Vector3());
+  // v47：光の輪は、右上の丸いホロタイマー（#room-dial）へ飛ばす（v45 からタイマーは右上。机の装置へ飛ばすと何もない所へ消えていた）
+  const timerPos = dialPoint() || R.parts.timer.group.getWorldPosition(new T.Vector3());
   // タイマー装置へ光の輪をはじく手の肩（v36：左利きなので左肩。キャラから見て +X が左）
   const shoulder = toLocal(new T.Vector3(LAYOUT.charPos[0], LAYOUT.seatHip + 0.58, LAYOUT.charPos[2])).add(new T.Vector3(R.Mo && R.Mo.LEFT_HANDED === false ? -0.18 : 0.18, 0, 0));
   const tl = toLocal(timerPos).add(new T.Vector3(0, 0.08, 0)).sub(shoulder).normalize();
@@ -2684,7 +2790,7 @@ function motionCtx() {
   };
   const D = R.parts.dragon;
   return {
-    dragonAt: D && D.at === 'desk' ? reach(D.head || D.group, 0.02) : null,
+    dragonAt: D && D.at === 'desk' ? dragonReach(reach(D.head || D.group, 0.02), toLocal) : null,
     gogglesAt: reach(R.parts.gogglesGroup, 0.03),
     timerPos: timerPos,
     timerDir: [tl.x, tl.y, tl.z],
@@ -2702,8 +2808,10 @@ function deskCam(aspect) {
   // 画角は上下の角度。16:9 より細い画面（縦に持ったときに回す前など）は、横に見える幅が 16:9 と同じになるよう上下を広げる
   const C = VIEW45.cam;
   const dy = (R.fit && R.fit.headTop ? R.fit.headTop : VIEW45.headTop) - VIEW45.headTop;
+  // v47：横の見える幅は、本人が毎日見ている iPhone の横画面（VIEW45.phoneAspect）にそろえる。
+  // 前は 16:9 にそろえていたので、PC（16:10・4:3）では iPhone より左右が切れて、寄って（アップに）見えた
   let fov = C.fov;
-  const wide = 16 / 9;
+  const wide = VIEW45.phoneAspect;
   if (aspect < wide) fov = 2 * Math.atan(Math.tan((C.fov / 2) * Math.PI / 180) * wide / aspect) * 180 / Math.PI;
   return { pos: [C.pos[0], C.pos[1] + dy, C.pos[2]], look: [C.look[0], C.look[1] + dy, C.look[2]], fov: fov };
 }
@@ -2944,6 +3052,11 @@ function frame(now, force) {
   R.parts.lampStone.rotation.y = t * 0.6;
   R.parts.lampStone.position.y = 0.36 + Math.sin(t * 1.2) * 0.006;
   const flash = R.motion ? R.motion.timerFlash() : 0;
+  // v47：輪が右上のホロタイマーに着いたら、丸を一度光らせる（room.css の .ring-hit）
+  if (flash >= 1) {
+    const dial = document.getElementById('room-dial');
+    if (dial) { dial.classList.remove('ring-hit'); void dial.offsetWidth; dial.classList.add('ring-hit'); setTimeout(() => dial.classList.remove('ring-hit'), 900); }
+  }
   R.parts.timers.forEach((tm, i) => {
     tm.core.scale.setScalar(1 + flash * 1.5);
     tm.beam.material.opacity = 0.08 + flash * 0.3;

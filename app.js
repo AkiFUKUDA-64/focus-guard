@@ -1828,6 +1828,7 @@
     // v26：予定は道（v39 から星座）を出す。「編集」を押したときだけ今までの時間割（ドラッグ）を出す
     const walk = state.activeTab === 'timeline' && !state.editMode;
     $('panel-timeline').classList.toggle('is-editing', state.editMode);
+    applyRotation();   // v47：編集に入る・出るときに、回す・回さないを決め直す
     document.body.classList.toggle('tl-walk', walk);
     document.body.classList.toggle('tl-edit', state.activeTab === 'timeline' && state.editMode);   // v41：編集の画面も夜空と真鍮
 
@@ -2603,7 +2604,9 @@
     // v45.4.1：v45.4 の「ホーム画面からなら本体の高さ（screen.height）で回す」はやめる。iOS 26 のホーム画面のアプリは、
     // 下（回すと右）の 62pt を描かない（WebKit の不具合。本人の「音と画面の状態」で内側 812・本体 874）。
     // 本体の高さで並べると、右端の丸いタイマーとボタンがその帯の下に隠れていた。描ける所（innerHeight）に収める
-    const on = coarse && H > W;
+    // v47：予定の編集（時間割のドラッグ）だけは回さず、縦の画面で使う（本人の指示。縦長の時間割は縦のほうが使いやすい）
+    const editing = Boolean(state && state.activeTab === 'timeline' && state.editMode);
+    const on = coarse && H > W && !editing;
     const root = document.documentElement;
     root.style.setProperty('--rot-w', (on ? H : W) + 'px');
     root.style.setProperty('--rot-h', (on ? W : H) + 'px');
