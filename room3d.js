@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v46';
+const BUILD = 'v47';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -59,7 +59,10 @@ const CAM = {
 const VIEW45 = {
   roomDeg: 41.58,                       // 窓の壁に対してカメラが斜めに見る角度
   cam: { pos: [-0.719, 1.028, 0.35], look: [0.598, 0.947, -1.153], fov: 41.03 },   // 16:9 のときの上下の画角
-  headTop: 1.283                        // この値を決めたときのキャラの頭のてっぺん（ほかの .vrm は差のぶんだけカメラを上下）
+  headTop: 1.283,                       // この値を決めたときのキャラの頭のてっぺん（ほかの .vrm は差のぶんだけカメラを上下）
+  // v47：これより細い画面は、横の見える幅をこの比の画面と同じにする（上下を広げる）。iPhone の横画面（2556×1179 など）≒ 19.5:9。
+  // cam.fov はこの比の画面での上下の画角（v45〜v46 の iPhone の見え方と同じ）
+  phoneAspect: 19.5 / 9
 };
 
 const LAYOUT = {
@@ -686,7 +689,18 @@ function dragonModelOn(g) {
   });
   g.scene.position.y = (D.body.getWorldPosition(new T.Vector3()).y - b.min.y) / (D.group.getWorldScale(new T.Vector3()).y || 1);
   D.glb = { holder: holder, mixer: new T.AnimationMixer(g.scene), clips: g.animations || [], clip: '' };
+  // v47 段階D：黒いドラゴンが暗い部屋に沈まないよう、ふちを灯りの色（暖かい橙）でうっすら光らせる（アニメ風の材質のふちの光）
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+      if (!m || !m.isMToonMaterial || !/skin/.test(m.name || '')) return;
+      m.parametricRimColorFactor.setRGB(DRAGON_RIM.color[0], DRAGON_RIM.color[1], DRAGON_RIM.color[2]);
+      m.parametricRimFresnelPowerFactor = DRAGON_RIM.power;
+      m.parametricRimLiftFactor = DRAGON_RIM.lift;
+    });
+  });
 }
+const DRAGON_RIM = { color: [0.26, 0.14, 0.06], power: 4.5, lift: 0 };   // 色はランプの橙を暗くしたもの・power が大きいほど ふちだけ
 function dragonModelOff() {
   const D = R.parts.dragon;
   if (!D || !D.glb) return;
@@ -1510,19 +1524,49 @@ function buildLook45() {
   R.parts.look = { glow: glow, patch: patch, blobs: blobs, blobMat: blobMat, hands: hands, at: -99 };
 }
 
+// v47 段階D：接地の影の決まり。影は灯り（机のランプ）と反対の側へ少しずれる（光の向きと影の向きをそろえる）。
+// 床や机から浮くほど薄くなり、fade の高さで消える（物が置いてあるのか、持ち上げているのかが分かる）
+const GROUND = {
+  shift: 0.15,    // 影のずれ（物の大きさの割合）。灯りが斜め上にあるので少しだけ
+  fade: 0.15,     // この高さ（m）まで浮くと影が消える（手の影と同じ）
+  sink: 0.05,     // これより下に沈んでいたら影を付けない（隠れている）
+  dragon: [0.15, 0.11, 0.5]   // ドラゴンの下（クッションの上）の影の幅・奥行き・濃さ
+};
+function shownInWorld(o) {
+  for (let p = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+// 灯りと反対の向き（xz）。灯りが見つからないときはずらさない
+function awayFromLamp(x, z) {
+  const lg = R.parts.lampGroup;
+  if (!lg) return [0, 0];
+  const lp = lg.getWorldPosition(R.lampW || (R.lampW = new R.T.Vector3()));
+  const dx = x - lp.x, dz = z - lp.z, d = Math.hypot(dx, dz) || 1;
+  return [dx / d, dz / d];
+}
+// 箱（Box3）の下に影の板を置く
+function blobUnder(m, b, y, scale, k) {
+  const w = (b.max.x - b.min.x) * scale, d = (b.max.z - b.min.z) * scale;
+  const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
+  const [ax, az] = awayFromLamp(cx, cz);
+  const sh = GROUND.shift * Math.max(w, d);
+  m.scale.set(w, d, 1);
+  m.position.set(cx + ax * sh, y + 0.003, cz + az * sh);
+  m.material.opacity = k;
+}
+
 // 物の下の影を置き直す（.glb を読んだ後も合うように、ときどき測り直す）
 function placeBlobs() {
   const T = R.T, L = R.parts.look;
   L.blobs.children.slice().forEach((m) => { L.blobs.remove(m); m.geometry.dispose(); m.material.dispose(); });
   const under = (obj, y, scale, k) => {
-    if (!obj || !obj.visible) return;
+    if (!obj || !shownInWorld(obj)) return;
     obj.updateWorldMatrix(true, true);
     const b = new T.Box3().setFromObject(obj);
     if (b.isEmpty()) return;
     const m = new T.Mesh(new T.PlaneGeometry(1, 1), L.blobMat(k));
     m.rotation.x = -Math.PI / 2;
-    m.scale.set((b.max.x - b.min.x) * scale, (b.max.z - b.min.z) * scale, 1);
-    m.position.set((b.min.x + b.max.x) / 2, y + 0.003, (b.min.z + b.max.z) / 2);
+    blobUnder(m, b, y == null ? b.min.y : y, scale, k);
     L.blobs.add(m);
   };
   const desk = LAYOUT.deskTop;
@@ -1530,6 +1574,47 @@ function placeBlobs() {
   under(R.parts.gogglesGroup, desk, 1.5, 0.8);
   under(R.parts.lampGroup, desk, 0.6, 0.8);
   under(R.parts.chairGroup, 0, 1.1, 0.8);
+  // v47：タイマーの台（台座だけ測る。光の柱と表示の板は光なので影を作らない）・ベッドのそばの丸い机と小さいランプ・ベッド
+  (R.parts.timers || []).forEach((tm) => { if (tm.group.visible) under(tm.glb || tm.base[0], desk, 1.3, 0.75); });
+  under(R.parts.bedTableGroup, 0, 1.2, 0.7);
+  if (R.parts.bedLamp) under(R.parts.bedLamp.group, null, 0.7, 0.7);
+  under(R.parts.bedFrame, 0, 1.04, 0.55);
+}
+
+// v47：動く小物（カップ・本・インク壺・紙・布）とドラゴンの影は毎コマ置き直す
+function moveBlobs(deskView) {
+  const T = R.T, L = R.parts.look, desk = LAYOUT.deskTop;
+  const list = R.motion && R.motion.groundProps ? R.motion.groundProps() : [];
+  if (!L.dyn) L.dyn = [];
+  while (L.dyn.length < list.length + 1) {
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1), L.blobMat(0.5));
+    m.rotation.x = -Math.PI / 2;
+    m.visible = false;
+    R.scene.add(m);
+    L.dyn.push(m);
+  }
+  const b = L.box || (L.box = new T.Box3());
+  list.forEach((it, i) => {
+    const m = L.dyn[i];
+    m.visible = false;
+    if (!deskView || R.charAt !== 'desk' || !it.o || !shownInWorld(it.o)) return;
+    it.o.updateWorldMatrix(true, true);
+    b.setFromObject(it.o);
+    if (b.isEmpty()) return;
+    const h = b.min.y - desk;
+    if (h > GROUND.fade || h < -GROUND.sink) return;
+    m.visible = true;
+    blobUnder(m, b, desk, 1.3, it.k * (1 - Math.max(0, h) / GROUND.fade));
+  });
+  // ドラゴン（クッションの上）。骨つきの形は箱の位置がずれるので、体の原点の位置で置く
+  const dm = L.dyn[list.length], D = R.parts.dragon;
+  dm.visible = Boolean(deskView && D && D.at === 'desk' && shownInWorld(D.group));
+  if (dm.visible) {
+    const p = D.group.getWorldPosition(R.tmpD || (R.tmpD = new T.Vector3()));
+    b.min.set(p.x - GROUND.dragon[0] / 2, p.y, p.z - GROUND.dragon[1] / 2);
+    b.max.set(p.x + GROUND.dragon[0] / 2, p.y, p.z + GROUND.dragon[1] / 2);
+    blobUnder(dm, b, p.y - 0.004, 1, GROUND.dragon[2]);
+  }
 }
 
 function updateLook45(t) {
@@ -1543,6 +1628,7 @@ function updateLook45(t) {
   L.patch.visible = P.patch > 0.01 && deskView;
   if (t - L.at > 3) { L.at = t; placeBlobs(); }
   L.blobs.visible = deskView;
+  moveBlobs(deskView);
   // 腕と手が机に乗っているときだけ、その下に影
   const T = R.T, desk = LAYOUT.deskTop;
   L.hands.forEach((m) => {
@@ -2085,91 +2171,217 @@ function workSounds(t) {
   } else W.swiped = false;
 }
 
+// v47 段階C：ドラゴンの暮らし（生物学）。大きさは子猫〜小さな猫くらい（体長 約20cm・決めたとおり変えない）なので、数は猫を手本にする。
+// 数はここにまとめる（根拠はそれぞれの右）。決め方：欲求（眠気・暖かさ・社交・退屈）から、いちばん強いものを選ぶ（ユーティリティAI）。
+// すぐ切り替わらないよう、いまの動きには上乗せ（inertia）と、続ける最短の秒（minSec）がある
+const DRAGON_BIO = {
+  breathPerMin: { sleep: 20, awake: 30 },   // 猫の安静時の呼吸は毎分 20〜30 回。眠っているときは少ない側（獣医の目安）
+  breathIE: 1.3,                            // 吸う:吐く ≈ 1:1.3（小動物は人より吐く方が少し長いだけ）
+  breathAmp: { sleep: 0.04, awake: 0.025 }, // 胸のふくらみ（大きさの割合）。取り込んだ動き（.glb）に入っていた 約4% にそろえる
+  sighGap: [180, 420],                      // ため息（深い一回）：哺乳類はおよそ数分に1回（ネズミ 約2分・人 約5分）
+  sighGain: 2.2, sighSec: 4.5,              // ため息はふだんの 約2倍 吸って、長く吐く
+  need: {                                   // 欲求（0〜1）の増え方・減り方（1秒あたり）。猫は1日の 6〜7割 を寝て過ごす → 起きている時間は短め
+    sleepyUp: 1 / 900, sleepyDown: 1 / 1500,  // 起きて15分で眠気いっぱい・25分寝ると眠気がとれる
+    boredUp: 1 / 600, boredDown: 1 / 90,      // 寝ていても退屈は少しずつ増える（起こす理由）。見ていると減る
+    socialUp: 1 / 1200, socialDown: 1 / 60    // 撫でられる・のぞき込むと満たされる
+  },
+  nightSleepy: 0.3,                         // 夜は眠気に上乗せ（夜は寝る側へ）
+  inertia: 0.15,                            // いまの動きを続けたい分
+  minSec: { sleep: 90, watch: 20, peek: 6, snuggle: 40 },
+  decideEvery: 2,                           // 決め直す間（秒）
+  lag: [0.6, 1.4],                          // キャラの動きに気づいて動き出すまで（秒）。小動物の反応＋動き出し
+  follow: 0.35,                             // 頭で手を追うときの遅れ（秒・なめらかに追いつく時定数）
+  wake: { stretch: 2.6, yawn: 3.0 },        // 起きるときは 伸び → あくび（猫の寝起きの順番）
+  rollGap: [60, 150],                       // 寝ているあいだの寝返りの間（秒）
+  tail: { hzAwake: 0.35, hzSleep: 0.05, ampAwake: 0.22, ampSleep: 0.04, flickSec: 0.7, flickAmp: 0.55 },
+  tiredF: 0.5,                              // キャラの疲れ（気持ちの f）がこれを超えると寄り添う
+  coldCurl: 0.4                             // 寒さがこれ以上（夜・雪・雨の夕方）なら きつく丸くなる（curl）。暖かいとゆるく寝る（sleep）
+};
+const DRAGON_ONESHOT = { roll: 3.2, yawn: DRAGON_BIO.wake.yawn, stretch: DRAGON_BIO.wake.stretch, peek: 5.0 };
+
+function rand(a, b) { return a + Math.random() * (b - a); }
+
+// 寒さ（0〜1）：雪・雨・夜で寒い。暖かい灯りのそばでも夜は少し寒い側
+function dragonCold() {
+  const wt = R.parts.amb44 ? R.parts.amb44.weather : 'none';
+  const c = (wt === 'snow' ? 0.6 : wt === 'rain' ? 0.35 : 0) + (R.tod === 'night' ? 0.4 : R.tod === 'evening' ? 0.15 : 0);
+  return Math.min(1, c);
+}
+
+// 呼吸：吸う（短い）・吐く（長い）。ときどきため息（深く吸ってゆっくり吐く）。返すのは胸のふくらみ（0〜）
+function dragonBreath(t, dt, D, sleeping) {
+  const B = DRAGON_BIO;
+  const L = D.breath || (D.breath = { ph: 0, sighNext: t + rand(B.sighGap[0], B.sighGap[1]), sigh: -1 });
+  const rate = sleeping ? B.breathPerMin.sleep : B.breathPerMin.awake;
+  let speed = rate / 60, gain = 1;
+  if (L.sigh < 0 && t >= L.sighNext && L.ph < 0.02) L.sigh = 0;
+  if (L.sigh >= 0) {
+    L.sigh += dt;
+    gain = B.sighGain;
+    speed = 1 / B.sighSec;
+    if (L.sigh >= B.sighSec) { L.sigh = -1; L.sighNext = t + rand(B.sighGap[0], B.sighGap[1]); }
+  }
+  L.ph = (L.ph + dt * speed) % 1;
+  const inF = 1 / (1 + B.breathIE);
+  const v = L.ph < inF ? Math.sin((L.ph / inF) * Math.PI / 2) : Math.cos(((L.ph - inF) / (1 - inF)) * Math.PI / 2);
+  return v * v * (sleeping ? B.breathAmp.sleep : B.breathAmp.awake) * gain;
+}
+
+// 欲求と動きの決め方（机のクッションの上だけ）。返すのは姿勢の目標
+function dragonLife(t, dt, D) {
+  const B = DRAGON_BIO, N = B.need;
+  const L = D.life || (D.life = { need: { sleepy: 0.5, bored: 0.2, social: 0.3 }, mode: 'sleep', since: t, decideAt: t + 4, seq: [], react: [], lastAct: null, flick: -1, rollAt: t + rand(B.rollGap[0], B.rollGap[1]), yaw: 0, pitch: 0, wasFlash: false });
+  const n = L.need;
+  const sleeping = L.mode === 'sleep';
+  const cl = (x) => Math.max(0, Math.min(1, x));
+  n.sleepy = cl(n.sleepy + dt * (sleeping ? -N.sleepyDown : N.sleepyUp));
+  n.bored = cl(n.bored + dt * (L.mode === 'watch' || L.mode === 'peek' ? -N.boredDown : N.boredUp * (sleeping ? 0.5 : 1)));
+  n.social = cl(n.social + dt * (L.mode === 'peek' || L.mode === 'snuggle' ? -N.socialDown : N.socialUp));
+  const cold = dragonCold();
+  const md = R.mood || {};
+  const tired = (md.f || 0) > B.tiredF && R.charAt === 'desk';
+
+  // キャラの動きに、少し遅れて反応する
+  const a = R.motion && R.motion.activity ? R.motion.activity() : null;
+  const act = a ? a.act : null;
+  if (act !== L.lastAct) {
+    if (act === 'pet' || act === 'done' || act === 'perk' || act === 'start') L.react.push({ at: t + rand(B.lag[0], B.lag[1]), kind: act });
+    L.lastAct = act;
+  }
+  const dial = document.getElementById('room-dial');
+  const flash = Boolean(dial && dial.classList.contains('ring-hit'));
+  if (flash && !L.wasFlash) L.react.push({ at: t + rand(B.lag[0], B.lag[1]), kind: 'ring' });
+  L.wasFlash = flash;
+  while (L.react.length && L.react[0].at <= t) {
+    const r = L.react.shift();
+    L.flick = 0;                                  // しっぽをぴくっと
+    if (r.kind === 'pet') { n.social = 0; if (sleeping) L.peekEye = 1.6; }   // 寝ていても、撫でられると薄目を開ける
+    else if (!sleeping) L.hop = 0;                // 起きていれば、頭をひょいと上げる
+  }
+
+  // 寝返り（寝ているときだけ）
+  if (sleeping && !L.seq.length && t >= L.rollAt) { L.seq.push({ kind: 'roll', u: 0 }); L.rollAt = t + rand(B.rollGap[0], B.rollGap[1]); }
+
+  // 見本（設定画面の「ドラゴン」）：そのときの動きをすぐ見せる
+  const want = R.preview && R.preview.dragon;
+  if (want && want !== D.lastWant) {
+    if (DRAGON_ONESHOT[want]) L.seq = [{ kind: want, u: 0 }];
+    else if (B.minSec[want]) { L.mode = want; L.since = t; }
+  }
+  D.lastWant = want || null;
+
+  // 決め直す（一発の動きの途中と、最短の秒が過ぎていないときはしない）
+  if (!want && !L.seq.length && t >= L.decideAt && t - L.since >= B.minSec[L.mode]) {
+    L.decideAt = t + B.decideEvery;
+    const u = {
+      sleep: n.sleepy + (R.tod === 'night' ? B.nightSleepy : 0) + cold * 0.1,
+      watch: n.bored * 0.8 + 0.05,
+      peek: n.social * 0.9,
+      snuggle: tired ? 0.6 + n.social * 0.4 : 0
+    };
+    u[L.mode] += B.inertia;
+    let best = L.mode;
+    Object.keys(u).forEach((k) => { if (u[k] > u[best]) best = k; });
+    if (best !== L.mode) {
+      if (L.mode === 'sleep') L.seq = [{ kind: 'stretch', u: 0 }, { kind: 'yawn', u: 0 }];   // 寝起き：伸び → あくび
+      else if (best === 'sleep') L.seq = [{ kind: 'yawn', u: 0 }];                            // 寝る前：あくび
+      L.mode = best;
+      L.since = t;
+    }
+  }
+
+  // 姿勢の目標
+  const P = { open: sleeping ? 0 : 1, pitch: 0, yaw: 0, roll: D.rolled ? 0.5 : 0, lean: 0, stretch: 0, yawn: 0, sleeping: sleeping, cold: cold };
+  if (L.mode === 'snuggle') { P.open = 0.35; P.pitch = -0.2; }
+  if (L.mode === 'peek' || L.mode === 'watch' || L.mode === 'snuggle') {
+    // 手元（peek・watch）・キャラの体（snuggle：寄り添う）の方へ向く。頭は少し遅れて追いつく
+    const T = R.T;
+    const cp = LAYOUT.charPos;
+    const hp = L.mode === 'snuggle' ? new T.Vector3(cp[0], LAYOUT.deskTop, cp[2]) : R.motion && R.motion.handPos ? R.motion.handPos(new T.Vector3()) : null;
+    let want2 = 0;
+    if (hp) { D.body.updateWorldMatrix(true, false); const l = D.body.worldToLocal(hp); want2 = Math.max(-1.1, Math.min(1.1, Math.atan2(-l.z, l.x))); }
+    L.yaw += (want2 - L.yaw) * Math.min(1, dt / B.follow);
+    P.yaw = L.yaw * (L.mode === 'watch' ? 0.6 : 1);
+    if (L.mode !== 'snuggle') P.pitch = L.mode === 'peek' ? 0.25 : 0.1;
+  } else L.yaw *= Math.max(0, 1 - dt / B.follow);
+  const S = L.seq[0];
+  if (S) {
+    S.u += dt;
+    const dur = DRAGON_ONESHOT[S.kind];
+    const f = Math.min(1, S.u / dur);
+    const bump = Math.sin(f * Math.PI);
+    if (S.kind === 'roll') {
+      const from = D.rolled ? 0.5 : 0, to = D.rolled ? 0 : 0.5;
+      P.roll = from + (to - from) * (f * f * (3 - 2 * f)) + bump * 0.35;
+      if (f >= 1) D.rolled = !D.rolled;
+    } else if (S.kind === 'stretch') { P.stretch = bump; P.open = 0.5 * bump; P.pitch += 0.35 * bump; }
+    else if (S.kind === 'yawn') { P.yawn = bump; P.open = Math.min(P.open, 1 - 0.7 * bump); P.pitch += 0.35 * bump; }
+    else if (S.kind === 'peek') { P.open = 0.9; P.pitch = 0.25 * bump; }
+    if (f >= 1) L.seq.shift();
+  }
+  if (L.peekEye > 0) { L.peekEye -= dt; P.open = Math.max(P.open, 0.45 * Math.min(1, L.peekEye)); }
+  if (L.hop >= 0) { L.hop += dt; P.pitch += Math.sin(Math.min(1, L.hop / 0.6) * Math.PI) * 0.3; if (L.hop >= 0.6) L.hop = -1; }
+  P.flick = L.flick >= 0 ? Math.sin(Math.min(1, L.flick / B.tail.flickSec) * Math.PI * 2) : 0;
+  if (L.flick >= 0) { L.flick += dt; if (L.flick >= B.tail.flickSec) L.flick = -1; }
+  D.idle = S ? { kind: S.kind } : (L.mode !== 'sleep' ? { kind: L.mode } : null);
+  return P;
+}
+
 // 丸くなって寝る（awake 0）↔ 起きて伸び（awake 1・stretch で体と翼をのばす）
 function animateDragon(t, dt) {
   const D = R.parts.dragon;
   if (!D) return;
+  const B = DRAGON_BIO;
   const seq = R.seq;
   const wakeU = seq && seq.name === 'wake' ? seq.u : -1;
   const target = wakeU >= 0 && wakeU < WAKE.leaveAt ? 1 : 0;
   D.awake += (target - D.awake) * Math.min(1, dt * 3);
-  const st = wakeU >= 0.6 && wakeU < 3.2 ? Math.sin(Math.min(1, (wakeU - 0.6) / 2.6) * Math.PI) : 0;   // 伸び
-  const breathe = Math.sin(t * 1.3) * 0.02 * (1 - D.awake);
-  D.body.scale.set(1 + st * 0.12, 1 + breathe + st * 0.15, 1);
-  // 寝ているときは頭を体に寄せて丸くなる
-  D.head.position.set(0.045 - (1 - D.awake) * 0.01, 0.06 - (1 - D.awake) * 0.025 + st * 0.02, 0.02 + (1 - D.awake) * 0.02);
-  D.head.rotation.z = (1 - D.awake) * -0.35 + st * 0.4;
-  D.eyes.forEach((e) => e.scale.set(1, Math.max(0.12, D.awake), 1));
-  D.wings.forEach((w, i) => { const sz = i ? 1 : -1; w.rotation.set(sz * (0.4 + st * 0.9), 0, 0.3 + st * 0.5); });
-  D.gear.rotation.z = t * (0.3 + st * 4);
-  dragonIdle(t, dt, D);
-}
-
-// v43：机のクッションの上でのドラゴンの暮らし（ときどき寝返り・あくび・キャラの手元をのぞき込む）。
-// ベッドの上（夜、おなかの上で丸くなる）はこれまでどおりで、ここでは何もしない
-const DRAGON_IDLE = { gap: [25, 60], roll: 3.2, yawn: 3.0, peek: 5.0 };
-function dragonIdle(t, dt, D) {
-  const T = R.T;
-  if (D.at !== 'desk' || (R.seq && R.seq.name === 'wake')) {
-    D.idle = null; D.body.rotation.set(0, 0, 0); D.head.rotation.y = 0;
-    // 取り込んだドラゴン：ベッド（夜）は丸くなる（curl）、起きるときは idle
-    if (D.glb) { dragonModelPlay(D.awake > 0.5 ? 'idle' : 'curl', dt); D.glb.holder.rotation.y = Math.PI / 2; }
+  let P;
+  if (D.at === 'desk' && wakeU < 0) P = dragonLife(t, dt, D);
+  else {
+    // ベッド（夜、おなかの上で丸くなる）と、おはよう（伸び）
+    D.idle = null;
+    const st = wakeU >= 0.6 && wakeU < 3.2 ? Math.sin(Math.min(1, (wakeU - 0.6) / 2.6) * Math.PI) : 0;
+    P = { open: D.awake, pitch: (1 - D.awake) * -0.35 + st * 0.4, yaw: 0, roll: 0, lean: 0, stretch: st, yawn: 0, sleeping: D.awake < 0.5, cold: 1, flick: 0 };
+  }
+  // 目と体の動きをなめらかに（急に開かない・急に閉じない）
+  const sm = D.sm || (D.sm = { open: P.open, pitch: 0, yaw: 0, lean: 0 });
+  const k = Math.min(1, dt * 4);
+  ['open', 'pitch', 'yaw', 'lean'].forEach((key) => { sm[key] += (P[key] - sm[key]) * k; });
+  const br = dragonBreath(t, dt, D, P.sleeping);
+  const tl = B.tail, sway = Math.sin(t * Math.PI * 2 * (P.sleeping ? tl.hzSleep : tl.hzAwake)) * (P.sleeping ? tl.ampSleep : tl.ampAwake) + P.flick * tl.flickAmp;
+  D.body.rotation.set(P.roll, 0, sm.lean * 0.22);
+  if (D.glb) {
+    // 取り込んだドラゴン：寝る（寒い＝きつく丸くなる curl・暖かい＝ゆるく sleep）・起きている（idle）
+    dragonModelPlay(P.sleeping && P.stretch === 0 && P.yawn === 0 ? (P.cold >= B.coldCurl ? 'curl' : 'sleep') : 'idle', dt);
+    D.glb.holder.rotation.y = Math.PI / 2 + sm.yaw * 0.6;
+    dragonBones(D, { breath: br, open: sm.open, pitch: sm.pitch, yaw: sm.yaw * 0.4, tail: sway, stretch: P.stretch, yawn: P.yawn });
     return;
   }
-  const want = R.preview && R.preview.dragon;
-  if (D.idleNext == null) D.idleNext = t + 8 + Math.random() * 15;
-  if (!D.idle && (t >= D.idleNext || (want && want !== D.lastWant))) {
-    const kinds = ['roll', 'yawn', 'peek', 'peek'];
-    const k = want && DRAGON_IDLE[want] ? want : kinds[Math.floor(Math.random() * kinds.length)];
-    D.idle = { kind: k, u: 0, side: D.rolled ? -1 : 1 };
-    D.idleNext = Infinity;
-    D.lastWant = want || null;
+  // 仮のドラゴン（形が取り込まれていないとき）
+  const sl = 1 - Math.max(sm.open, P.stretch);
+  D.body.scale.set(1 + P.stretch * 0.12, 1 + br + P.stretch * 0.15 + P.yawn * 0.06, 1 + br * 0.5);
+  D.head.position.set(0.045 - sl * 0.01, 0.06 - sl * 0.025 + P.stretch * 0.02 + Math.max(0, sm.pitch) * 0.02, 0.02 + sl * 0.02);
+  D.head.rotation.set(0, sm.yaw, sm.pitch);
+  D.eyes.forEach((e) => e.scale.set(1, Math.max(0.12, sm.open), 1));
+  D.wings.forEach((w, i) => { const sz = i ? 1 : -1; w.rotation.set(sz * (0.4 + P.stretch * 0.9), 0, 0.3 + P.stretch * 0.5); });
+  D.gear.rotation.z = t * (0.3 + P.stretch * 4) + sway;
+}
+
+// 取り込んだドラゴンの骨に、動き（.glb の動き）の上から足す。動きは毎コマ全部の骨を書き直すので、足した分はたまらない
+function dragonBones(D, p) {
+  const G = D.glb, T = R.T;
+  if (!G.bones) {
+    G.bones = {};
+    G.holder.traverse((o) => { if (o.isBone || o.type === 'Object3D' || o.isObject3D) { if (['head', 'chest', 'tail1', 'tail2', 'tail3', 'wing.L', 'wing.R', 'eye.L', 'eye.R'].includes(o.name)) G.bones[o.name] = o; } });
   }
-  if (!want) D.lastWant = null;
-  let rollZ = D.rolled ? 0.5 : 0, headUp = 0, eye = 0, yaw = 0, mouth = 0;
-  const I = D.idle;
-  if (I) {
-    I.u += dt;
-    const dur = DRAGON_IDLE[I.kind];
-    const env = Math.min(1, I.u / 0.5, (dur - I.u) / 0.6);
-    const e = Math.max(0, env);
-    if (I.kind === 'roll') {
-      // 寝返り：体を横へ転がして、反対の向きで落ち着く
-      const f = Math.min(1, I.u / dur);
-      const from = D.rolled ? 0.5 : 0, to = D.rolled ? 0 : 0.5;
-      rollZ = from + (to - from) * (f * f * (3 - 2 * f));
-      rollZ += Math.sin(f * Math.PI) * 0.35;
-      if (I.u >= dur) D.rolled = !D.rolled;
-    } else if (I.kind === 'yawn') {
-      // あくび：頭を上げて、目を細く開けて、体を少しのばす
-      const y = Math.sin(Math.min(1, I.u / dur) * Math.PI);
-      headUp = y * 0.6;
-      eye = y * 0.35;
-      mouth = y;
-    } else if (I.kind === 'peek') {
-      // のぞき込む：目を開けて、キャラの手元の方へ首をのばす
-      eye = 0.9 * e;
-      headUp = 0.25 * e;
-      const hp = R.motion && R.motion.handPos ? R.motion.handPos(new T.Vector3()) : null;
-      if (hp) {
-        D.body.updateWorldMatrix(true, false);
-        const l = D.body.worldToLocal(hp);
-        yaw = Math.max(-1.1, Math.min(1.1, Math.atan2(-l.z, l.x))) * e;
-      }
-    }
-    if (I.u >= dur) { D.idle = null; D.idleNext = t + DRAGON_IDLE.gap[0] + Math.random() * (DRAGON_IDLE.gap[1] - DRAGON_IDLE.gap[0]); }
-  }
-  D.body.rotation.x = rollZ;
-  D.head.rotation.y = yaw;
-  if (D.glb) {
-    // 取り込んだドラゴン：寝ている（sleep）・目を覚ましている（idle）は動きの名前で。のぞき込む向きは体ごと
-    dragonModelPlay(I && I.kind !== 'roll' ? 'idle' : 'sleep', dt);
-    D.glb.holder.rotation.y = Math.PI / 2 + yaw * 0.6;
-  }
-  D.head.rotation.z += headUp;
-  D.head.position.y += headUp * 0.02;
-  D.body.scale.y *= 1 + mouth * 0.06;
-  if (eye > 0) D.eyes.forEach((el) => el.scale.set(1, Math.max(0.12, eye), 1));
+  const b = G.bones;
+  const q = new T.Quaternion(), e = new T.Euler();
+  if (b.chest) b.chest.scale.set(1 + p.breath, 1 + p.breath, 1 + p.breath * 1.25);
+  if (b.head) { e.set(-(p.pitch + p.stretch * 0.3 + p.yawn * 0.2), p.yaw, 0); b.head.quaternion.multiply(q.setFromEuler(e)); }
+  ['tail1', 'tail2', 'tail3'].forEach((nm, i) => { if (b[nm]) { e.set(0, 0, p.tail * (0.5 + i * 0.25)); b[nm].quaternion.multiply(q.setFromEuler(e)); } });
+  ['wing.L', 'wing.R'].forEach((nm, i) => { if (b[nm] && p.stretch > 0) { e.set(0, 0, (i ? 1 : -1) * p.stretch * 0.7); b[nm].quaternion.multiply(q.setFromEuler(e)); } });
+  ['eye.L', 'eye.R'].forEach((nm) => { if (b[nm]) b[nm].scale.z = 0.3 + 0.7 * Math.max(0, Math.min(1, p.open)); });
 }
 
 function buildCushion() {
@@ -2592,11 +2804,14 @@ function animateVrm(t, dt) {
     // v45：伸びのあいだは目を閉じる（ex.closed）
     // v46：まばたきの間隔と閉じている長さは気持ちで変わる（眠い・疲れていると間があき、閉じている時間が長い。少しまぶたが下がる）
     const blink = blinkTick(t, md);
-    em.setValue('blink', asleep ? 1 : Math.max(blink, ex && ex.closed ? ex.closed : 0));
+    // v47：笑顔は目（AU6）と口（AU12）を分けて動かす（faceTick。動かせない .vrm は今までどおり happy）
+    const smileWant = asleep || !ex ? 0 : Math.min(1, ex.happy + (md.happy || 0));
+    const F = faceTick(vrm, t, dt, smileWant);
+    em.setValue('blink', asleep ? 1 : Math.max(blink * (1 - (F ? F.eye * FACE.blinkUnderJoy : 0)), ex && ex.closed ? ex.closed : 0));
     if (ex) {
-      em.setValue('happy', asleep ? 0 : Math.min(1, ex.happy + (md.happy || 0)));
+      em.setValue('happy', F ? 0 : smileWant);
       em.setValue('relaxed', asleep ? 0 : Math.min(1, ex.relaxed + (md.relaxed || 0)));
-      if (md.sad != null) em.setValue('sad', asleep ? 0 : md.sad);
+      if (md.sad != null || ex.sad) em.setValue('sad', asleep ? 0 : Math.min(1, (md.sad || 0) + (ex.sad || 0)));   // v47：ため息の顔（ex.sad）
     }
     // v46 段階2：あくびの口
     const yawn = ex && ex.yawn > 0.01 ? ex.yawn : 0;
@@ -2605,19 +2820,78 @@ function animateVrm(t, dt) {
     // v46：口（声に合わせて あいうえお）
     const mo = window.FGVoice && window.FGVoice.speaking() ? window.FGVoice.mouth() : (R.mouthWas ? window.FGVoice.mouth() : null);
     if (mo) {
-      em.setValue('aa', asleep ? 0 : mo.aa); em.setValue('ih', asleep ? 0 : mo.ih); em.setValue('ou', asleep ? 0 : mo.ou);
-      em.setValue('ee', asleep ? 0 : mo.ee); em.setValue('oh', asleep ? 0 : mo.oh);
-      R.mouthWas = mo.aa + mo.ih + mo.ou + mo.ee + mo.oh > 0.001;
-    }
+      // v47：口の形の合計は 1 まで（足して 1 を超えると、口の中の形が下唇の下へはみ出して黒く見えた。本人の写真4）。
+      // 笑った口（faceTick）が残っている分は先に引く
+      const sum = mo.aa + mo.ih + mo.ou + mo.ee + mo.oh;
+      const room = Math.max(0, FACE.mouthMax - (F ? F.mouthUsed : 0));
+      const k = sum > room ? room / sum : 1;
+      em.setValue('aa', asleep ? 0 : mo.aa * k); em.setValue('ih', asleep ? 0 : mo.ih * k); em.setValue('ou', asleep ? 0 : mo.ou * k);
+      em.setValue('ee', asleep ? 0 : mo.ee * k); em.setValue('oh', asleep ? 0 : mo.oh * k);
+      R.mouthWas = sum > 0.001;
+      R.talkMouth = sum * k;
+    } else R.talkMouth = 0;
   }
   // v44：寝る前の読書では、目線を本へ（.vrm の目の向き。読んでいないときは正面へ戻す）
   const L = vrm.lookAt;
   if (L) {
     const book = R.motion && R.motion.book ? R.motion.book() : null;
-    if (book && L.target !== book) L.target = book;
-    else if (!book && L.target) { L.target = null; if (L.reset) L.reset(); }
+    // v47：本を読んでいないときも、見る物へ目を向ける（motion3d.js の eyeTarget。目が先に跳び、頭はあとから）
+    const eyeAt = !book && R.motion && R.motion.eyeTarget ? R.motion.eyeTarget() : null;
+    if (eyeAt) { if (!R.eyeObj) { R.eyeObj = new R.T.Object3D(); R.scene.add(R.eyeObj); } R.eyeObj.position.copy(eyeAt); }
+    const want = book || (eyeAt ? R.eyeObj : null);
+    if (want && L.target !== want) L.target = want;
+    else if (!want && L.target) { L.target = null; if (L.reset) L.reset(); }
   }
   vrm.update(dt);
+  faceApply(vrm);   // v47：vrm.update のあと（表情の仕組みが触らない形の値を、ここで入れる）
+}
+
+// ---------- v47：笑顔の顔（FACS の AU12 口角・AU6 頬と目元。本物の笑顔は AU6 が少し遅れて入る） ----------
+// VRoid の .vrm は、目だけの笑い（Fcl_EYE_Joy）・口だけの笑い（Fcl_MTH_Fun は口を閉じたまま、Fcl_MTH_Joy は開ける）・眉（Fcl_BRW_Fun）を
+// 別々に持っている。前は「happy」1つ（Fcl_ALL_Joy）を 0.3 などで動かしていて、口だけ歯を見せて目は見開いたまま（本人の写真3）だった
+const FACE = {
+  eyeDelay: 0.4,        // 秒。目元（AU6）は口角より遅れて入る（Duchenne smile の時間差の目安。本人の指示 0.4 秒）
+  mouthRate: 9,         // 口角が追う速さ（1/秒）
+  eyeRate: 5,           // 目元が追う速さ（1/秒）。目元はゆっくり
+  closedUpTo: 0.55,     // この笑いまでは口を閉じたまま（歯を見せない）
+  mthFun: 0.85,         // 口を閉じた笑い（Fcl_MTH_Fun）の最大
+  mthJoy: 0.55,         // 大きく笑ったときに口を開ける分（Fcl_MTH_Joy）の最大
+  eyeJoy: 0.75,         // 目元の笑い（Fcl_EYE_Joy）の最大。1 だと目が閉じきる
+  brow: 0.5,            // 眉（Fcl_BRW_Fun）
+  blinkUnderJoy: 0.7,   // 目が笑っているときは、まばたきを弱める（まぶたが二重に閉じて見えないように）
+  mouthMax: 1.0         // 口の形（笑った口＋声の口）の合計の上限
+};
+function faceRig(vrm) {
+  if (vrm.scene.userData.fgFace !== undefined) return vrm.scene.userData.fgFace;
+  const names = ['Fcl_EYE_Joy', 'Fcl_MTH_Fun', 'Fcl_MTH_Joy', 'Fcl_BRW_Fun'];
+  const list = [];
+  vrm.scene.traverse((o) => {
+    const dict = o.morphTargetDictionary;
+    if (!dict || dict.Fcl_EYE_Joy == null || dict.Fcl_MTH_Fun == null) return;
+    list.push({ mesh: o, idx: names.map((n) => (dict[n] == null ? -1 : dict[n])) });
+  });
+  vrm.scene.userData.fgFace = list.length ? { list: list, mouth: 0, eye: 0, hist: [] } : null;
+  return vrm.scene.userData.fgFace;
+}
+function faceTick(vrm, t, dt, want) {
+  const F = faceRig(vrm);
+  if (!F) return null;
+  F.hist.push([t, want]);
+  while (F.hist.length > 2 && F.hist[1][0] <= t - FACE.eyeDelay) F.hist.shift();
+  const late = F.hist[0][0] <= t - FACE.eyeDelay ? F.hist[0][1] : 0;
+  F.mouth += (want - F.mouth) * Math.min(1, dt * FACE.mouthRate);
+  F.eye += (Math.min(want, late) - F.eye) * Math.min(1, dt * FACE.eyeRate);   // 入るのは遅れて、消えるのは口と同じころ
+  // 喋っているあいだは、笑った口を閉じた笑いだけにする（声の口と重ねない）
+  const talking = (R.talkMouth || 0) > 0.05;
+  const open = talking ? 0 : Math.max(0, (F.mouth - FACE.closedUpTo) / (1 - FACE.closedUpTo));
+  F.w = [F.eye * FACE.eyeJoy, Math.min(F.mouth / FACE.closedUpTo, 1) * FACE.mthFun * (talking ? 0.5 : 1), open * FACE.mthJoy, F.eye * FACE.brow];
+  F.mouthUsed = F.w[2] + F.w[1] * 0.3;
+  return F;
+}
+function faceApply(vrm) {
+  const F = vrm.scene.userData.fgFace;
+  if (!F || !F.w) return;
+  F.list.forEach((x) => x.idx.forEach((i, k) => { if (i >= 0) x.mesh.morphTargetInfluences[i] = F.w[k]; }));
 }
 
 // v46：気持ち（emotion.js・段階2の FGMood）を動きに渡す（0.5秒ごと）。返すのは表情に足す分
@@ -2634,17 +2908,81 @@ function moodTick(t) {
   }
   return R.mood || {};
 }
+// v47：まばたき（motion3d.js の BIO）。集中中は少なく（毎分 約 5 回）、くつろぎ中は多く（約 15 回）、疲れると多く・閉じている時間が長い。
+// 閉じるのは速く・開けるのはゆっくり。目を大きく動かしたときは、いっしょにまばたきしやすい
 function blinkTick(t, md) {
-  const B = R.blink || (R.blink = { next: t + 2, t0: -1, dur: 0.12 });
+  const Bio = R.Mo && R.Mo.BIO;
+  const B = R.blink || (R.blink = { next: t + 2, t0: -1, close: 0.07, hold: 0, open: 0.2, shifts: 0 });
   const sleepy = Math.max(0, -(md.a || 0)) + (md.f || 0) * 0.6;
-  if (t >= B.next && B.t0 < 0) { B.t0 = t; B.dur = 0.12 * (1 + sleepy * 1.4); }
+  const d = phaseNow();
+  const focus = d.phase === 'work' && !d.life;
+  const rate = Bio ? (focus ? Bio.blinkPerMin.focus : Bio.blinkPerMin.rest) + ((md.f || 0) > 0.5 ? (Bio.blinkPerMin.tired - Bio.blinkPerMin.rest) * ((md.f || 0) - 0.5) * 2 : 0) : 12;
+  const shifts = R.motion && R.motion.eyeShifts ? R.motion.eyeShifts() : 0;
+  const withSaccade = shifts !== B.shifts && B.t0 < 0 && t - (B.last || 0) > 1.2 && Math.random() < (Bio ? Bio.blinkWithSaccade : 0.3);
+  B.shifts = shifts;
+  if ((t >= B.next || withSaccade) && B.t0 < 0) {
+    B.t0 = t;
+    B.close = Bio ? Bio.blinkClose : 0.07;
+    B.open = Bio ? Bio.blinkOpen : 0.2;
+    B.hold = Bio ? Math.min(Bio.blinkTiredHold, 0.03 + sleepy * 0.25) : 0.03;
+  }
   let v = 0;
   if (B.t0 >= 0) {
-    const u = (t - B.t0) / B.dur;
-    v = u < 0.5 ? u * 2 : Math.max(0, 2 - u * 2);
-    if (u >= 1) { B.t0 = -1; B.next = t + (2.6 + Math.random() * 2.6) * (1 + sleepy * 0.7) / (1 + (md.f || 0) * 0.5); }
+    const u = t - B.t0;
+    if (u < B.close) v = u / B.close;
+    else if (u < B.close + B.hold) v = 1;
+    else v = Math.max(0, 1 - (u - B.close - B.hold) / B.open);
+    if (u >= B.close + B.hold + B.open) {
+      B.t0 = -1; B.last = t;
+      const mean = 60 / Math.max(2, rate);
+      B.next = t + mean * (0.5 + Math.random());   // 平均のまわりにばらつかせる
+    }
   }
   return Math.max(v, Math.min(0.35, sleepy * 0.22));
+}
+
+// v47：右上の丸いホロタイマーが、部屋の中のどこに見えるか（カメラから DIAL_DEPTH 先の点）。出ていなければ null
+const DIAL_DEPTH = 0.9;   // m。キャラ（カメラから約1.4m）より手前で、輪が画面の右上の丸に吸いこまれて見える距離
+function dialPoint() {
+  const el = document.getElementById('room-dial');
+  if (!el || !R.camera || !R.el) return null;
+  const r = el.getBoundingClientRect();
+  if (!r.width) return null;
+  // 回した画面（縦持ち）では、画面の上の位置を回したページの中の位置に直す（app.js の fgLocal）
+  const loc = window.fgLocal ? window.fgLocal(r.left + r.width / 2, r.top + r.height / 2) : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  const w = R.el.clientWidth || window.innerWidth, h = R.el.clientHeight || window.innerHeight;
+  const v = new R.T.Vector3((loc.x / w) * 2 - 1, -(loc.y / h) * 2 + 1, 0.5).unproject(R.camera);
+  const dir = v.sub(R.camera.position).normalize();
+  // motion3d.js は着く所を「装置の少し上（+0.06 m）」にするので、その分を下げておく（丸の真ん中に着く）
+  return R.camera.position.clone().addScaledVector(dir, DIAL_DEPTH).add(new R.T.Vector3(0, -0.06, 0));
+}
+
+// v47：なでる所（ドラゴンの背中のいちばん上と、体の向き）をキャラの枠の座標で足す。見えている形（.glb か仮の形）の箱から測る
+function dragonReach(r, toLocal) {
+  const D = R.parts.dragon, T = R.T;
+  if (!r || !D) return r;
+  const obj = D.glb && D.glb.holder ? D.glb.holder : D.body;
+  obj.updateWorldMatrix(true, true);
+  const b = new T.Box3();
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    for (let p = o; p; p = p.parent) if (!p.visible) return;
+    b.expandByObject(o);
+  });
+  if (b.isEmpty()) return r;
+  // 箱からは大きさだけを使う（骨で動く .glb は、箱の位置が本当の位置からずれることがある。測ると約 1 m ずれていた）。
+  // 位置はクッションの上の置き場所（D.group）から。背中は真ん中から少し後ろ（頭は前にあるので、体の向きの逆へ 15%）
+  const c = D.group.getWorldPosition(new T.Vector3());
+  const fwd = new T.Vector3(1, 0, 0).applyQuaternion(D.group.getWorldQuaternion(new T.Quaternion())).setY(0).normalize();
+  const size = b.getSize(new T.Vector3());
+  const top = c.clone().addScaledVector(fwd, -0.15 * Math.max(size.x, size.z));
+  top.y = c.y + size.y - 0.012;   // ドラゴンの足もと（クッションの上）＋ドラゴンの高さ
+  const tl = toLocal(top);
+  const ax = toLocal(top.clone().add(fwd)).sub(tl).setY(0).normalize();
+  r.top = [tl.x, tl.y, tl.z];
+  r.axis = [ax.x, 0, ax.z];
+  r.size = [size.x, size.y, size.z];
+  return r;
 }
 
 // 動きに渡す向き（キャラから見たタイマー装置・窓・カメラ）
@@ -2657,14 +2995,15 @@ function motionCtx() {
     const hp = head ? head.getWorldPosition(new T.Vector3()) : new T.Vector3();
     root.updateMatrixWorld(true);
     const c = root.worldToLocal(R.camera.position.clone()).sub(root.worldToLocal(hp));
-    return { timerPos: new T.Vector3(), timerDir: [0, 0, 1], timerYaw: 0, windowYaw: 0, camYaw: Math.atan2(c.x, c.z), camQuat: R.camera.quaternion, camPos: R.camera.position };   // v44：camPos は本の向き
+    return { timerPos: new T.Vector3(), timerDir: [0, 0, 1], timerYaw: 0, windowYaw: 0, camYaw: Math.atan2(c.x, c.z), camQuat: R.camera.quaternion, camPos: R.camera.position, worldPts: { cam: R.camera.position.clone() } };   // v44：camPos は本の向き
   }
   const frame = new T.Object3D();
   frame.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
   frame.rotation.y = LAYOUT.charYaw;
   frame.updateMatrixWorld(true);
   const toLocal = (v) => frame.worldToLocal(v.clone());
-  const timerPos = R.parts.timer.group.getWorldPosition(new T.Vector3());
+  // v47：光の輪は、右上の丸いホロタイマー（#room-dial）へ飛ばす（v45 からタイマーは右上。机の装置へ飛ばすと何もない所へ消えていた）
+  const timerPos = dialPoint() || R.parts.timer.group.getWorldPosition(new T.Vector3());
   // タイマー装置へ光の輪をはじく手の肩（v36：左利きなので左肩。キャラから見て +X が左）
   const shoulder = toLocal(new T.Vector3(LAYOUT.charPos[0], LAYOUT.seatHip + 0.58, LAYOUT.charPos[2])).add(new T.Vector3(R.Mo && R.Mo.LEFT_HANDED === false ? -0.18 : 0.18, 0, 0));
   const tl = toLocal(timerPos).add(new T.Vector3(0, 0.08, 0)).sub(shoulder).normalize();
@@ -2684,7 +3023,7 @@ function motionCtx() {
   };
   const D = R.parts.dragon;
   return {
-    dragonAt: D && D.at === 'desk' ? reach(D.head || D.group, 0.02) : null,
+    dragonAt: D && D.at === 'desk' ? dragonReach(reach(D.head || D.group, 0.02), toLocal) : null,
     gogglesAt: reach(R.parts.gogglesGroup, 0.03),
     timerPos: timerPos,
     timerDir: [tl.x, tl.y, tl.z],
@@ -2692,7 +3031,14 @@ function motionCtx() {
     windowYaw: Math.atan2(win.x, win.z),
     camYaw: Math.atan2(cam.x, cam.z),
     camQuat: R.camera.quaternion,
-    portrait: R.camera.aspect < 1   // v43：縦画面（ホログラムの画面の置き場所を変える）
+    portrait: R.camera.aspect < 1,   // v43：縦画面（ホログラムの画面の置き場所を変える）
+    // v47：目で見る物（ワールドの点）
+    worldPts: {
+      cam: R.camera.position.clone(),
+      window: new T.Vector3(LAYOUT.window.x, LAYOUT.window.y, LAYOUT.wallZ),
+      dragon: D && D.at === 'desk' ? D.group.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.1, 0)) : null,
+      goggles: R.parts.gogglesGroup ? R.parts.gogglesGroup.getWorldPosition(new T.Vector3()) : null
+    }
   };
 }
 
@@ -2702,8 +3048,10 @@ function deskCam(aspect) {
   // 画角は上下の角度。16:9 より細い画面（縦に持ったときに回す前など）は、横に見える幅が 16:9 と同じになるよう上下を広げる
   const C = VIEW45.cam;
   const dy = (R.fit && R.fit.headTop ? R.fit.headTop : VIEW45.headTop) - VIEW45.headTop;
+  // v47：横の見える幅は、本人が毎日見ている iPhone の横画面（VIEW45.phoneAspect）にそろえる。
+  // 前は 16:9 にそろえていたので、PC（16:10・4:3）では iPhone より左右が切れて、寄って（アップに）見えた
   let fov = C.fov;
-  const wide = 16 / 9;
+  const wide = VIEW45.phoneAspect;
   if (aspect < wide) fov = 2 * Math.atan(Math.tan((C.fov / 2) * Math.PI / 180) * wide / aspect) * 180 / Math.PI;
   return { pos: [C.pos[0], C.pos[1] + dy, C.pos[2]], look: [C.look[0], C.look[1] + dy, C.look[2]], fov: fov };
 }
@@ -2944,6 +3292,11 @@ function frame(now, force) {
   R.parts.lampStone.rotation.y = t * 0.6;
   R.parts.lampStone.position.y = 0.36 + Math.sin(t * 1.2) * 0.006;
   const flash = R.motion ? R.motion.timerFlash() : 0;
+  // v47：輪が右上のホロタイマーに着いたら、丸を一度光らせる（room.css の .ring-hit）
+  if (flash >= 1) {
+    const dial = document.getElementById('room-dial');
+    if (dial) { dial.classList.remove('ring-hit'); void dial.offsetWidth; dial.classList.add('ring-hit'); setTimeout(() => dial.classList.remove('ring-hit'), 900); }
+  }
   R.parts.timers.forEach((tm, i) => {
     tm.core.scale.setScalar(1 + flash * 1.5);
     tm.beam.material.opacity = 0.08 + flash * 0.3;
@@ -3001,7 +3354,7 @@ function sceneState() {
     view: R.view, charAt: R.charAt, seq: R.seq ? { name: R.seq.name, u: +R.seq.u.toFixed(2), swapped: Boolean(R.seq.swapped) } : null,
     camBlend: +R.camBlend.toFixed(3), moving: Boolean(R.camAnim), recline: +R.bedRecline.toFixed(3),
     outfit: { want: outfitId(), key: R.wantKey, loaded: R.loadedKey, loading: Boolean(R.vrmLoading), vrmCount: R.scene ? R.scene.children.filter((o) => o.userData && o.userData.fgVrm).length : 0 },
-    dragon: D ? { at: D.at, awake: +D.awake.toFixed(2), pos: D.group.position.toArray().map((x) => +x.toFixed(2)) } : null,
+    dragon: D ? { at: D.at, awake: +D.awake.toFixed(2), pos: D.group.position.toArray().map((x) => +x.toFixed(2)), mode: D.life ? D.life.mode : null, need: D.life ? { sleepy: +D.life.need.sleepy.toFixed(2), bored: +D.life.need.bored.toFixed(2), social: +D.life.need.social.toFixed(2) } : null, idle: D.idle ? D.idle.kind : null, clip: D.glb ? D.glb.clip : null } : null,
     tableBook: Boolean(R.parts.tableBook && R.parts.tableBook.visible), blanketUp: R.parts.bedding ? +(R.parts.bedding.up / (R.bodyLen || 0.48)).toFixed(2) : 0, bodyLen: +(R.bodyLen || 0).toFixed(3),
     bedLamp: +R.bedLampOn.toFixed(2), deskLamp: R.parts.lampLight ? +R.parts.lampLight.intensity.toFixed(2) : 0,
     morning: R.parts.morning ? +R.parts.morning.level.toFixed(2) : 0, tod: R.tod, win: R.winSrc,
@@ -3202,9 +3555,9 @@ function avoidRects() {
   return out;
 }
 
-function event(name) {
+function event(name, opt) {
   if (!R.motion) return;
-  R.motion.play(name, { forced: true });
+  R.motion.play(name, Object.assign({}, opt || {}, { forced: true }));   // v47：opt.size（完了の喜び方の大きさ）
   if (R.started && !R.raf) frame(performance.now(), true);
 }
 
@@ -3224,6 +3577,7 @@ window.FGRoom = {
   setVisible: setVisible,
   update: update,
   event: event,
+  get PSY() { return R.Mo ? R.Mo.PSY : null; },   // v47 段階E：心理の定数表（app.js が完了の大きさを決めるのに使う）
   // v46 段階2：ほかの動きをしていないときだけ出す動き（あくび・二度見など。出せたら true）
   soft: (name, opt) => {
     const Mm = R.motion && R.motion._M;

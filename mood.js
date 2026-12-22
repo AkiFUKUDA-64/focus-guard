@@ -150,7 +150,7 @@
       appraise('done', b);
       const K = b && window.FGKind ? window.FGKind.of(b) : null;
       if (K && K.group === 'study') queueMotion('done-guts');
-    } else if (kind === 'skip') appraise('skip', b);
+    } else if (kind === 'skip') { appraise('skip', b); mq.skipAt = Date.now(); }
     else if (kind === 'tap') appraise('tap');
     else if (kind === 'sleep') appraise('sleep');
   }
@@ -220,6 +220,14 @@
   E.on((ev) => {
     if (!on() || ev.type !== 'zone') return;
     if (ev.to === 'sleepy') queueMotion('yawn');
+    // v47：ほかのゾーンへ入ったときも一発の動きで分かるように（本人「目に見えてはっきりした変化は感じない」）。どれも小さく短い
+    else if (ev.to === 'focus' || ev.to === 'calm') queueMotion('breath');   // 深呼吸
+    else if (ev.to === 'happy') queueMotion('perk');                        // 背すじがのびて小さくうなずく
+    else if (ev.to === 'worry') {
+      // v47 段階E：見送りのすぐあとは、ため息ではなく小さくうなずく（責めない）
+      const P = window.FGRoom && window.FGRoom.PSY;
+      queueMotion(mq.skipAt && Date.now() - mq.skipAt < (P ? P.skipKind : 120) * 1000 ? 'nod' : 'sigh');
+    }
   });
 
   // ---------- 声と動きへ写す ----------

@@ -18,7 +18,7 @@ export function workKind(key) {
 
 // ---------- v34：PC の作業のホログラムのキーボード（仮の値。メートル・ラジアン） ----------
 export const KEYBOARD = {
-  handAboveDesk: 0.15,  // v45.4：キーボードを少し浮かせる（本人「キーボードは少し浮かして」。前は 0.075）。v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
+  handAboveDesk: 0.07,  // v47：肘の高さの近くへ下げる（座った肩 約 0.97 m・上腕 0.27 m で肘 約 0.73 m。机 0.74 m の上 7 cm は前腕がほぼ水平）。v45.4：キーボードを少し浮かせる（本人「キーボードは少し浮かして」。前は 0.075）。v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
   palmAhead: 0.06,     // 手首から指の方へ、手のひらの真ん中まで
   below: 0.04,         // v45.3：前は 0.035。 手のひらの真ん中から、キーの面まで下へ（指先が乗る高さ）
   ahead: 0.02,         // 手のひらより少し奥へ
@@ -33,7 +33,7 @@ export const ACTIONS = {
   start: 3.6,     // 腕の計器時計をたたく → 光の輪 → 机のタイマー装置へはじく
   done: 3.8,      // 背もたれにもたれて小さくガッツポーズ・手首から星が上がる（仮）
   error: 3.4,     // 首をかしげて頭をかく（仮）
-  glance: 1.6,    // ちらっとこちらを見る（v43：見る長さ・首のかしげ方は毎回少し変わる。glanceKinds）
+  glance: 2.8,    // こちらを見る（v43：見る長さ・首のかしげ方は毎回少し変わる。glanceKinds。v47：1.6 → 2.8 秒＝目が合う 約2秒）
   nod: 1.9,       // v43：開始の光の輪を飛ばしたあと、こちらを見て小さくうなずく
   stretch: 4.8,   // 伸び
   window: 8,      // 窓の外を見る
@@ -49,7 +49,36 @@ export const ACTIONS = {
   doubletake: 2.8, // 二度見してから上を見る（作業から離れて戻ってきたとき）
   // v46 段階4：まれな動き（疲れ・眠さで出やすい。finish.js が FGRoom.soft で出す）
   rubeyes: 3.2,   // 目をこする（両手）
-  neckroll: 3.8   // 首を回す
+  neckroll: 3.8,  // 首を回す
+  // v47：気持ちのゾーンが変わったときの一発の動き（mood.js が FGRoom.soft で出す）と、姿勢を直す動き
+  breath: 3.6,    // 深呼吸（集中・ゆったりへ入ったとき）。吸う 1.3 秒・吐く 2.3 秒
+  perk: 2.4,      // 背すじがのびて小さくうなずく（うれしいへ入ったとき）
+  sigh: 3.2,      // 肩を落として小さくため息（心配へ入ったとき）
+  straighten: 2.6 // 姿勢を直す（疲れて背中が丸まったあと。悪い姿勢のままにしない）
+};
+
+// ---------- v47：体の理屈の定数表（人。ドラゴンは room3d.js の DRAGON_BIO） ----------
+// 数字は「自然に見える」ための目安。リアルにしすぎず、デフォルメは残す。出典・理由は各行のコメント
+export const BIO = {
+  // 呼吸：成人の安静時は 毎分 12〜20 回（教科書的な正常範囲）。吸う：吐く ≒ 1：1.5〜2（安静時の呼気は受動的で長い）
+  breathPerMin: [12, 17],       // 眠い・疲れ（覚醒 -1）〜 起きて集中（覚醒 +1）
+  breathIE: 1.7,                // 吐く長さ ÷ 吸う長さ
+  breathChest: 0.028,           // 胸の前後の傾き（rad。約 1.6°。v46 は 0.012 で画面では見えなかった）
+  breathDeep: 0.6,              // 眠い・疲れているときの深さの増え方（ゆっくり深く）
+  // まばたき：安静時 毎分 15〜20 回、読む・集中で 3〜8 回に減る（Bentivoglio 1997 ほか）。閉じる 約 70ms・開く 約 200ms（開ける方が遅い）
+  blinkPerMin: { focus: 5, rest: 15, tired: 20 },
+  blinkClose: 0.07, blinkOpen: 0.2, blinkTiredHold: 0.35,   // 疲れると閉じている時間が 0.3〜0.5 秒にのびる
+  blinkWithSaccade: 0.35,       // 大きく目を動かしたとき、まばたきがいっしょに起きる割合（視線移動に伴うまばたき）
+  // 目の動き：サッカード（跳ぶように動く）は 30〜80ms。頭は目より 0.1〜0.2 秒遅れて追う（目→頭の順）
+  microSaccadeDeg: [0.2, 0.5],  // 固視微動の大きさ（度）
+  microSaccadeGap: [0.5, 1.4],  // その間隔（秒）
+  readStep: [0.22, 0.4],        // 読む・書くときの細かい跳び（秒。1 回の注視 200〜400ms）
+  farEveryMin: 20, farSec: 8,   // 20-20-20 の目安（20分ごとに遠くを見る）。20秒は画面で長すぎるので 8 秒
+  // 姿勢：疲れで頭が前に出る・背中が丸まる。悪い姿勢は固定しない（ときどき直す）
+  moodGain: 2.0,                // v46 の気持ち→姿勢の振れ幅を何倍にするか（本人「目に見えて変わらない」）
+  straightenGap: [150, 300],    // 疲れているとき、姿勢を直す間隔（秒）
+  // 打つ姿勢：肘は約 90〜100°、前腕はほぼ水平、上腕はほぼ下へ（前へ 20〜30°まで）。キーボードは肘の高さか少し下（人間工学の作業姿勢）
+  typeUpper: [0.2, -0.86, 0.47] // 上腕の向き（前へ約 28°）。v45.2 は前へ約 50°（[0.2,-0.62,0.76]）で肩がすくんで見えた
 };
 // v46 段階2：生活のブロックの動き（作業中の形の代わり。kind.js の種類から app.js が d.life に入れる）
 //   tea 食事（お茶を飲む）・ready 朝の支度（窓を見る・ときどき伸び）・relax 入浴（もたれてくつろぐ）・fold 家事（たたむ）・view 移動・自由（景色を見る）
@@ -66,9 +95,21 @@ export const EYE_GAP = [150, 360];    // ときどき目が合う間隔（秒。
 // 目が合うときの見方（長さ・首の向きの深さ・かしげ・うなずき・笑顔の強さ）
 const GLANCE_KINDS = {
   peek: { dur: 1.2, depth: 0.7, tilt: 0, nod: 0, smile: 0.1 },
-  look: { dur: 2.0, depth: 1, tilt: 0, nod: 0, smile: 0.3 },
-  tilt: { dur: 2.4, depth: 1, tilt: 0.16, nod: 0, smile: 0.45 },
-  nod: { dur: 2.2, depth: 1, tilt: 0, nod: 1, smile: 0.35 }
+  look: { dur: 2.8, depth: 1, tilt: 0, nod: 0, smile: 0.3 },    // v47：目が合っている長さを 2〜3 秒に（人が心地よい視線は平均 約3.3秒。入り0.25秒・戻り0.5秒を除いて 約2秒）
+  tilt: { dur: 3.0, depth: 1, tilt: 0.16, nod: 0, smile: 0.45 },
+  nod: { dur: 2.6, depth: 1, tilt: 0, nod: 1, smile: 0.35 }
+};
+// ---------- v47 段階E：心理の定数表（根拠の強さは報告の表） ----------
+export const PSY = {
+  // 完了の喜び方は、終えた作業の長さ（分）で変える。短い＝うなずき・ふつう＝小さなガッツポーズ・長い＝両腕を上へ伸ばしてからガッツポーズ。
+  // 毎回同じだと慣れて効かなくなる（馴化）ので、ふつうの完了は2つの形を交互に・同じ形を続けない
+  doneMin: [15, 45],
+  doneDur: { small: 2.6, mid: 3.8, big: 5.0 },
+  doneHappy: { small: 0.45, mid: 0.7, big: 0.85 },
+  // 作業に入って deepMin 分を過ぎたら、目が合う・視線が逸れる間隔を deepGain 倍に広げる（集中＝フローの最中は邪魔をしない）
+  deepMin: 10, deepGain: 1.8,
+  // 見送り（予定を流した）のあとは、ため息ではなく小さくうなずく（責めない）。この秒のあいだ
+  skipKind: 120
 };
 // PC の作業のホログラム画面を手で動かす身ぶり（左手）。長さ（秒）
 export const GESTURES = { swipe: 1.5, pull: 3.4, swap: 2.2 };
@@ -166,6 +207,18 @@ function smooth01(x) {
   return e * e * (3 - 2 * e);
 }
 
+// v47：息の形（0→1→0。吸うのは短く、吐くのは長く。BIO.breathIE）
+function breathWave(ph) {
+  const r = 1 / (1 + BIO.breathIE);
+  return ph < r ? minJerk(ph / r) : 1 - minJerk((ph - r) / (1 - r));
+}
+
+// v47：最小ジャーク（5次式）。人の手の動きは始まりと終わりの加速度も 0 に近い（Flash & Hogan 1985）。0→1
+function minJerk(x) {
+  const e = Math.max(0, Math.min(1, x));
+  return e * e * e * (10 - 15 * e + 6 * e * e);
+}
+
 // ---------- 集中中の形 ----------
 // lift：前腕を上げる量（v34：手が浮いたキーボードの高さに来るよう、毎コマ少しずつ合わせる。typeLift）
 function poseTyping(t, lift) {
@@ -180,8 +233,9 @@ function poseTyping(t, lift) {
   const tapL = LEFT_HANDED ? lead : follow;
   const tapR = LEFT_HANDED ? follow : lead;
   // v45.2：腕を前へのばして、体から離れた机の上のキーボードを打つ（Chill with you くらい。本人）
-  p.L.up = V(0.2, -0.62, 0.76);
-  p.R.up = V(-0.2, -0.62, 0.76);
+  // v47：上腕は下ろし気味に（BIO.typeUpper）。前腕の高さは fitTypingHands がキーボードの高さへ合わせる
+  p.L.up = V(BIO.typeUpper[0], BIO.typeUpper[1], BIO.typeUpper[2]);
+  p.R.up = V(-BIO.typeUpper[0], BIO.typeUpper[1], BIO.typeUpper[2]);
   p.L.low = V(-0.2, -0.3 + lift + tapL, 1);
   p.R.low = V(0.2, -0.3 + lift + tapR, 1);
   p.curlL = 0.45; p.curlR = 0.45;
@@ -290,7 +344,8 @@ function poseStart(u, ctx) {
 
 // 完了（仮）：背もたれにもたれて、右手で小さくガッツポーズ
 // v43：カメラの方へ顔と体を少し向けて（ctx.camYaw）、目を合わせてガッツポーズ
-export function poseDone(u, ctx) {
+export function poseDone(u, ctx, opt) {
+  const size = opt && opt.size ? opt.size : 'mid', dur = PSY.doneDur[size] || ACTIONS.done;
   const p = poseRest();
   const yaw = ctx && typeof ctx.camYaw === 'number' ? Math.max(-1.2, Math.min(1.2, ctx.camYaw)) : 0.3;
   const turn = smooth01((u - 0.2) / 0.6);
@@ -298,13 +353,30 @@ export function poseDone(u, ctx) {
   p.chest = [-0.06, yaw * 0.18 * turn, 0];
   p.neck = [0, yaw * 0.22 * turn, 0];
   p.head = [-0.06, 0.18 + (yaw * 0.45 - 0.18) * turn, 0];
-  const pump = u > 0.7 && u < 2.2 ? Math.max(0, Math.sin((u - 0.7) * 9)) * 0.18 : 0;
-  p.R.up = V(-0.5, -0.4, 0.25);
-  p.R.low = V(0.12, 0.95 + pump, 0.25 - pump);
+  // v47：拳は胸の高さで小さく（前は顔の前まで上がり、目を閉じた笑顔と重なって泣いているように見えた）。肘は体の横
+  const pump = u > 0.7 && u < 2.0 ? Math.max(0, Math.sin((u - 0.7) * 8)) * 0.1 : 0;
+  p.R.up = V(-0.28, -0.88, 0.32);
+  p.R.low = V(0.22, 0.62 + pump, 0.75 - pump * 0.5);
+  p.R.hand = [0, 0, 0.25];
   p.L.up = V(0.2, -0.9, 0.25);
   p.L.low = V(-0.15, -0.45, 0.9);
   p.curlR = 1.0;
-  return { pose: p, w: envelope(u, ACTIONS.done, 0.6, 1.0) };
+  // v47 段階E：短い作業は、こちらを見て小さくうなずくだけ（拳は出さない）
+  if (size === 'small') {
+    const nod = u > 0.6 && u < 1.6 ? Math.max(0, Math.sin((u - 0.6) * 2 * Math.PI / 0.5)) * 0.12 : 0;
+    p.head[0] += nod;
+    p.R.up = V(-0.22, -0.82, 0.42); p.R.low = V(0.28, -0.08, 1); p.curlR = 0.35;
+    p.spine[0] = -0.08;
+  } else if (opt && opt.variant === 'nod') p.head[0] += u > 2.0 && u < 2.6 ? Math.sin((u - 2.0) * Math.PI / 0.6) * 0.12 : 0;   // ふつう：ガッツポーズのあと うなずく
+  // 長い作業：まず両腕を上へ伸ばす（長く座ったあとの伸び）→ ガッツポーズ
+  if (size === 'big' && u < 2.0) {
+    const s = Math.sin(Math.min(1, u / 2.0) * Math.PI);
+    p.R.up = lerpArr(p.R.up, V(-0.2, 0.95, 0.1), s); p.R.low = lerpArr(p.R.low, V(-0.1, 1, 0.05), s);
+    p.L.up = lerpArr(p.L.up, V(0.2, 0.95, 0.1), s); p.L.low = lerpArr(p.L.low, V(0.1, 1, 0.05), s);
+    p.curlR = 1 - 0.6 * s; p.curlL = 0.25;
+    p.spine[0] -= 0.08 * s; p.head[0] -= 0.15 * s;
+  }
+  return { pose: p, w: envelope(u, dur, 0.6, 1.0) };
 }
 
 // エラー（仮）：首をかしげて、右手で頭をかく
@@ -380,17 +452,50 @@ function reachRight(p, at, k) {
   return p;
 }
 
-// ドラゴンをなでる（右手）：手を頭から背中へゆっくり動かす。少し笑う（表情は update）
+// ドラゴンをなでる（右手）。v47：手首の位置を先に決めて IK で腕を決める（前は向きだけで、手がクッションの手前で止まった）。
+// 届かないときは、先に体をドラゴンの方へ傾けてひねる（予備動作）。手のひらを背中に当ててから、頭から背中へゆっくりなでる
+export const PET = {
+  reachIn: 1.0,      // 手をのばす秒（体を寄せるのは先に 0.6 秒）
+  strokeHz: 0.45,    // なでる往復の速さ（回/秒。猫が落ち着くゆっくりした撫で方は 1 往復 2 秒くらい）
+  stroke: 0.05,      // なでる長さの半分（m。体長 約 25 cm の背中の 4 割）
+  palm: 0.075,       // 手首から手のひらの真ん中まで（m）
+  above: 0.012,      // 手のひらの真ん中から頭・背中の面まで（手のひらの厚みの半分）
+  leanMax: 0.5,      // 体を寄せる最大（rad。約 29°。座ったまま上体を倒せる範囲。股関節の屈曲の余り）
+  twistMax: 0.4      // 体をひねる最大（rad）
+};
 function posePet(u, ctx) {
   const p = poseRest();
   const at = ctx.dragonAt;
-  const k = smooth01(u / 0.9) * smooth01((ACTIONS.pet - u) / 0.9);
-  reachRight(p, at, 1);
-  const stroke = u > 0.9 && u < ACTIONS.pet - 0.9 ? Math.sin((u - 0.9) * 2.6) : 0;
-  p.R.low = [p.R.low[0], p.R.low[1] - Math.abs(stroke) * 0.05, p.R.low[2] + stroke * 0.12];
-  p.R.hand = [0.3, 0, 0.2];
-  p.curlR = 0.15;
-  return { pose: p, w: at ? envelope(u, ACTIONS.pet, 0.9, 0.9) : 0, k: k };
+  if (!at || !at.top || !ctx.ik || !ctx.body) return { pose: p, w: 0 };
+  const lean = minJerk(u / 0.6) * minJerk((ACTIONS.pet - u) / 0.7);
+  const reach = minJerk((u - 0.35) / PET.reachIn) * minJerk((ACTIONS.pet - u - 0.1) / 0.9);
+  // 届かない分だけ体を寄せる（右肩のいつもの位置から測る）
+  const sh = ctx.body.shoulderRestR, top = at.top;
+  const dx = top[0] - sh[0], dz = top[2] - sh[2], dy = top[1] + PET.above - sh[1];
+  const need = Math.hypot(dx, dy, dz) - ctx.body.armR * 0.92;
+  const leanA = Math.max(0, Math.min(PET.leanMax, need / 0.3));   // 上体の長さ 約 0.3 m（腰から肩の前への動き）
+  const twist = Math.max(-PET.twistMax, Math.min(PET.twistMax, Math.atan2(dx, dz) * 0.45));   // 右（-X）にあれば右へひねる
+  p.spine = [0.06 + leanA * 0.6 * lean, twist * 0.45 * lean, 0];
+  p.chest = [0.04 + leanA * 0.4 * lean, twist * 0.55 * lean, 0];
+  // なでる：背中の上を、体の向き（at.axis）に沿って往復
+  const st = u > 0.35 + PET.reachIn ? Math.sin((u - 0.35 - PET.reachIn) * PET.strokeHz * 2 * Math.PI) : 0;
+  const ax = at.axis || [1, 0, 0];
+  const palmC = [top[0] + ax[0] * PET.stroke * st, top[1] + PET.above + Math.abs(st) * 0.006, top[2] + ax[2] * PET.stroke * st];
+  // 手首は手のひらの真ん中から、肩の方へ PET.palm 戻った所
+  const shNow = ctx.body.shoulderR;
+  const toSh = [shNow[0] - palmC[0], 0, shNow[2] - palmC[2]];
+  const n = Math.hypot(toSh[0], toSh[2]) || 1;
+  const wrist = [palmC[0] + toSh[0] / n * PET.palm, palmC[1] + 0.02, palmC[2] + toSh[2] / n * PET.palm];
+  const R = ctx.ik('right', wrist, [-1, -0.6, 0]);
+  const w = Math.max(lean, reach);
+  const ka = w > 0 ? reach / w : 0;   // 腕は reach の分だけ（体が先に寄り、手は後から）
+  if (R) { p.R.up = lerpArr(p.R.up, R.up, ka); p.R.low = lerpArr(p.R.low, R.low, ka); }
+  p.R.hand = [0.15 * ka, 0, 0.25 * ka];   // 手首を少し下へ折って、手のひらを背中に沿わせる
+  p.curlR = 0.12;
+  // 目線はドラゴンへ（顔はカメラから見える範囲で）
+  p.head = [Math.max(-0.2, Math.min(0.5, at.pitch)) * 0.8, Math.max(-0.45, Math.min(0.45, at.yaw * 0.35)), 0];
+  // 体を寄せるのは先（lean）、手は後（reach）。手の重みは reach、体は lean で重ねる
+  return { pose: p, w: w, k: reach };
 }
 
 // ゴーグルをいじる（右手）：手をのばして、指でつまんだりはなしたり
@@ -477,18 +582,110 @@ function poseNeckroll(u) {
   return { pose: p, w: e };
 }
 
-// ---------- v46 段階2：生活のブロックの形（毎コマの基本の形。左利きの形で書く） ----------
-// 食事：左手でカップを持ち、ときどき口へ（9秒ごと）
-function poseTea(t) {
+// ---------- v47：ゾーンの変わり目の一発の動き・姿勢を直す ----------
+// 深呼吸：胸を開いて肩を上げ（吸う）、ゆっくり下ろす（吐く）。頭は少し上を向く
+function poseBreath(u) {
   const p = poseRest();
-  const c = t % 9;
-  const s = smooth01(c / 0.8) * (1 - smooth01((c - 2.0) / 0.8));
-  p.L.up = lerpArr(V(0.2, -0.85, 0.45), V(0.26, -0.55, 0.62), s);
-  p.L.low = lerpArr(V(-0.35, 0.3, 0.88), V(-0.55, 0.8, 0.18), s);
-  p.L.hand = [0, 0, -0.2];
-  p.curlL = 0.75;
-  p.R.low = V(0.22, 0.02, 1);
-  p.head = [0.12 - 0.14 * s, 0.04, 0];
+  const inh = minJerk((u - 0.2) / 1.3), exh = minJerk((u - 1.7) / 2.0);
+  const b = inh * (1 - exh);
+  p.spine = [0.06 - 0.12 * b, 0, 0];
+  p.chest = [0.04 - 0.1 * b, 0, 0];
+  p.head = [0.1 - 0.16 * b, 0, 0];
+  p.L.up = lerpArr(p.L.up, V(0.3, -0.75, 0.42), b);
+  p.R.up = lerpArr(p.R.up, V(-0.3, -0.75, 0.42), b);
+  return { pose: p, w: envelope(u, ACTIONS.breath, 0.4, 0.8) };
+}
+// 背すじがのびて小さくうなずく（うれしい）
+function posePerk(u) {
+  const p = poseRest();
+  const up = minJerk(u / 0.5);
+  const nod = u > 0.7 && u < 1.5 ? Math.sin((u - 0.7) / 0.8 * Math.PI) * 0.16 : 0;
+  p.spine = [0.06 - 0.1 * up, 0, 0];
+  p.chest = [0.04 - 0.06 * up, 0, 0];
+  p.head = [0.02 + nod, 0, 0.06 * up];
+  return { pose: p, w: envelope(u, ACTIONS.perk, 0.3, 0.7) };
+}
+// 肩を落として小さくため息（心配）。吸ってから、吐きながら頭と肩が下がる
+function poseSigh(u) {
+  const p = poseRest();
+  const inh = minJerk((u - 0.1) / 0.7), exh = minJerk((u - 0.9) / 1.4);
+  p.chest = [0.04 - 0.06 * inh * (1 - exh) + 0.06 * exh, 0, 0];
+  p.spine = [0.06 + 0.05 * exh, 0, 0];
+  p.head = [0.1 + 0.14 * exh, 0, 0.04 * exh];
+  p.L.up = lerpArr(p.L.up, V(0.15, -0.95, 0.3), exh);
+  p.R.up = lerpArr(p.R.up, V(-0.15, -0.95, 0.3), exh);
+  return { pose: p, w: envelope(u, ACTIONS.sigh, 0.3, 0.9) };
+}
+// 姿勢を直す：丸まった背中をのばして座り直す（少し行き過ぎて戻る）
+function poseStraighten(u) {
+  const p = poseRest();
+  const k = minJerk(u / 0.7);
+  const over = Math.sin(Math.min(1, u / 1.4) * Math.PI) * 0.03;
+  p.spine = [0.0 - over, 0, 0];
+  p.chest = [-0.02 - over, 0, 0];
+  p.neck = [0.02, 0, 0];
+  p.head = [0.08, 0, 0];
+  return { pose: p, w: envelope(u, ACTIONS.straighten, 0.6, 1.0) * (0.6 + 0.4 * k) };
+}
+
+// ---------- v46 段階2：生活のブロックの形（毎コマの基本の形。左利きの形で書く） ----------
+// 食事（v47 で作り直し）：両手でカップを包んで持ち、ときどき口へ（TEA.cycle 秒ごと）。
+// 前は片手の手のひらでカップのふたをするような形で、反対の手が宙に浮いていた（本人の写真1）。
+// 手首の位置を先に決めて、腕は IK（ctx.ik）で決める。カップは両手の手のひらのあいだに、いつもまっすぐ立てる（update）
+export const TEA = {
+  cycle: 9,            // 秒。ひと口の間隔（くつろいで飲むときは 5〜15 秒に1口くらい。間をとって 9）
+  lift: 0.9,           // 口へ運ぶ秒（腕を上げる動き。最小ジャーク）
+  sip: 1.3,            // 口に当てている秒
+  lower: 1.0,          // 下ろす秒（重い物を下ろすので上げるより少しゆっくり）
+  rest: [0, -0.2, 0.27],   // 持っているときのカップの中心（両肩の真ん中から見て。m。胸の前・机のふちの上）
+  mouth: [0, -0.06, 0.075], // 飲むときのカップの中心（口から見て。縁 約 0.05 m 上が下唇に当たる・少し前）
+  grip: 0.055,         // カップの中心から手首まで（横。カップの半径 0.039 m ＋ 手のひらの厚み）
+  sink: 0.012,         // 重さで手首が沈む分（m。陶器のカップ＋お茶 約 0.35 kg）
+  tilt: 0.55           // 飲むときにカップを傾ける角度（rad。約 30°。縁が口に当たる）
+};
+const TEA_ROLL = 1.35;   // 手のひらを内へ向けるひねり（rad。約 77°）
+const M_TEA = { s: 0, center: null };
+const MOUTH_FROM_HEAD = [0, 0, 0.08];   // 頭の骨から口へ（前へ m）。下へは bodyNow の 0.035
+function teaPhase(t) {
+  const c = t % TEA.cycle;
+  const up = minJerk(c / TEA.lift);
+  const down = minJerk((c - TEA.lift - TEA.sip) / TEA.lower);
+  return up * (1 - down);
+}
+function poseTea(t, ctx) {
+  const p = poseRest();
+  const s = teaPhase(t);
+  M_TEA.s = s;
+  const B = ctx && ctx.body;
+  if (!B || !ctx.ik) {
+    // 骨の位置がまだ分からないときの形（両手を胸の前に）
+    p.L.up = V(0.15, -0.85, 0.5); p.L.low = V(-0.6, 0.3, 0.75);
+    p.R.up = V(-0.15, -0.85, 0.5); p.R.low = V(0.6, 0.3, 0.75);
+    p.curlL = 0.55; p.curlR = 0.55;
+    M_TEA.center = null;
+    return p;
+  }
+  const mid = B.shoulderMid;
+  const rest = [mid[0] + TEA.rest[0], mid[1] + TEA.rest[1] - TEA.sink, mid[2] + TEA.rest[2]];
+  const mouth = [B.mouth[0] + TEA.mouth[0], B.mouth[1] + TEA.mouth[1], B.mouth[2] + TEA.mouth[2]];
+  const c = lerpArr(rest, mouth, s);
+  M_TEA.center = c;
+  // 手首は、カップの左右（手のひらが向き合う）。少し手前・下（指がカップを包む）
+  const lw = [c[0] + TEA.grip, c[1] - 0.02, c[2] - 0.035];
+  const rw = [c[0] - TEA.grip, c[1] - 0.02, c[2] - 0.035];
+  // 肘は体の横・下へ（肩をすくめない）
+  const L = ctx.ik('left', lw, [0.35, -1, 0.05]);
+  const R = ctx.ik('right', rw, [-0.35, -1, 0.05]);
+  if (L) { p.L.up = L.up; p.L.low = L.low; }
+  if (R) { p.R.up = R.up; p.R.low = R.low; }
+  // 手のひらを内へ向ける（腕の軸まわりにひねる）。重さで手首は少し下へ
+  p.L.hand = [TEA_ROLL, 0, -0.15];
+  p.R.hand = [TEA_ROLL, 0, 0.15];
+  p.curlL = 0.55; p.curlR = 0.55;
+  // 飲むときは、頭を少しうしろへ（あごを上げて）。目線はカップ
+  p.head = [0.16 - 0.26 * s, 0.0, 0];
+  p.neck = [0.06 - 0.06 * s, 0, 0];
+  p.spine = [0.08, 0, 0];
   return p;
 }
 // 入浴（湯上がり）：背もたれに寄りかかって、手はひざの上
@@ -530,13 +727,14 @@ function poseView(t, ctx) {
 function postureFrom(base, md, sm, dt) {
   const k = Math.min(1, dt * 1.5);
   ['p', 'c', 'f', 'a'].forEach((n) => { sm[n] += ((md[n] || 0) - sm[n]) * k; });
-  const p = sm.p, c = sm.c, f = sm.f;
-  base.spine[0] += -0.03 * c + 0.07 * f + 0.02 * p;
-  base.chest[0] += -0.04 * p - 0.02 * c + 0.04 * f;
-  base.neck[0] += 0.03 * f - 0.02 * c;
-  base.head[0] += -0.04 * c + 0.08 * f - 0.02 * p;
+  const p = sm.p, c = sm.c, f = sm.f * (sm.fix != null ? sm.fix : 1), g = BIO.moodGain;
+  // v47：振れ幅を BIO.moodGain 倍に（前は最大 約 5°で画面で分からなかった）。疲れは「頭が前に出る」（首は前へ・頭は起こす）
+  base.spine[0] += g * (-0.03 * c + 0.07 * f + 0.02 * p);
+  base.chest[0] += g * (-0.04 * p - 0.02 * c + 0.05 * f);
+  base.neck[0] += g * (0.05 * f - 0.02 * c);
+  base.head[0] += g * (-0.04 * c + 0.04 * f - 0.02 * p);
   // おどおど（c が低い）と頭が少しかしぐ
-  base.head[2] += Math.max(0, -c) * 0.05;
+  base.head[2] += g * Math.max(0, -c) * 0.05;
 }
 
 // ---------- 仮のキャラ（人型の骨で組んだマネキン） ----------
@@ -1011,6 +1209,17 @@ export function createMotion(env) {
     }
   }
 
+  // v47：カップを両手のあいだへ（手首から指の方へ 0.06 の点を、左右の手の真ん中に）
+  function placeMug() {
+    const mug = M.props.mug;
+    if (mug.parent !== frame) frame.add(mug);
+    const pl = palmLocal('left', new T.Vector3()), pr = palmLocal('right', new T.Vector3());
+    if (pl && pr) mug.position.copy(pl).add(pr).multiplyScalar(0.5).add(tmpV.set(0, 0.01, 0.0));
+    else if (M_TEA.center) mug.position.set(M_TEA.center[0], M_TEA.center[1], M_TEA.center[2]);
+    mug.rotation.set(-TEA.tilt * M_TEA.s, 0, 0);   // 口の方（キャラの後ろ＝-Z 側の縁が上がる）へ傾ける
+    mug.scale.setScalar(1.3);
+  }
+
   // キャラから見た向き・位置（ワールド → キャラの枠）
   function toLocal(world) {
     return frame.worldToLocal(world.clone());
@@ -1081,7 +1290,14 @@ export function createMotion(env) {
     // 開始・完了・エラーは、空き時間の動きより優先
     M.act = { name, u: 0, opt: opt || {}, fired: {} };
     if (name === 'start') { M.timerReady = false; }
-    if (name === 'done') { hidePc(true); M.wasWrite = false; }
+    if (name === 'done') {
+      hidePc(true); M.wasWrite = false;
+      // v47 段階E：喜び方の大きさ（opt.size。app.js が作業の長さから決める）。ふつうは前と違う形にする
+      const size = PSY.doneDur[M.act.opt.size] ? M.act.opt.size : 'mid';
+      M.act.opt.size = size;
+      M.act.dur = PSY.doneDur[size];
+      if (size === 'mid') { M.act.opt.variant = M.lastDone === 'fist' ? 'nod' : 'fist'; M.lastDone = M.act.opt.variant; }
+    }
   }
 
   function hidePc(burst) {
@@ -1244,9 +1460,105 @@ export function createMotion(env) {
   }
 
   // ---------- 毎コマ ----------
+  // ---------- v47：腕の IK（手首を決めた位置へ。キャラの枠の座標・m） ----------
+  // 2本の骨（上腕・前腕）の長さは .vrm から測る。肘の向きは pole（体の外・下へ）。届かないときは届く所まで（short に足りない長さ）
+  const armLen = {};
+  function armLens(side) {
+    if (armLen[side]) return armLen[side];
+    const s = bonePos(side + 'UpperArm'), e = bonePos(side + 'LowerArm'), h = bonePos(side + 'Hand');
+    if (!s || !e || !h) return null;
+    armLen[side] = { a: s.distanceTo(e), b: e.distanceTo(h) };
+    return armLen[side];
+  }
+  function ik(side, target, pole) {
+    const L = armLens(side);
+    const sw = bonePos(side + 'UpperArm');
+    if (!L || !sw) return null;
+    const s = toLocal(sw);
+    const d = new T.Vector3(target[0], target[1], target[2]).sub(s);
+    let dist = d.length();
+    const max = (L.a + L.b) * 0.995;
+    const short = Math.max(0, dist - max);
+    dist = Math.max(0.05, Math.min(dist, max));
+    d.normalize();
+    const cosA = Math.max(-1, Math.min(1, (L.a * L.a + dist * dist - L.b * L.b) / (2 * L.a * dist)));
+    const A = Math.acos(cosA);
+    const n = new T.Vector3(pole[0], pole[1], pole[2]);
+    n.addScaledVector(d, -n.dot(d));
+    if (n.lengthSq() < 1e-6) n.set(0, -1, 0);
+    n.normalize();
+    const up = d.clone().multiplyScalar(Math.cos(A)).addScaledVector(n, Math.sin(A));
+    const elbow = s.clone().addScaledVector(up, L.a);
+    const low = s.clone().addScaledVector(d, dist).sub(elbow).normalize();
+    return { up: [up.x, up.y, up.z], low: [low.x, low.y, low.z], short: short };
+  }
+  // 体の目印（キャラの枠の座標）。肩のいつもの位置は、できごとの動きをしていないときに覚えておく
+  const bodyInfo = { shoulderRestR: null, shoulderRestL: null };
+  function bodyNow() {
+    const ls = bonePos('leftUpperArm'), rs = bonePos('rightUpperArm'), hd = bonePos('head');
+    if (!ls || !rs || !hd) return null;
+    const l = toLocal(ls), r = toLocal(rs), h = toLocal(hd);
+    if (!M.act || !bodyInfo.shoulderRestR) { bodyInfo.shoulderRestR = [r.x, r.y, r.z]; bodyInfo.shoulderRestL = [l.x, l.y, l.z]; }
+    const lens = armLens('right');
+    return {
+      shoulderL: [l.x, l.y, l.z], shoulderR: [r.x, r.y, r.z],
+      shoulderMid: [(l.x + r.x) / 2, (l.y + r.y) / 2, (l.z + r.z) / 2],
+      shoulderRestR: bodyInfo.shoulderRestR, shoulderRestL: bodyInfo.shoulderRestL,
+      // 口：頭の骨（耳の高さ・首の付け根の上）から前へ 0.08・下へ 0.035（VRoid の頭の大きさの目安）
+      mouth: [h.x, h.y - 0.035 + MOUTH_FROM_HEAD[1], h.z + MOUTH_FROM_HEAD[2]],
+      armR: lens ? lens.a + lens.b : 0.5
+    };
+  }
+
+  // ---------- v47：目（黒目）の向き。見る物を決め、目は跳ぶように（サッカード）、頭はあとから追う（頭は姿勢の方でゆっくり） ----------
+  // 返すのはワールドの点（room3d.js が .vrm の lookAt の的にする）。null なら正面
+  const eye = { key: '', at: new T.Vector3(), jit: new T.Vector3(), jitNext: 0, readNext: 0, read: 0, shifts: 0 };
+  function wp(o, out) { return o ? o.getWorldPosition(out || new T.Vector3()) : null; }
+  function eyeTick(t, dt, ctx, phase, kind, life) {
+    let key = 'ahead', p = null;
+    const A = M.act, O = M.overlay, G = M.gaze;
+    const W = ctx.worldPts || {};
+    if (O && W.cam) { key = 'cam'; p = W.cam.clone(); }
+    else if (A && A.name === 'pet' && W.dragon) { key = 'dragon'; p = W.dragon.clone(); }
+    else if (A && A.name === 'goggles' && W.goggles) { key = 'goggles'; p = W.goggles.clone(); }
+    else if (A && A.name === 'puzzle' && M.puzzle.group.visible) { key = 'puzzle'; p = wp(M.puzzle.group); }
+    else if (A && (A.name === 'done' || A.name === 'doubletake' || A.name === 'perk') && W.cam) { key = 'cam'; p = W.cam.clone(); }
+    else if (A && A.name === 'start' && A.u < 1.4) { key = 'watch'; p = wp(M.props.watch.group); }
+    else if (A && A.name === 'start' && ctx.timerPos) { key = 'timer'; p = ctx.timerPos.clone(); }
+    else if (A && (A.name === 'window' || A.name === 'stretch') && W.window) { key = 'window'; p = W.window.clone(); }
+    else if (G && G.name === 'cam' && W.cam) { key = 'cam'; p = W.cam.clone(); }
+    else if (G && (G.name === 'window' || G.name === 'far') && W.window) { key = 'window'; p = W.window.clone(); }
+    else if (G && G.name === 'dragon' && W.dragon) { key = 'dragon'; p = W.dragon.clone(); }
+    else if (G && G.name === 'timer' && ctx.timerPos) { key = 'timer'; p = ctx.timerPos.clone(); }
+    else if (life === 'tea' && M.props.mug.visible) { key = 'mug'; p = wp(M.props.mug); }
+    else if (phase === 'work' && !life && kind === 'pc' && M.props.pc.group.visible) { key = 'screen'; p = wp(M.props.pc.keyboard).add(tmpV.set(0, 0.12, 0)); }
+    else if (phase === 'work' && !life && kind === 'write') { key = 'paper'; p = wp(M.props.write.paper || M.props.write.group); }
+    if (!p) { M.eyeW = null; eye.key = key; return; }
+    // 読む・書く：1 回 0.2〜0.4 秒見て、横へ少し跳ぶ（行を追う）。行の端で戻る
+    if (key === 'screen' || key === 'paper') {
+      if (t >= eye.readNext) {
+        eye.read = eye.read > 0.05 ? -0.05 : eye.read + 0.02 + Math.random() * 0.012;
+        eye.readNext = t + BIO.readStep[0] + Math.random() * (BIO.readStep[1] - BIO.readStep[0]);
+      }
+      p.add(tmpV.set(1, 0, 0).applyQuaternion(frame.quaternion).multiplyScalar(eye.read));
+    }
+    // 固視微動（ほんの少しのゆれ。0.2〜0.5°）
+    if (t >= eye.jitNext) {
+      const d = p.distanceTo(wp(M.rig.bone('head'), tmpV2) || p);
+      const r = Math.tan((BIO.microSaccadeDeg[0] + Math.random() * (BIO.microSaccadeDeg[1] - BIO.microSaccadeDeg[0])) * Math.PI / 180) * Math.max(0.3, d);
+      const a = Math.random() * Math.PI * 2;
+      eye.jit.set(Math.cos(a) * r, Math.sin(a) * r, 0);
+      eye.jitNext = t + BIO.microSaccadeGap[0] + Math.random() * (BIO.microSaccadeGap[1] - BIO.microSaccadeGap[0]);
+    }
+    if (key !== eye.key) { eye.shifts++; eye.key = key; }   // 見る物が変わった（大きく跳んだ）→ まばたきが起きやすい（room3d.js）
+    eye.at.copy(p).add(eye.jit);
+    M.eyeW = eye.at;
+  }
+
   function update(t, dt, d, ctx) {
     M.t = t;
     if (!M.rig) return;
+    ctx = Object.assign({}, ctx, { ik: ik, body: bodyNow() });   // v47
     const phase = d.phase || 'free';
     const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
     M.phase = phase;
@@ -1263,11 +1575,13 @@ export function createMotion(env) {
       if (!M.act) M.workRun += dt;
       const limit = (d.longWorkMin || LONG_WORK_MIN) * 60;
       if (M.workRun >= limit && !M.act && !M.gest) { play('stretch', { forced: true, calm: true }); M.workRun = 0; }
-    } else M.workRun = 0;
+      M.deepT = (M.deepT || 0) + dt;
+    } else { M.workRun = 0; M.deepT = 0; }
+    const deep = phase === 'work' && M.deepT > PSY.deepMin * 60 ? PSY.deepGain : 1;   // v47 段階E：集中の最中は間隔を広げる
     // v43：ときどき目が合う（間隔も見方も毎回ちがう）
     // v46 段階3：なじみ（att）が育つと、目が合う間隔が少し短くなる（最大 3割）
     const att = Math.max(0, Math.min(1, M.mood.att || 0));
-    const gap = d.eyeGap || (att > 0 ? [EYE_GAP[0] * (1 - 0.35 * att), EYE_GAP[1] * (1 - 0.35 * att)] : EYE_GAP);
+    const gap = (d.eyeGap || (att > 0 ? [EYE_GAP[0] * (1 - 0.35 * att), EYE_GAP[1] * (1 - 0.35 * att)] : EYE_GAP)).map((x) => x * deep);
     if (M.eyeNext < 0) M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
     if (atDesk && t >= M.eyeNext) {
       if (!M.act && !M.overlay && !M.gest) play('glance', { random: true });
@@ -1300,7 +1614,7 @@ export function createMotion(env) {
     let base;
     const life = phase === 'work' && LIFE_POSES.indexOf(d.life) >= 0 ? d.life : null;   // v46 段階2
     M.life = life;
-    if (life === 'tea') base = poseTea(t);
+    if (life === 'tea') base = poseTea(t, ctx);
     else if (life === 'relax') base = poseRelax(t);
     else if (life === 'fold') base = poseFold(t);
     else if (life === 'ready' || life === 'view') base = poseView(t, ctx);
@@ -1310,12 +1624,30 @@ export function createMotion(env) {
     else base = poseRest();
     // 息（胸がほんの少し動く）。v46：覚醒が高いほど速く、眠い・疲れているとゆっくり深く。喋る前に小さく吸う（breathKick）
     const md = M.mood;
-    M.breathPh += dt * (1.25 + 0.45 * (md.a + 1) / 2);
-    const bAmp = 0.012 * (1 + Math.max(0, -md.a) * 0.4 + md.f * 0.3);
-    base.chest[0] += Math.sin(M.breathPh) * bAmp - M.breathKick * 0.035;
+    // v47：吸う 1：吐く BIO.breathIE。回数は覚醒で BIO.breathPerMin の間。眠い・疲れていると深く
+    const bpm = BIO.breathPerMin[0] + (BIO.breathPerMin[1] - BIO.breathPerMin[0]) * (Math.max(-1, Math.min(1, md.a || 0)) + 1) / 2;
+    M.breathPh = (M.breathPh + dt * bpm / 60) % 1;
+    const bAmp = BIO.breathChest * (1 + Math.max(0, -(md.a || 0)) * BIO.breathDeep + (md.f || 0) * BIO.breathDeep * 0.5);
+    const bv = breathWave(M.breathPh) - 0.5;
+    base.chest[0] -= bv * bAmp + M.breathKick * 0.035;   // 吸うと胸が起きる（後ろへ）
+    base.neck[0] += bv * bAmp * 0.6;                      // 頭は動かさない（首で打ち消す）
     base.head[0] -= M.breathKick * 0.03;
     M.breathKick = Math.max(0, M.breathKick - dt * 2.2);
+    // v47：姿勢を直したあとは、疲れの丸まりをいったん浅くして、ゆっくり戻す（悪い姿勢を固定しない）
+    M.moodSm.fix = Math.min(1, (M.moodSm.fix == null ? 1 : M.moodSm.fix) + dt / 90);
     if (md.on) postureFrom(base, md, M.moodSm, dt);   // v46 段階2：姿勢（背筋・頭・傾き）
+    if (atDesk && (md.f || 0) > 0.35 && !M.act && !M.gest) {
+      if (M.fixNext == null) M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]);
+      if (t >= M.fixNext) { play('straighten'); M.moodSm.fix = 0.3; M.breathKick = 1; M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]); }
+    }
+    // v47：20分ごとに遠く（窓の外）を見る（20-20-20 の目安。作業中だけ）
+    if (phase === 'work') {
+      if (M.farNext == null) M.farNext = t + BIO.farEveryMin * 60;
+      if (t >= M.farNext && !M.act && !M.gaze && !M.overlay && !M.gest && typeof ctx.windowYaw === 'number') {
+        M.gaze = { name: 'far', yaw: Math.max(-0.9, Math.min(0.9, ctx.windowYaw)), pitch: -0.05, u: 0, dur: BIO.farSec };
+        M.farNext = t + BIO.farEveryMin * 60;
+      }
+    } else M.farNext = null;
     if (M.posture) M.posture(base, md, t, dt);
 
     // できごとの形を重ねる
@@ -1323,11 +1655,11 @@ export function createMotion(env) {
     const a = M.act;
     if (a) {
       a.u += dt * (M.mood.speed || 1);
-      const dur = ACTIONS[a.name];
+      const dur = a.dur || ACTIONS[a.name];
       let r = null;
       // 利き手を使う動きは左右を入れ替える（handed）。場所の手がかりも鏡に映して渡す（handedCtx）
       if (a.name === 'start') r = handed(poseStart(a.u, handedCtx(ctx)));
-      else if (a.name === 'done') r = handed(poseDone(a.u, handedCtx(ctx)));
+      else if (a.name === 'done') r = handed(poseDone(a.u, handedCtx(ctx), a.opt));
       else if (a.name === 'error') r = handed(poseError(a.u));
       else if (a.name === 'stretch') r = poseStretch(a.u);
       else if (a.name === 'wake') r = poseWake(a.u);
@@ -1341,6 +1673,10 @@ export function createMotion(env) {
       else if (a.name === 'doubletake') r = poseDoubletake(a.u, ctx);
       else if (a.name === 'rubeyes') r = poseRubeyes(a.u);
       else if (a.name === 'neckroll') r = poseNeckroll(a.u);
+      else if (a.name === 'breath') r = poseBreath(a.u);
+      else if (a.name === 'perk') r = posePerk(a.u);
+      else if (a.name === 'sigh') r = poseSigh(a.u);
+      else if (a.name === 'straighten') r = poseStraighten(a.u);
       if (r) pose = blendPose(base, r.pose, r.w);
       actionEffects(a, ctx);
       if (a.u >= dur) {
@@ -1373,7 +1709,7 @@ export function createMotion(env) {
         M.gaze = { name: o[0], yaw: Math.max(-0.9, Math.min(0.9, o[1])), pitch: o[2], u: 0, dur: phase === 'work' ? 1.3 : 2.4 };
       }
       const wander = 1 + Math.max(0, -md.c) * 1.5 + md.f * 1.5;
-      M.gazeNext = t + ((phase === 'work' ? 45 : 18) + Math.random() * 25) / wander;
+      M.gazeNext = t + ((phase === 'work' ? 45 : 18) + Math.random() * 25) * deep / wander;
     }
     if (M.gaze) {
       const G = M.gaze;
@@ -1403,7 +1739,7 @@ export function createMotion(env) {
     // v43：表情（完了は笑顔・長い集中のあとの伸びは穏やかな顔・目が合うと少し笑う）
     const A = M.act;
     let happy = smile, relaxed = 0;
-    if (A && A.name === 'done') happy = Math.max(happy, 0.7 * envelope(A.u, ACTIONS.done, 0.5, 0.9));
+    if (A && A.name === 'done') happy = Math.max(happy, PSY.doneHappy[A.opt.size || 'mid'] * envelope(A.u, A.dur || ACTIONS.done, 0.5, 0.9));
     if (A && A.name === 'stretch' && A.opt.calm) relaxed = 0.8 * envelope(A.u, ACTIONS.stretch, 0.8, 1.2);
     if (A && A.name === 'stretch' && !A.opt.calm) relaxed = 0.35 * envelope(A.u, ACTIONS.stretch, 0.8, 1.2);
     if (A && A.name === 'pet') happy = Math.max(happy, 0.45 * envelope(A.u, ACTIONS.pet, 1.0, 1.0));
@@ -1422,12 +1758,19 @@ export function createMotion(env) {
     if (A && A.name === 'doubletake') happy = Math.max(happy, 0.5 * smooth01((A.u - 1.6) / 0.4) * envelope(A.u, ACTIONS.doubletake, 0.2, 0.4));
     if (A && A.name === 'rubeyes') closed = Math.max(closed, envelope(A.u, ACTIONS.rubeyes, 0.5, 0.6));
     if (A && A.name === 'neckroll') { closed = Math.max(closed, 0.7 * envelope(A.u, ACTIONS.neckroll, 0.6, 0.6)); relaxed = Math.max(relaxed, 0.3); }
+    // v47：ゾーンの一発の動きの顔
+    let sad = 0;
+    if (A && A.name === 'breath') { closed = Math.max(closed, 0.55 * envelope(A.u, ACTIONS.breath, 0.8, 1.0)); relaxed = Math.max(relaxed, 0.3 * envelope(A.u, ACTIONS.breath, 0.8, 1.0)); }
+    if (A && A.name === 'perk') happy = Math.max(happy, 0.5 * envelope(A.u, ACTIONS.perk, 0.3, 0.8));
+    if (A && A.name === 'sigh') { sad = 0.35 * envelope(A.u, ACTIONS.sigh, 0.4, 0.9); closed = Math.max(closed, 0.3 * sad); }
+    M.expr.sad = (M.expr.sad || 0) + (sad - (M.expr.sad || 0)) * Math.min(1, dt * 6);
     M.expr.yawn = yawnMouth;
     M.expr.closed = (M.expr.closed || 0) + (closed - (M.expr.closed || 0)) * Math.min(1, dt * 6);
     M.expr.happy += (happy - M.expr.happy) * Math.min(1, dt * 6);
     M.expr.relaxed += (relaxed - M.expr.relaxed) * Math.min(1, dt * 6);
     setTargets(pose);
     applyTargets(dt);
+    eyeTick(t, dt, ctx, phase, kind, life);   // v47：目（黒目）の向き
 
     // 道具を出す・しまう
     const startBusy = M.act && M.act.name === 'start';
@@ -1454,6 +1797,8 @@ export function createMotion(env) {
     const wantWrite = phase === 'work' && !life && kind === 'write' && !startBusy && !doneBusy;
     // v46：生活の道具（カップ・布）
     M.props.mug.visible = life === 'tea' && !startBusy && !doneBusy;
+    // v47：カップは両手の手のひらのあいだに、まっすぐ立てる（飲むときだけ口の方へ傾ける）。手の骨には付けない
+    if (M.props.mug.visible) placeMug();
     M.props.cloth.visible = life === 'fold' && !startBusy && !doneBusy;
     if (M.props.cloth.visible) { const c = (t % 6) / 6; M.props.cloth.scale.set(1 - 0.45 * Math.sin(c * Math.PI), 1, 1); }
     M.props.write.group.visible = wantWrite;
@@ -1756,6 +2101,9 @@ export function createMotion(env) {
     setModel: setModel,
     // v46：気持ち（{a,p,c,f,speed}）・喋る前の息つぎ
     setMood: (m) => { if (m) Object.assign(M.mood, m); },
+    // v47：目の向き（ワールドの点か null）と、大きく目を動かした回数（まばたきを合わせる）
+    eyeTarget: () => M.eyeW || null,
+    eyeShifts: () => eye.shifts,
     breathe: () => { M.breathKick = 1; },
     mood: () => Object.assign({}, M.mood),
     gaze: () => (M.gaze ? M.gaze.name : null),
@@ -1771,6 +2119,11 @@ export function createMotion(env) {
     book: () => (M.props.book.group.visible && M.bookOpen > 0.5 ? M.props.book.group : null),
     // v43：いま何をしているか（作業の小さな音を鳴らす room3d.js の workSounds 用。軽い）
     activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
+    // v47 段階D：机に置いたり持ったりする小物（接地の影を付ける。k は影の濃さ）
+    groundProps: () => [
+      { o: M.props.mug, k: 0.6 }, { o: M.props.book.group, k: 0.6 }, { o: M.props.write.well, k: 0.75 },
+      { o: M.props.write.paper, k: 0.22 }, { o: M.props.cloth, k: 0.2 }
+    ],
     // v43：左手（ドラゴンがのぞき込む先）
     handPos: (out) => bonePos(LEFT_HANDED ? 'leftHand' : 'rightHand', out),
     // v36：画面の上の札（同時に動いているブロック）で隠してはいけない道具（見えているものだけ）

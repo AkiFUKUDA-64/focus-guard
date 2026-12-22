@@ -36,7 +36,9 @@ body.fg-room.tab-now.home-live {
   background: #1a1512;
 }
 
-body.fg-room.tab-now.home-live .room-3d canvas {
+/* v47：予定の板を開いた（tab-timeline）ときもこの大きさにする。前は tab-now のときだけで、板を開くと
+   描いた絵が画素の数のまま（iPhone なら3倍）で出て、左上が大きく拡大されていた（本人の写真2・PC の拡大） */
+body.fg-room .room-3d canvas {
   display: block;
   width: 100%;
   height: 100%;
@@ -949,4 +951,31 @@ body.fg-room #assets-modal .modal-panel {
   word-break: break-all;
   background: rgba(0, 0, 0, 0.25);
   border-radius: 8px;
+}
+
+/* v47：開始の光の輪が右上の丸いホロタイマーに着いたとき、一度だけ光る（room3d.js が .ring-hit を付ける） */
+@keyframes fg-ring-hit {
+  0% { box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 0 0 rgba(95, 208, 224, 0.9); }
+  40% { box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35), inset 0 0 0 2px rgba(150, 240, 255, 0.9), 0 0 22px 8px rgba(95, 208, 224, 0.55); }
+  100% { box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 0 0 rgba(95, 208, 224, 0); }
+}
+.room-cards > .room-dial.ring-hit {
+  animation: fg-ring-hit 0.85s ease-out;
+}
+
+/* v47：予定の板を開いても、左の部屋の額の日付と時刻は消さない（額だけ空になっていた。本人の写真2）。
+   ボタン・タイマー・吹き出しは今までどおり出さない */
+body.fg-room.tab-timeline.home-live .room-ui {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  color: #fff;
+}
+body.fg-room.tab-timeline.home-live .room-ui > :not(#room-info) {
+  display: none !important;
+}
+body.fg-room.tab-timeline.home-live #room-info {
+  pointer-events: none;
 }

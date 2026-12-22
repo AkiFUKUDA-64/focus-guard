@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v46';
+  const APP_BUILD = 'v47';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -1828,6 +1828,7 @@
     // v26：予定は道（v39 から星座）を出す。「編集」を押したときだけ今までの時間割（ドラッグ）を出す
     const walk = state.activeTab === 'timeline' && !state.editMode;
     $('panel-timeline').classList.toggle('is-editing', state.editMode);
+    applyRotation();   // v47：編集に入る・出るときに、回す・回さないを決め直す
     document.body.classList.toggle('tl-walk', walk);
     document.body.classList.toggle('tl-edit', state.activeTab === 'timeline' && state.editMode);   // v41：編集の画面も夜空と真鍮
 
@@ -2603,7 +2604,9 @@
     // v45.4.1：v45.4 の「ホーム画面からなら本体の高さ（screen.height）で回す」はやめる。iOS 26 のホーム画面のアプリは、
     // 下（回すと右）の 62pt を描かない（WebKit の不具合。本人の「音と画面の状態」で内側 812・本体 874）。
     // 本体の高さで並べると、右端の丸いタイマーとボタンがその帯の下に隠れていた。描ける所（innerHeight）に収める
-    const on = coarse && H > W;
+    // v47：予定の編集（時間割のドラッグ）だけは回さず、縦の画面で使う（本人の指示。縦長の時間割は縦のほうが使いやすい）
+    const editing = Boolean(state && state.activeTab === 'timeline' && state.editMode);
+    const on = coarse && H > W && !editing;
     const root = document.documentElement;
     root.style.setProperty('--rot-w', (on ? H : W) + 'px');
     root.style.setProperty('--rot-h', (on ? W : H) + 'px');
@@ -2762,11 +2765,11 @@
     updateRoomSound();
   }
 
-  function roomEvent(name) {
+  function roomEvent(name, opt) {
     // v36：ホログラムが出る（start）・消える（done）ときの柔らかいチャイム
     if ((name === 'start' || name === 'done') && window.FGSound) window.FGSound.chime(name);
     if (!roomOn() || !window.FGRoom || !window.FGRoom.event) return;
-    window.FGRoom.event(name);
+    window.FGRoom.event(name, opt);
   }
 
   function roomSetVisible() {
@@ -2921,7 +2924,11 @@
       const ended = room.prevRunIds.filter((id) => runIds.indexOf(id) < 0 && (state.blocks.find((b) => b.id === id) || {}).status === 'done');
       const started = runIds.filter((id) => room.prevRunIds.indexOf(id) < 0);
       if (ended.length) {
-        roomEvent('done');
+        // v47 段階E：喜び方の大きさは、終えた作業の長さで（短い＝うなずき・ふつう・長い＝伸びてからガッツポーズ）
+        const mins = Math.max.apply(null, ended.map((id) => (state.blocks.find((b) => b.id === id) || {}).durationMinutes || 0));
+        const P = window.FGRoom && window.FGRoom.PSY;
+        const cut = P ? P.doneMin : [15, 45];
+        roomEvent('done', { size: mins >= cut[1] ? 'big' : mins >= cut[0] ? 'mid' : 'small' });
         if (started.length) setTimeout(() => roomEvent('start'), 4000);
       } else if (started.length) {
         roomEvent('start');
