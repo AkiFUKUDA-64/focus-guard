@@ -2082,6 +2082,11 @@ export function createMotion(env) {
     book: () => (M.props.book.group.visible && M.bookOpen > 0.5 ? M.props.book.group : null),
     // v43：いま何をしているか（作業の小さな音を鳴らす room3d.js の workSounds 用。軽い）
     activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
+    // v47 段階D：机に置いたり持ったりする小物（接地の影を付ける。k は影の濃さ）
+    groundProps: () => [
+      { o: M.props.mug, k: 0.6 }, { o: M.props.book.group, k: 0.6 }, { o: M.props.write.well, k: 0.75 },
+      { o: M.props.write.paper, k: 0.22 }, { o: M.props.cloth, k: 0.2 }
+    ],
     // v43：左手（ドラゴンがのぞき込む先）
     handPos: (out) => bonePos(LEFT_HANDED ? 'leftHand' : 'rightHand', out),
     // v36：画面の上の札（同時に動いているブロック）で隠してはいけない道具（見えているものだけ）

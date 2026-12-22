@@ -689,7 +689,18 @@ function dragonModelOn(g) {
   });
   g.scene.position.y = (D.body.getWorldPosition(new T.Vector3()).y - b.min.y) / (D.group.getWorldScale(new T.Vector3()).y || 1);
   D.glb = { holder: holder, mixer: new T.AnimationMixer(g.scene), clips: g.animations || [], clip: '' };
+  // v47 段階D：黒いドラゴンが暗い部屋に沈まないよう、ふちを灯りの色（暖かい橙）でうっすら光らせる（アニメ風の材質のふちの光）
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+      if (!m || !m.isMToonMaterial || !/skin/.test(m.name || '')) return;
+      m.parametricRimColorFactor.setRGB(DRAGON_RIM.color[0], DRAGON_RIM.color[1], DRAGON_RIM.color[2]);
+      m.parametricRimFresnelPowerFactor = DRAGON_RIM.power;
+      m.parametricRimLiftFactor = DRAGON_RIM.lift;
+    });
+  });
 }
+const DRAGON_RIM = { color: [0.26, 0.14, 0.06], power: 4.5, lift: 0 };   // 色はランプの橙を暗くしたもの・power が大きいほど ふちだけ
 function dragonModelOff() {
   const D = R.parts.dragon;
   if (!D || !D.glb) return;
@@ -1513,19 +1524,49 @@ function buildLook45() {
   R.parts.look = { glow: glow, patch: patch, blobs: blobs, blobMat: blobMat, hands: hands, at: -99 };
 }
 
+// v47 段階D：接地の影の決まり。影は灯り（机のランプ）と反対の側へ少しずれる（光の向きと影の向きをそろえる）。
+// 床や机から浮くほど薄くなり、fade の高さで消える（物が置いてあるのか、持ち上げているのかが分かる）
+const GROUND = {
+  shift: 0.15,    // 影のずれ（物の大きさの割合）。灯りが斜め上にあるので少しだけ
+  fade: 0.15,     // この高さ（m）まで浮くと影が消える（手の影と同じ）
+  sink: 0.05,     // これより下に沈んでいたら影を付けない（隠れている）
+  dragon: [0.15, 0.11, 0.5]   // ドラゴンの下（クッションの上）の影の幅・奥行き・濃さ
+};
+function shownInWorld(o) {
+  for (let p = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+// 灯りと反対の向き（xz）。灯りが見つからないときはずらさない
+function awayFromLamp(x, z) {
+  const lg = R.parts.lampGroup;
+  if (!lg) return [0, 0];
+  const lp = lg.getWorldPosition(R.lampW || (R.lampW = new R.T.Vector3()));
+  const dx = x - lp.x, dz = z - lp.z, d = Math.hypot(dx, dz) || 1;
+  return [dx / d, dz / d];
+}
+// 箱（Box3）の下に影の板を置く
+function blobUnder(m, b, y, scale, k) {
+  const w = (b.max.x - b.min.x) * scale, d = (b.max.z - b.min.z) * scale;
+  const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
+  const [ax, az] = awayFromLamp(cx, cz);
+  const sh = GROUND.shift * Math.max(w, d);
+  m.scale.set(w, d, 1);
+  m.position.set(cx + ax * sh, y + 0.003, cz + az * sh);
+  m.material.opacity = k;
+}
+
 // 物の下の影を置き直す（.glb を読んだ後も合うように、ときどき測り直す）
 function placeBlobs() {
   const T = R.T, L = R.parts.look;
   L.blobs.children.slice().forEach((m) => { L.blobs.remove(m); m.geometry.dispose(); m.material.dispose(); });
   const under = (obj, y, scale, k) => {
-    if (!obj || !obj.visible) return;
+    if (!obj || !shownInWorld(obj)) return;
     obj.updateWorldMatrix(true, true);
     const b = new T.Box3().setFromObject(obj);
     if (b.isEmpty()) return;
     const m = new T.Mesh(new T.PlaneGeometry(1, 1), L.blobMat(k));
     m.rotation.x = -Math.PI / 2;
-    m.scale.set((b.max.x - b.min.x) * scale, (b.max.z - b.min.z) * scale, 1);
-    m.position.set((b.min.x + b.max.x) / 2, y + 0.003, (b.min.z + b.max.z) / 2);
+    blobUnder(m, b, y == null ? b.min.y : y, scale, k);
     L.blobs.add(m);
   };
   const desk = LAYOUT.deskTop;
@@ -1533,6 +1574,47 @@ function placeBlobs() {
   under(R.parts.gogglesGroup, desk, 1.5, 0.8);
   under(R.parts.lampGroup, desk, 0.6, 0.8);
   under(R.parts.chairGroup, 0, 1.1, 0.8);
+  // v47：タイマーの台（台座だけ測る。光の柱と表示の板は光なので影を作らない）・ベッドのそばの丸い机と小さいランプ・ベッド
+  (R.parts.timers || []).forEach((tm) => { if (tm.group.visible) under(tm.glb || tm.base[0], desk, 1.3, 0.75); });
+  under(R.parts.bedTableGroup, 0, 1.2, 0.7);
+  if (R.parts.bedLamp) under(R.parts.bedLamp.group, null, 0.7, 0.7);
+  under(R.parts.bedFrame, 0, 1.04, 0.55);
+}
+
+// v47：動く小物（カップ・本・インク壺・紙・布）とドラゴンの影は毎コマ置き直す
+function moveBlobs(deskView) {
+  const T = R.T, L = R.parts.look, desk = LAYOUT.deskTop;
+  const list = R.motion && R.motion.groundProps ? R.motion.groundProps() : [];
+  if (!L.dyn) L.dyn = [];
+  while (L.dyn.length < list.length + 1) {
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1), L.blobMat(0.5));
+    m.rotation.x = -Math.PI / 2;
+    m.visible = false;
+    R.scene.add(m);
+    L.dyn.push(m);
+  }
+  const b = L.box || (L.box = new T.Box3());
+  list.forEach((it, i) => {
+    const m = L.dyn[i];
+    m.visible = false;
+    if (!deskView || R.charAt !== 'desk' || !it.o || !shownInWorld(it.o)) return;
+    it.o.updateWorldMatrix(true, true);
+    b.setFromObject(it.o);
+    if (b.isEmpty()) return;
+    const h = b.min.y - desk;
+    if (h > GROUND.fade || h < -GROUND.sink) return;
+    m.visible = true;
+    blobUnder(m, b, desk, 1.3, it.k * (1 - Math.max(0, h) / GROUND.fade));
+  });
+  // ドラゴン（クッションの上）。骨つきの形は箱の位置がずれるので、体の原点の位置で置く
+  const dm = L.dyn[list.length], D = R.parts.dragon;
+  dm.visible = Boolean(deskView && D && D.at === 'desk' && shownInWorld(D.group));
+  if (dm.visible) {
+    const p = D.group.getWorldPosition(R.tmpD || (R.tmpD = new T.Vector3()));
+    b.min.set(p.x - GROUND.dragon[0] / 2, p.y, p.z - GROUND.dragon[1] / 2);
+    b.max.set(p.x + GROUND.dragon[0] / 2, p.y, p.z + GROUND.dragon[1] / 2);
+    blobUnder(dm, b, p.y - 0.004, 1, GROUND.dragon[2]);
+  }
 }
 
 function updateLook45(t) {
@@ -1546,6 +1628,7 @@ function updateLook45(t) {
   L.patch.visible = P.patch > 0.01 && deskView;
   if (t - L.at > 3) { L.at = t; placeBlobs(); }
   L.blobs.visible = deskView;
+  moveBlobs(deskView);
   // 腕と手が机に乗っているときだけ、その下に影
   const T = R.T, desk = LAYOUT.deskTop;
   L.hands.forEach((m) => {
