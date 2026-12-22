@@ -2228,9 +2228,13 @@ const DRAGON_BIO = {
   rollGap: [60, 150],                       // 寝ているあいだの寝返りの間（秒）
   tail: { hzAwake: 0.35, hzSleep: 0.05, ampAwake: 0.22, ampSleep: 0.04, flickSec: 0.7, flickAmp: 0.55 },
   tiredF: 0.5,                              // キャラの疲れ（気持ちの f）がこれを超えると寄り添う
-  coldCurl: 0.4                             // 寒さがこれ以上（夜・雪・雨の夕方）なら きつく丸くなる（curl）。暖かいとゆるく寝る（sleep）
+  coldCurl: 0.4,                            // 寒さがこれ以上（夜・雪・雨の夕方）なら きつく丸くなる（curl）。暖かいとゆるく寝る（sleep）
+  // v50：毛づくろい（猫の待機行動の主役。急なできごとの直後にも出る＝転位行動）。脇腹へ首を回し、2.5 回/秒 くらいでなめる
+  groom: { sec: 6, hz: 2.5, yaw: 1.0, pitch: -0.35, lick: 0.07, afterWake: 0.5, afterStartle: 0.35, idleGap: [60, 150], idleP: 0.5 },
+  // v50：音の方へ向く（耳の骨がないので耳の代わりに、目→頭の順で向く。速く向いて、しばらく見て、ゆっくり戻る）
+  orient: { turn: 0.15, hold: 1.2, back: 0.8, max: 0.9 }
 };
-const DRAGON_ONESHOT = { roll: 3.2, yawn: DRAGON_BIO.wake.yawn, stretch: DRAGON_BIO.wake.stretch, peek: 5.0 };
+const DRAGON_ONESHOT = { roll: 3.2, yawn: DRAGON_BIO.wake.yawn, stretch: DRAGON_BIO.wake.stretch, peek: 5.0, groom: DRAGON_BIO.groom.sec };
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -2290,8 +2294,23 @@ function dragonLife(t, dt, D) {
     L.flick = 0;                                  // しっぽをぴくっと
     if (r.kind === 'pet') { n.social = 0; if (sleeping) L.peekEye = 1.6; }   // 寝ていても、撫でられると薄目を開ける
     else if (!sleeping) L.hop = 0;                // 起きていれば、頭をひょいと上げる
+    // v50：音の方へ向く（光の輪のチャイムは机のタイマー、そのほかはキャラ）。寝ていると薄目だけ
+    if (r.kind !== 'pet') {
+      const src = r.kind === 'ring' && R.parts.timers && R.parts.timers[0] ? R.parts.timers[0].group.getWorldPosition(new R.T.Vector3()) : new R.T.Vector3(LAYOUT.charPos[0], LAYOUT.deskTop + 0.3, LAYOUT.charPos[2]);
+      D.body.updateWorldMatrix(true, false);
+      const l = D.body.worldToLocal(src);
+      if (sleeping) L.peekEye = Math.max(L.peekEye || 0, 1.0);
+      else L.orient = { u: 0, yaw: Math.max(-B.orient.max, Math.min(B.orient.max, Math.atan2(-l.z, l.x))) };
+      // 急なできごとのあとに毛づくろい（転位行動）
+      if (!sleeping && r.kind === 'ring' && !L.seq.length && Math.random() < B.groom.afterStartle) L.seq.push({ kind: 'groom', u: 0, side: Math.random() < 0.5 ? 1 : -1 });
+    }
   }
 
+  // v50：起きていて退屈でないときは、ときどき毛づくろい
+  if (!sleeping && !L.seq.length && L.mode === 'watch') {
+    if (L.groomAt == null) L.groomAt = t + rand(B.groom.idleGap[0], B.groom.idleGap[1]);
+    if (t >= L.groomAt) { if (Math.random() < B.groom.idleP) L.seq.push({ kind: 'groom', u: 0, side: Math.random() < 0.5 ? 1 : -1 }); L.groomAt = t + rand(B.groom.idleGap[0], B.groom.idleGap[1]); }
+  }
   // 寝返り（寝ているときだけ）
   if (sleeping && !L.seq.length && t >= L.rollAt) { L.seq.push({ kind: 'roll', u: 0 }); L.rollAt = t + rand(B.rollGap[0], B.rollGap[1]); }
 
@@ -2316,7 +2335,10 @@ function dragonLife(t, dt, D) {
     let best = L.mode;
     Object.keys(u).forEach((k) => { if (u[k] > u[best]) best = k; });
     if (best !== L.mode) {
-      if (L.mode === 'sleep') L.seq = [{ kind: 'stretch', u: 0 }, { kind: 'yawn', u: 0 }];   // 寝起き：伸び → あくび
+      if (L.mode === 'sleep') {
+        L.seq = [{ kind: 'stretch', u: 0 }, { kind: 'yawn', u: 0 }];   // 寝起き：伸び → あくび
+        if (Math.random() < B.groom.afterWake) L.seq.push({ kind: 'groom', u: 0, side: Math.random() < 0.5 ? 1 : -1 });   // v50：起きたら毛づくろい
+      }
       else if (best === 'sleep') L.seq = [{ kind: 'yawn', u: 0 }];                            // 寝る前：あくび
       L.mode = best;
       L.since = t;
@@ -2350,9 +2372,26 @@ function dragonLife(t, dt, D) {
     } else if (S.kind === 'stretch') { P.stretch = bump; P.open = 0.5 * bump; P.pitch += 0.35 * bump; }
     else if (S.kind === 'yawn') { P.yawn = bump; P.open = Math.min(P.open, 1 - 0.7 * bump); P.pitch += 0.35 * bump; }
     else if (S.kind === 'peek') { P.open = 0.9; P.pitch = 0.25 * bump; }
+    else if (S.kind === 'groom') {
+      // 首を脇腹へ回して下げ、小さく速くなめる（はじめと終わりはなめらかに）
+      const g = B.groom, e = Math.min(1, f / 0.15, (1 - f) / 0.15);
+      const w = e * e * (3 - 2 * e);
+      P.yaw = (S.side || 1) * g.yaw * w;
+      P.pitch = g.pitch * w;
+      P.lick = Math.sin(S.u * g.hz * Math.PI * 2) * g.lick * w;   // なめる小さな上下は、なめらかにする前に足す（速いので消えないように）
+      P.open = 1 - 0.6 * w;   // 目を細める
+    }
     if (f >= 1) L.seq.shift();
   }
   if (L.peekEye > 0) { L.peekEye -= dt; P.open = Math.max(P.open, 0.45 * Math.min(1, L.peekEye)); }
+  if (L.orient) {
+    // v50：音の方へ。速く向いて（turn）、見て（hold）、ゆっくり戻る（back）
+    const O = B.orient, q = L.orient;
+    q.u += dt;
+    const k = q.u < O.turn ? q.u / O.turn : q.u < O.turn + O.hold ? 1 : 1 - (q.u - O.turn - O.hold) / O.back;
+    if (k <= 0 && q.u > O.turn) L.orient = null;
+    else { const w = Math.max(0, Math.min(1, k)); P.yaw = P.yaw * (1 - w) + q.yaw * w; P.open = Math.max(P.open, w); }
+  }
   if (L.hop >= 0) { L.hop += dt; P.pitch += Math.sin(Math.min(1, L.hop / 0.6) * Math.PI) * 0.3; if (L.hop >= 0.6) L.hop = -1; }
   P.flick = L.flick >= 0 ? Math.sin(Math.min(1, L.flick / B.tail.flickSec) * Math.PI * 2) : 0;
   if (L.flick >= 0) { L.flick += dt; if (L.flick >= B.tail.flickSec) L.flick = -1; }
@@ -2388,7 +2427,7 @@ function animateDragon(t, dt) {
     // 取り込んだドラゴン：寝る（寒い＝きつく丸くなる curl・暖かい＝ゆるく sleep）・起きている（idle）
     dragonModelPlay(P.sleeping && P.stretch === 0 && P.yawn === 0 ? (P.cold >= B.coldCurl ? 'curl' : 'sleep') : 'idle', dt);
     D.glb.holder.rotation.y = Math.PI / 2 + sm.yaw * 0.6;
-    dragonBones(D, { breath: br, open: sm.open, pitch: sm.pitch, yaw: sm.yaw * 0.4, tail: sway, stretch: P.stretch, yawn: P.yawn });
+    dragonBones(D, { breath: br, open: sm.open, pitch: sm.pitch + (P.lick || 0), yaw: sm.yaw * 0.4, tail: sway, stretch: P.stretch, yawn: P.yawn });
     return;
   }
   // 仮のドラゴン（形が取り込まれていないとき）
