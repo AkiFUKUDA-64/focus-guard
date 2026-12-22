@@ -274,6 +274,10 @@ export const RELAX = {
 };
 
 // v48：書く作業の置き場所（キャラの枠：+X が左・+Z が前。m）。机の手前の端は 約0.33m、奥の端は 約0.76m
+// v43・v51：羊皮紙の字の行（絵は 256 × 336。行の高さ・書き出し・行の長さ）。上の行から下へ、左から右へ書く
+const INK = { rows: 14, top: 26, gap: 21, left: 22 };
+function inkRowY(i) { return INK.top + i * INK.gap; }
+function inkRowEnd(i, f, w) { return INK.left + (w - 52) * (0.55 + ((i * 37) % 10) / 22) * f; }
 const WRITE = {
   paper: [0.05, 0.53],     // 紙の真ん中（利き手の側へ 5cm）。紙の奥行き 0.34m → 手前の端 0.36m（机の端より 3cm 内側）
   tip: [0.02, 0.1],        // ペン先：紙の真ん中から 利き手の側へ・手前へ（紙の手前寄りに書く。肘が 90°より少し開く所）
@@ -714,7 +718,10 @@ function writeOnPaper(p, t, ctx) {
   if (!ctx || !ctx.ik || !ctx.body || typeof ctx.deskTop !== 'number') return p;
   const sd = LEFT_HANDED ? 1 : -1, W = WRITE, desk = ctx.deskTop;
   const cx = W.paper[0] * sd, cz = W.paper[1];
-  const tip = [cx + W.tip[0] * sd + Math.sin(t * 4.6) * W.scrib[0], desk, cz - W.tip[1] + Math.sin(t * 9.2) * W.scrib[1]];
+  // v51：ペン先は、いま書いている行の終わりへ（上の行から下へ、行の中は左から右へ進む）。分からないときは紙の手前寄り
+  const at = ctx.inkTip;
+  const tip = at ? [at.x + Math.sin(t * 4.6) * W.scrib[0] * 0.5, desk, at.z + Math.sin(t * 9.2) * W.scrib[1] * 0.5]
+    : [cx + W.tip[0] * sd + Math.sin(t * 4.6) * W.scrib[0], desk, cz - W.tip[1] + Math.sin(t * 9.2) * W.scrib[1]];
   const wrist = [tip[0] + W.wrist[0] * sd, desk + W.wrist[1], tip[2] + W.wrist[2]];
   const hold = [cx + W.hold[0] * sd, desk + W.hold[1], cz + W.hold[2]];
   const pen = ctx.ik(LEFT_HANDED ? 'left' : 'right', wrist, [sd * W.poleOut, -1, -0.1]);
@@ -1120,11 +1127,11 @@ export function createMotion(env) {
     g.strokeStyle = 'rgba(28,20,16,0.8)';
     g.lineWidth = 1.1;
     g.lineCap = 'round';
-    const rows = 14, filled = q * rows;
+    const rows = INK.rows, filled = q * rows;
     for (let i = 0; i < rows; i++) {
       const f = Math.max(0, Math.min(1, filled - i));
       if (f <= 0) break;
-      const y0 = 26 + i * 21, end = 22 + (w - 52) * (0.55 + ((i * 37) % 10) / 22) * f;
+      const y0 = inkRowY(i), end = inkRowEnd(i, f, w);
       let x = 22, word = 0;
       g.beginPath();
       g.moveTo(x, y0);
@@ -1140,7 +1147,19 @@ export function createMotion(env) {
   }
   drawInk(null);
   const ink = mesh(new T.PlaneGeometry(0.24, 0.32), new T.MeshBasicMaterial({ map: inkTex, transparent: true, depthWrite: false }), 0, 0, 0.001);
+  // v51：本人「文字書く時上から下だろ」。紙を横に寝かせたとき、絵の上（1行目）が書く人の手前・行の書き出しが右に来ていて、
+  //   書く人から見て下の行から上へ・右から左へ増えていた。紙の中で半回転して、1行目を奥（書く人から見て上）・書き出しを左にする
+  ink.rotation.z = Math.PI;
   paper.add(ink);
+  // v51：いま書いている所（いちばん新しい字の終わり）を、キャラの枠の座標で。羽根ペンの先をそこへ運ぶ（writeOnPaper）
+  M.inkTip = (progress) => {
+    if (progress == null || !write.visible) return null;
+    const rows = INK.rows, filled = Math.max(0, Math.min(rows - 0.001, progress * rows));
+    const i = Math.floor(filled), px = inkRowEnd(i, Math.max(0.05, filled - i), 256), py = inkRowY(i);
+    const v = new T.Vector3((px / 256 - 0.5) * 0.24, (0.5 - py / 336) * 0.32, 0);
+    ink.updateWorldMatrix(true, false);
+    return frame.worldToLocal(ink.localToWorld(v));
+  };
   const well = new T.Group();
   // インク壺は利き手の側。v45：(±0.2, 0.3) ではカメラと手のあいだに来て手が隠れた。紙の向こう側（体から遠い方）へ
   well.position.set(LEFT_HANDED ? 0.24 : -0.24, LAYOUT.deskTop, 0.62);
@@ -1721,6 +1740,7 @@ export function createMotion(env) {
     if (!M.rig) return;
     ctx = Object.assign({}, ctx, { ik: ik, ikFix: ikFix, body: bodyNow(), deskTop: LAYOUT.deskTop });   // v47・v50 ikFix
     if (d.phase === 'bedtime') { ctx.ikBody = ikBody; ctx.headBody = headBody(); }   // v51：ベッドで本を両手で持つ
+    ctx.inkTip = M.inkTip ? M.inkTip(M.progress) : null;   // v51：羽根ペンの先を、いま書いている所へ
     const phase = d.phase || 'free';
     const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
     M.phase = phase;

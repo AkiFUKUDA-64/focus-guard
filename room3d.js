@@ -1502,6 +1502,7 @@ function placeDragon(at) {
   const D = R.parts.dragon;
   if (!D) return;
   D.at = at;
+  D.mv = { spot: 'cushion', trip: null, ph: 0, roll: 0 };   // v51：場面が変わったらクッションへ戻す
   if (at === 'bed') {
     D.group.rotation.set(0, -0.5, 0);
     fitBedding(1);
@@ -2382,7 +2383,8 @@ function dragonLife(t, dt, D) {
   D.lastWant = want || null;
 
   // 決め直す（一発の動きの途中と、最短の秒が過ぎていないときはしない）
-  if (!want && !L.seq.length && t >= L.decideAt && t - L.since >= B.minSec[L.mode]) {
+  const mv = D.mv || (D.mv = { spot: 'cushion', trip: null, ph: 0, roll: 0 });
+  if (!want && !L.seq.length && !mv.trip && t >= L.decideAt && t - L.since >= B.minSec[L.mode]) {
     L.decideAt = t + B.decideEvery;
     const u = {
       sleep: n.sleepy + (R.tod === 'night' ? B.nightSleepy : 0) + cold * 0.1,
@@ -2404,10 +2406,17 @@ function dragonLife(t, dt, D) {
     }
   }
 
+  // v51：寄り添うときは腕の横まで歩いて行き、終わったら戻る（道が見つからなければ、クッションの上で寄り添う＝前のまま）
+  if (!mv.trip && R.charAt === 'desk') {
+    if (L.mode === 'snuggle' && mv.spot === 'cushion' && !mv.tried) { mv.trip = dragonTrip(D, 'arm'); mv.tried = true; if (mv.trip) mv.roll = mv.trip.end.roll; }
+    else if (L.mode !== 'snuggle' && mv.spot === 'arm') mv.trip = dragonTrip(D, 'cushion');
+    if (L.mode !== 'snuggle') mv.tried = false;
+  }
   // 姿勢の目標
   const P = { open: sleeping ? 0 : 1, pitch: 0, yaw: 0, roll: D.rolled ? 0.5 : 0, lean: 0, stretch: 0, yawn: 0, sleeping: sleeping, cold: cold };
   if (L.mode === 'snuggle') { P.open = 0.35; P.pitch = -0.2; }
-  if (L.mode === 'peek' || L.mode === 'watch' || L.mode === 'snuggle') {
+  if (mv.trip) { P.open = 1; P.pitch = 0; P.sleeping = false; }
+  if (!mv.trip && (L.mode === 'peek' || L.mode === 'watch' || L.mode === 'snuggle')) {
     // 手元（peek・watch）・キャラの体（snuggle：寄り添う）の方へ向く。頭は少し遅れて追いつく
     const T = R.T;
     const cp = LAYOUT.charPos;
@@ -2458,6 +2467,251 @@ function dragonLife(t, dt, D) {
   return P;
 }
 
+// ---------- v51：ドラゴンが歩く・跳ぶ（指示文の残り 5・9） ----------
+// 寄り添うとき（snuggle）は、クッションから跳び降りて、机の小物を避けて歩き、キャラの右の前腕（書かない方の手）の横に
+// 体を寄せて横になる（脇腹を腕にふれさせ、体を腕の方へ少し傾ける）。寄り添い終わると歩いて戻り、クッションへ跳び乗る。
+// 数は猫を手本にする（体長 約20cm の子猫〜小さな猫）：
+//   ・歩き方は「外側の順のなみ足」（猫・犬のゆっくり歩き。左後ろ→左前→右後ろ→右前を 1/4 ずつずらす。いつも3本は地面）
+//   ・ゆっくり歩く速さ 約0.1 m/s・一歩の回数 約1.6 回/秒（小さな猫のゆっくり歩き）。体は一歩ごとに小さく上下
+//   ・跳ぶ前に「溜め」（体を沈めて、着く所へ頭を向ける 約0.35秒）→ 跳ぶ（約0.3秒・放物線）→ 着地は前足から（頭が下がり、
+//     体を沈めて衝撃を受け、戻る 約0.25秒）。跳び乗る（登る）ときは溜めを長く・高く
+//   ・避けるとき：机の板の上だけを、小物・カップ・タイマー・キャラの腕から体の半径＋1cm 離れて通る（2cm のます目で道を探す）
+const DRAGON_MOVE = {
+  speed: 0.1, stepHz: 1.6, legSwing: 0.5, legAxis: 'z', bob: 0.004, turnRate: 3.0,
+  legPhase: { 'leg_h.L': 0, 'leg_f.L': 0.25, 'leg_h.R': 0.5, 'leg_f.R': 0.75 },
+  hop: { crouch: 0.35, crouchUp: 0.5, flight: 0.3, land: 0.25, apex: 0.06, apexUp: 0.1, sink: 0.02 },
+  radius: 0.075, grid: 0.02, margin: 0.01,
+  standY: 0.012,                 // 机の上で立つときの体の原点の高さ（クッションでは CUSHION_FIT.nest）
+  outFrom: 0.23,                 // クッションのまん中から、降りる・乗る所まで
+  arm: { along: 0.45, gap: 0.115, roll: 0.22 }   // 前腕の肘→手首の 45% の所の横・腕の芯から体の芯まで・腕の方へ傾ける
+};
+
+function dragonHome() {
+  const [x, z] = charLocal(place().cushion[0], place().cushion[2]);
+  return { x: x, z: z, y: LAYOUT.deskTop + CUSHION_FIT.nest, yaw: LAYOUT.charYaw + 1.9 };
+}
+
+// 避ける物（世界の xz の箱）。体の半径＋すきまだけ広げる
+function dragonObstacles(skipCushion) {
+  const T = R.T, M = DRAGON_MOVE, pad = M.radius + M.margin;
+  const out = [];
+  const box = (o) => {
+    if (!o || !shownInWorld(o)) return;
+    o.updateWorldMatrix(true, true);
+    const b = new T.Box3().setFromObject(o);
+    if (b.isEmpty() || b.max.y < LAYOUT.deskTop - 0.02 || b.min.y > LAYOUT.deskTop + 0.3) return;
+    out.push([b.min.x - pad, b.max.x + pad, b.min.z - pad, b.max.z + pad]);
+  };
+  if (!skipCushion) box(R.parts.cushionGroup);
+  box(R.parts.gogglesGroup);
+  box(R.parts.lampGroup);
+  (R.parts.deskProps || []).forEach(box);
+  (R.parts.timers || []).forEach((tm) => { if (tm.group.visible) box(tm.glb || tm.base[0]); });
+  (R.motion && R.motion.groundProps ? R.motion.groundProps() : []).forEach((g) => box(g.o || g));
+  // キャラの前腕（肘→手首）を、太さ 4cm の棒として
+  ['left', 'right'].forEach((side) => {
+    const e = charBone(side + 'LowerArm'), h = charBone(side + 'Hand');
+    if (!e || !h) return;
+    for (let i = 0; i <= 4; i++) {
+      const p = e.clone().lerp(h, i / 4);
+      if (p.y > LAYOUT.deskTop + 0.15) continue;
+      out.push([p.x - 0.04 - pad, p.x + 0.04 + pad, p.z - 0.04 - pad, p.z + 0.04 + pad]);
+    }
+  });
+  return out;
+}
+
+function charBone(name) {
+  const b = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode(name) : (R.phRig && R.phRig.bone(name));
+  return b ? b.getWorldPosition(new R.T.Vector3()) : null;
+}
+
+// 机の板の上の道（2cm のます目・8方向の A*）。返すのは曲がり角だけの点の列 [[x, z], ...]
+function dragonPath(from, to, obs) {
+  const M = DRAGON_MOVE, g = M.grid, pad = M.radius + 0.005;
+  const rects = [LAYOUT.ldesk.long, LAYOUT.ldesk.narrow].map(([x0, x1, z0, z1]) => [x0 + pad, x1 - pad, z0 + pad, z1 - pad]);
+  const x0 = Math.min(...rects.map((r) => r[0])), x1 = Math.max(...rects.map((r) => r[1]));
+  const z0 = Math.min(...rects.map((r) => r[2])), z1 = Math.max(...rects.map((r) => r[3]));
+  const W = Math.ceil((x1 - x0) / g) + 1, H = Math.ceil((z1 - z0) / g) + 1;
+  const inR = (x, z, r) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
+  const free = (x, z) => rects.some((r) => inR(x, z, r)) && !obs.some((r) => inR(x, z, r));
+  const cell = (x, z) => [Math.round((x - x0) / g), Math.round((z - z0) / g)];
+  const pos = (i, j) => [x0 + i * g, z0 + j * g];
+  const ok = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const [x, z] = pos(i, j); ok[j * W + i] = free(x, z) ? 1 : 0; }
+  const near = (c) => {   // ふさがっていれば、いちばん近い空いたます目
+    if (c[0] >= 0 && c[0] < W && c[1] >= 0 && c[1] < H && ok[c[1] * W + c[0]]) return c;
+    for (let r = 1; r < 20; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const i = c[0] + di, j = c[1] + dj;
+      if (i >= 0 && i < W && j >= 0 && j < H && ok[j * W + i]) return [i, j];
+    }
+    return null;
+  };
+  const s = near(cell(from[0], from[1])), e = near(cell(to[0], to[1]));
+  if (!s || !e) return null;
+  const key = (c) => c[1] * W + c[0];
+  const gS = new Float32Array(W * H).fill(Infinity), prev = new Int32Array(W * H).fill(-1), done = new Uint8Array(W * H);
+  gS[key(s)] = 0;
+  const open = [[Math.hypot(e[0] - s[0], e[1] - s[1]), key(s)]];
+  while (open.length) {
+    let bi = 0;
+    for (let k = 1; k < open.length; k++) if (open[k][0] < open[bi][0]) bi = k;
+    const cur = open.splice(bi, 1)[0][1];
+    if (done[cur]) continue;
+    done[cur] = 1;
+    if (cur === key(e)) break;
+    const ci = cur % W, cj = (cur - ci) / W;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const i = ci + di, j = cj + dj;
+      if (i < 0 || i >= W || j < 0 || j >= H || !ok[j * W + i]) continue;
+      const n = j * W + i, gv = gS[cur] + Math.hypot(di, dj);
+      if (gv < gS[n]) { gS[n] = gv; prev[n] = cur; open.push([gv + Math.hypot(e[0] - i, e[1] - j), n]); }
+    }
+  }
+  if (!done[key(e)]) return null;
+  const cells = [];
+  for (let k = key(e); k >= 0; k = prev[k]) cells.unshift([k % W, (k - (k % W)) / W]);
+  // 見通せる点は飛ばす（糸を引くように）
+  const see = (a, b) => {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2);
+    for (let k = 0; k <= n; k++) { const i = Math.round(a[0] + (b[0] - a[0]) * k / n), j = Math.round(a[1] + (b[1] - a[1]) * k / n); if (!ok[j * W + i]) return false; }
+    return true;
+  };
+  const pts = [cells[0]];
+  let a = 0;
+  while (a < cells.length - 1) {
+    let b = cells.length - 1;
+    while (b > a + 1 && !see(cells[a], cells[b])) b--;
+    pts.push(cells[b]);
+    a = b;
+  }
+  return pts.map((c) => pos(c[0], c[1]));
+}
+
+// 寄り添う所：キャラの右の前腕の横（体の外側）。向きは前腕にそろえて頭を手の方へ。roll は腕の方へ傾ける向き
+function dragonArmSpot() {
+  const A = DRAGON_MOVE.arm;
+  const e = charBone('rightLowerArm'), h = charBone('rightHand');
+  if (!e || !h) return null;
+  const m = e.clone().lerp(h, A.along);
+  const d = h.clone().sub(e).setY(0).normalize();
+  let n = new R.T.Vector3(-d.z, 0, d.x);
+  const c = LAYOUT.charPos;
+  if (n.x * (m.x - c[0]) + n.z * (m.z - c[2]) < 0) n.negate();
+  const yaw = Math.atan2(-d.z, d.x);
+  // ドラゴンの右（体の前 +X・上 +Y のとき +Z）が腕の方なら、右へ傾ける
+  const right = new R.T.Vector3(0, 0, 1).applyAxisAngle(new R.T.Vector3(0, 1, 0), yaw);
+  const side = right.dot(n) < 0 ? 1 : -1;
+  return { x: m.x + n.x * A.gap, z: m.z + n.z * A.gap, y: LAYOUT.deskTop + DRAGON_MOVE.standY, yaw: yaw, roll: side * A.roll };
+}
+
+// 道のりを作る（cushion → arm：跳び降りて歩く ／ arm → cushion：歩いて跳び乗る）
+function dragonTrip(D, to) {
+  const M = DRAGON_MOVE, H = dragonHome(), y = LAYOUT.deskTop + M.standY;
+  const p = D.group.position;
+  const obs = dragonObstacles(true);
+  if (to === 'arm') {
+    const S = dragonArmSpot();
+    if (!S) return null;
+    const dir = Math.atan2(S.z - H.z, S.x - H.x);
+    const out = [H.x + Math.cos(dir) * M.outFrom, H.z + Math.sin(dir) * M.outFrom];
+    const path = dragonPath(out, [S.x, S.z], obs.concat([dragonCushionBox()]));
+    if (!path) return null;
+    return { to: 'arm', end: S, steps: [{ k: 'hop', from: p.clone(), to: new R.T.Vector3(out[0], y, out[1]), u: 0, up: false }, { k: 'walk', pts: path, i: 0 }, { k: 'turn', yaw: S.yaw }, { k: 'lie', u: 0 }] };
+  }
+  const dir = Math.atan2(p.z - H.z, p.x - H.x);
+  const out = [H.x + Math.cos(dir) * M.outFrom, H.z + Math.sin(dir) * M.outFrom];
+  const path = dragonPath([p.x, p.z], out, obs.concat([dragonCushionBox()]));
+  const steps = [{ k: 'rise', u: 0 }];
+  if (path) steps.push({ k: 'walk', pts: path, i: 0 });
+  steps.push({ k: 'hop', from: null, to: new R.T.Vector3(H.x, H.y, H.z), u: 0, up: true }, { k: 'turn', yaw: H.yaw });
+  return { to: 'cushion', end: H, steps: steps };
+}
+
+function dragonCushionBox() {
+  const H = dragonHome(), r = 0.143 + DRAGON_MOVE.radius;
+  return [H.x - r, H.x + r, H.z - r, H.z + r];
+}
+
+function angleTo(a, b, max) {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + Math.max(-max, Math.min(max, d));
+}
+
+// 毎コマ：道のりを進める。返すのは体の形（脚の振り・体の沈み・前後の傾き・翼）と、終わったか
+function dragonMoveStep(D, dt) {
+  const M = DRAGON_MOVE, tr = D.mv.trip, st = tr.steps[0];
+  const g = D.group, pose = { gait: -1, sink: 0, pitch: 0, roll: 0, wing: 0, lie: 0, reach: 0 };
+  if (!st) { D.mv.spot = tr.to; D.mv.trip = null; return pose; }
+  const yawNow = g.rotation.y;
+  if (st.k === 'hop') {
+    if (!st.from) st.from = g.position.clone();
+    const up = st.up, c = up ? M.hop.crouchUp : M.hop.crouch, f0 = M.hop.flight, l0 = M.hop.land;
+    st.u += dt;
+    const dir = Math.atan2(-(st.to.z - st.from.z), st.to.x - st.from.x);
+    if (st.u < c) {
+      // 溜め：着く所へ向いて、体を沈める
+      g.rotation.y = angleTo(yawNow, dir, M.turnRate * dt * 1.5);
+      const e = Math.sin(Math.min(1, st.u / c) * Math.PI / 2);
+      pose.sink = -M.hop.sink * e;
+      pose.pitch = (up ? 0.18 : -0.12) * e;   // 跳び乗るときは頭を上へ・降りるときは下へ
+    } else if (st.u < c + f0) {
+      const f = (st.u - c) / f0;
+      const apex = up ? M.hop.apexUp : M.hop.apex;
+      g.position.lerpVectors(st.from, st.to, f);
+      g.position.y += apex * 4 * f * (1 - f);
+      pose.pitch = (up ? 0.25 : -0.05) * (1 - f) - 0.2 * f;   // 空中で前足を着く方へ
+      pose.reach = 1;
+      pose.wing = 0.35 * Math.sin(f * Math.PI);   // 翼を少し開いて釣り合いをとる
+    } else if (st.u < c + f0 + l0) {
+      g.position.copy(st.to);
+      const f = (st.u - c - f0) / l0;
+      const k = Math.sin(f * Math.PI);
+      pose.sink = -M.hop.sink * 0.8 * k;   // 前足から着いて、沈んで受ける
+      pose.pitch = -0.2 * (1 - f);
+    } else tr.steps.shift();
+    return pose;
+  }
+  if (st.k === 'walk') {
+    const tgt = st.pts[Math.min(st.i, st.pts.length - 1)];
+    const dx = tgt[0] - g.position.x, dz = tgt[1] - g.position.z, dist = Math.hypot(dx, dz);
+    if (dist < 0.01) { st.i++; if (st.i >= st.pts.length) tr.steps.shift(); return pose; }
+    const dir = Math.atan2(-dz, dx);
+    g.rotation.y = angleTo(yawNow, dir, M.turnRate * dt);
+    // 向きが合うまでは、その場で足踏みしながら回る（大きく外れているときは進まない）
+    let d = dir - g.rotation.y; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+    const go = Math.max(0, Math.cos(d)) * M.speed * dt;
+    const step = Math.min(dist, go);
+    g.position.x += dx / dist * step;
+    g.position.z += dz / dist * step;
+    g.position.y = LAYOUT.deskTop + M.standY;
+    D.mv.ph = (D.mv.ph + dt * M.stepHz) % 1;
+    pose.gait = D.mv.ph;
+    return pose;
+  }
+  if (st.k === 'turn') {
+    g.rotation.y = angleTo(yawNow, st.yaw, M.turnRate * dt);
+    D.mv.ph = (D.mv.ph + dt * M.stepHz) % 1;
+    pose.gait = D.mv.ph;
+    let d = st.yaw - g.rotation.y; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+    if (Math.abs(d) < 0.02) { g.rotation.y = st.yaw; tr.steps.shift(); }
+    return pose;
+  }
+  if (st.k === 'lie' || st.k === 'rise') {
+    // 腕の横で横になる（lie）・起き上がる（rise）。0.8秒
+    st.u += dt;
+    const f = Math.min(1, st.u / 0.8), e = f * f * (3 - 2 * f);
+    pose.lie = st.k === 'lie' ? e : 1 - e;
+    if (f >= 1) tr.steps.shift();
+    return pose;
+  }
+  tr.steps.shift();
+  return pose;
+}
+
 // 丸くなって寝る（awake 0）↔ 起きて伸び（awake 1・stretch で体と翼をのばす）
 function animateDragon(t, dt) {
   const D = R.parts.dragon;
@@ -2481,12 +2735,18 @@ function animateDragon(t, dt) {
   ['open', 'pitch', 'yaw', 'lean'].forEach((key) => { sm[key] += (P[key] - sm[key]) * k; });
   const br = dragonBreath(t, dt, D, P.sleeping);
   const tl = B.tail, sway = Math.sin(t * Math.PI * 2 * (P.sleeping ? tl.hzSleep : tl.hzAwake)) * (P.sleeping ? tl.ampSleep : tl.ampAwake) + P.flick * tl.flickAmp;
-  D.body.rotation.set(P.roll, 0, sm.lean * 0.22);
+  // v51：歩く・跳ぶ・腕の横で横になる（DRAGON_MOVE）
+  const mv = D.at === 'desk' && D.mv ? D.mv : null;
+  const mp = mv && mv.trip ? dragonMoveStep(D, dt) : { gait: -1, sink: 0, pitch: 0, wing: 0, reach: 0, lie: mv && mv.spot === 'arm' ? 1 : 0 };
+  const bob = mp.gait >= 0 ? Math.cos(mp.gait * Math.PI * 4) * DRAGON_MOVE.bob : 0;
+  D.body.rotation.set(P.roll + mp.lie * (mv ? mv.roll : 0), 0, sm.lean * 0.22 + mp.pitch);
+  D.body.position.y = mp.sink + bob;
   if (D.glb) {
-    // 取り込んだドラゴン：寝る（寒い＝きつく丸くなる curl・暖かい＝ゆるく sleep）・起きている（idle）
-    dragonModelPlay(P.sleeping && P.stretch === 0 && P.yawn === 0 ? (P.cold >= B.coldCurl ? 'curl' : 'sleep') : 'idle', dt);
+    // 取り込んだドラゴン：寝る（寒い＝きつく丸くなる curl・暖かい＝ゆるく sleep）・起きている（idle）。v51：腕の横では横になる（sleep の形で目は半分）
+    const lying = mp.lie > 0.5;
+    dragonModelPlay(lying ? 'sleep' : mv && mv.trip ? 'idle' : P.sleeping && P.stretch === 0 && P.yawn === 0 ? (P.cold >= B.coldCurl ? 'curl' : 'sleep') : 'idle', dt);
     D.glb.holder.rotation.y = Math.PI / 2 + sm.yaw * 0.6;
-    dragonBones(D, { breath: br, open: sm.open, pitch: sm.pitch + (P.lick || 0), yaw: sm.yaw * 0.4, tail: sway, stretch: P.stretch, yawn: P.yawn });
+    dragonBones(D, { breath: br, open: sm.open, pitch: sm.pitch + (P.lick || 0), yaw: sm.yaw * 0.4, tail: sway, stretch: P.stretch, yawn: P.yawn, gait: mp.gait, reach: mp.reach, wing: mp.wing });
     return;
   }
   // 仮のドラゴン（形が取り込まれていないとき）
@@ -2504,7 +2764,7 @@ function dragonBones(D, p) {
   const G = D.glb, T = R.T;
   if (!G.bones) {
     G.bones = {};
-    G.holder.traverse((o) => { if (o.isBone || o.type === 'Object3D' || o.isObject3D) { if (['head', 'chest', 'tail1', 'tail2', 'tail3', 'wing.L', 'wing.R', 'eye.L', 'eye.R'].includes(o.name)) G.bones[o.name] = o; } });
+    G.holder.traverse((o) => { if (o.isBone || o.type === 'Object3D' || o.isObject3D) { if (['head', 'chest', 'tail1', 'tail2', 'tail3', 'wing.L', 'wing.R', 'eye.L', 'eye.R', 'leg_f.L', 'leg_f.R', 'leg_h.L', 'leg_h.R'].includes(o.name)) G.bones[o.name] = o; } });
   }
   const b = G.bones;
   const q = new T.Quaternion(), e = new T.Euler();
@@ -2522,7 +2782,16 @@ function dragonBones(D, p) {
   if (b.chest) b.chest.scale.set(1 + p.breath, 1 + p.breath, 1 + p.breath * 1.25);
   add('head', -(p.pitch + p.stretch * 0.3 + p.yawn * 0.2), p.yaw, 0);
   ['tail1', 'tail2', 'tail3'].forEach((nm, i) => add(nm, 0, 0, p.tail * (0.5 + i * 0.25)));
-  ['wing.L', 'wing.R'].forEach((nm, i) => add(nm, 0, 0, (i ? 1 : -1) * Math.max(0, p.stretch) * 0.7));
+  ['wing.L', 'wing.R'].forEach((nm, i) => add(nm, 0, 0, (i ? 1 : -1) * (Math.max(0, p.stretch) * 0.7 + (p.wing || 0))));
+  // v51：脚。歩くときは外側の順のなみ足（DRAGON_MOVE.legPhase）。跳んでいるあいだは前足を前へ・後ろ足を後ろへのばす
+  const MV = DRAGON_MOVE;
+  Object.keys(MV.legPhase).forEach((nm) => {
+    let a = 0;
+    if (p.gait >= 0) a = Math.sin((p.gait - MV.legPhase[nm]) * Math.PI * 2) * MV.legSwing;
+    if (p.reach) a += (nm.indexOf('leg_f') === 0 ? 0.45 : -0.35) * p.reach;
+    if (!a) { if (b[nm] && G.base[nm]) add(nm, 0, 0, 0); return; }
+    add(nm, MV.legAxis === 'x' ? a : 0, MV.legAxis === 'y' ? a : 0, MV.legAxis === 'z' ? a : 0);
+  });
   ['eye.L', 'eye.R'].forEach((nm) => { if (b[nm]) b[nm].scale.z = 0.3 + 0.7 * Math.max(0, Math.min(1, p.open)); });
 }
 
@@ -3938,6 +4207,7 @@ window.FGRoom = {
   hasVrm: () => Boolean(R.vrm),
   // 確かめる用
   // v44：確認用（カメラと小物の置き場所をその場で変えて試す）
+  _dragonMove: DRAGON_MOVE,   // v51：確かめる用（歩き方の数）
   _tune: (c) => { if (c.cam) Object.assign(CAM, c.cam); if (c.portrait) Object.assign(PLACE.portrait, c.portrait); if (c.landscape) Object.assign(PLACE.landscape, c.landscape); if (c.bed) { if (c.bed.portrait) Object.assign(BEDCAM.portrait, c.bed.portrait); if (c.bed.landscape) Object.assign(BEDCAM.landscape, c.bed.landscape); } R.placeKey = null; resize(); return { cam: CAM, place: PLACE, bed: BEDCAM }; },
   _setSlots: (c) => { const S = R.motion && R.motion._slots; if (S && c) c.forEach((x, i) => Object.assign(S[i], x)); },
   _debug: () => ({ fps: R.fps || 0, frames: R.frames || 0, started: R.started, running: Boolean(R.raf), visible: R.visible, tod: R.tod, vrm: Boolean(R.vrm), placeholder: Boolean(R.placeholder && R.placeholder.root.visible), timerOn: Boolean(R.parts.timer && R.parts.timer.panel.visible), dpr: R.renderer ? R.renderer.getPixelRatio() : 0, quality: R.quality || null, lowAuto: Boolean(R.lowAuto), weather: R.parts.amb44 ? R.parts.amb44.weather : null, motes: Boolean(R.parts.amb44 && R.parts.amb44.motes.visible), halo: Boolean(R.parts.amb44 && R.parts.amb44.halo.visible), dragonIdle: R.parts.dragon && R.parts.dragon.idle ? R.parts.dragon.idle.kind : null, dragonRolled: Boolean(R.parts.dragon && R.parts.dragon.rolled), cam: R.camera ? { pos: R.camera.position.toArray().map((x) => +x.toFixed(3)), fov: +R.camera.fov.toFixed(1), fit: R.fit } : null })
