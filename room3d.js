@@ -206,13 +206,19 @@ const LIFT = {
 // 画面の色（tint・lift）は弱め（tintK は絵の 1/4・lift は 6割。本人の「弱めの色づけ」）。applyGrade の重ね（CSS）で付ける
 // bloom：窓のにじみの強さ。patch：机の日だまりの強さ
 const LIGHT45 = {
-  morning: { sun: [1, 0.86, 0.7], sunI: 2.4, sunY: 1.4, sky: [0.95, 0.92, 1.0], bounce: [0.72, 0.6, 0.72], ambI: 1.2, fillI: 0.35, lampI: 0, rim: [1, 0.8, 0.62], exp: 1.08, lift: [24, 19, 28], tint: [1.05, 0.96, 0.86], tintK: 0.12, bloom: 0.4, patch: 0.6 },
-  day:     { sun: [1, 0.98, 0.94], sunI: 2.8, sunY: 3.2, sky: [0.82, 0.9, 1.0], bounce: [0.5, 0.52, 0.8], ambI: 1.3, fillI: 0.4, lampI: 0, rim: [0.85, 0.95, 1.0], exp: 1.08, lift: [20, 22, 43], tint: [1, 1, 1], tintK: 0, bloom: 0.35, patch: 1 },
+  // v50：色温度（指示文 8節 時間生物学＋照明）。朝〜昼は 4000〜5000K（朝 約4000K＝[1, 0.9, 0.78]・昼 約5000K＝[1, 0.95, 0.89]。前は朝 約3500K・昼 約6000K）、
+  //   夕方は暖色、22時より後は窓の光をほぼ落としてランプだけ（late）。時間帯が変わるときは LIGHT_FADE 秒かけて混ぜる（二つの明るさをぱっと切り替えない）
+  morning: { sun: [1, 0.9, 0.78], sunI: 2.4, sunY: 1.4, sky: [0.95, 0.92, 1.0], bounce: [0.72, 0.6, 0.72], ambI: 1.2, fillI: 0.35, lampI: 0, rim: [1, 0.8, 0.62], exp: 1.08, lift: [24, 19, 28], tint: [1.05, 0.96, 0.86], tintK: 0.12, bloom: 0.4, patch: 0.6 },
+  day:     { sun: [1, 0.95, 0.89], sunI: 2.8, sunY: 3.2, sky: [0.82, 0.9, 1.0], bounce: [0.5, 0.52, 0.8], ambI: 1.3, fillI: 0.4, lampI: 0, rim: [0.85, 0.95, 1.0], exp: 1.08, lift: [20, 22, 43], tint: [1, 1, 1], tintK: 0, bloom: 0.35, patch: 1 },
   // v45：夕方は見本に寄せて、窓からの光（sunI 2.6→3.3）・部屋の明るさ（ambI 1.0→1.2・exp 1.04→1.12）・にじみ（bloom 0.45→0.6）を上げた
   evening: { sun: [1, 0.52, 0.32], sunI: 3.3, sunY: 1.2, sky: [0.95, 0.55, 0.5], bounce: [0.75, 0.4, 0.45], ambI: 1.2, fillI: 0.35, lampI: 1.0, rim: [1, 0.55, 0.35], exp: 1.12, lift: [30, 11, 24], tint: [1.12, 0.72, 0.62], tintK: 0.175, bloom: 0.6, patch: 0 },
   rain:    { sun: [0.7, 0.78, 0.9], sunI: 0.9, sunY: 3.0, sky: [0.72, 0.78, 0.88], bounce: [0.45, 0.5, 0.62], ambI: 1.15, fillI: 0.3, lampI: 0.9, rim: [0.7, 0.8, 0.95], exp: 1.0, lift: [18, 20, 29], tint: [0.88, 0.93, 1.02], tintK: 0.15, bloom: 0.2, patch: 0 },
-  night:   { sun: [0.5, 0.6, 1.0], sunI: 0.7, sunY: 2.4, sky: [0.38, 0.45, 0.8], bounce: [0.28, 0.28, 0.55], ambI: 0.9, fillI: 0.15, lampI: 1.4, rim: [0.55, 0.7, 1.0], exp: 1.0, lift: [11, 13, 31], tint: [0.62, 0.72, 1.08], tintK: 0.2, bloom: 0.2, patch: 0 }
+  night:   { sun: [0.5, 0.6, 1.0], sunI: 0.7, sunY: 2.4, sky: [0.38, 0.45, 0.8], bounce: [0.28, 0.28, 0.55], ambI: 0.9, fillI: 0.15, lampI: 1.4, rim: [0.55, 0.7, 1.0], exp: 1.0, lift: [11, 13, 31], tint: [0.62, 0.72, 1.08], tintK: 0.2, bloom: 0.2, patch: 0 },
+  // v50：22時より後（5時まで）。月の光と空の光を落とし、ランプを少し強く（部屋の明かりはランプだけ）
+  late:    { sun: [0.45, 0.55, 0.95], sunI: 0.35, sunY: 2.4, sky: [0.34, 0.38, 0.66], bounce: [0.3, 0.24, 0.4], ambI: 0.6, fillI: 0.06, lampI: 1.6, rim: [0.85, 0.62, 0.5], exp: 0.97, lift: [12, 9, 20], tint: [0.8, 0.7, 0.92], tintK: 0.2, bloom: 0.15, patch: 0 }
 };
+const LIGHT_FADE = 120;   // v50：時間帯の光を混ぜる秒
+const LATE_HOUR = 22;     // v50：この時より後は late（ランプだけ）
 const LAMP_WARM = [1.0, 0.72, 0.42];
 
 // ---------- 取り込んだ .vrm の保存（IndexedDB。stage.js の素材とは別の箱） ----------
@@ -838,23 +844,47 @@ function applyTimeOfDay(force) {
   if (!force && tod === R.tod) return;
   R.tod = tod;
   drawWindow(tod);
-  applyLight45(true);
+  applyLight45(force);   // v50：時間帯が変わったときは混ぜる（force＝開いた直後・確認用の切り替えは すぐ）
 }
 
 // v45：いまの光（時間帯と天気。昼間の雨・雪・くもりは rain の光）
 function lightKey() {
   const tod = R.tod || timeOfDay();
-  if (tod === 'night') return 'night';
+  if (tod === 'night') {
+    if (R.preview && R.preview.tod) return 'night';
+    const h = new Date().getHours();
+    return h >= LATE_HOUR || h < 5 ? 'late' : 'night';
+  }
   const wt = R.parts.amb44 ? R.parts.amb44.weather : 'clear';
   if (isRain(wt) || wt === 'snow' || wt === 'cloudy') return 'rain';
   return tod;
 }
 
+// v50：二つの光の表を混ぜる（数は直線で、色も成分ごとに）
+function mixLight(a, b, u) {
+  const o = {};
+  Object.keys(b).forEach((k) => {
+    const x = a[k], y = b[k];
+    o[k] = Array.isArray(y) ? y.map((v, i) => x[i] + (v - x[i]) * u) : x + (y - x) * u;
+  });
+  return o;
+}
 function applyLight45(force) {
   const key = lightKey();
-  if (!force && key === R.lightKey && R.lightVrm === R.vrm) return;
-  const P = LIGHT45[key];
+  const now = performance.now() / 1000;
+  const F = R.lightFade;
+  if (!force && key === R.lightKey && R.lightVrm === R.vrm && !F) return;
+  let P = LIGHT45[key];
+  if (force || !R.light45) R.lightFade = null;
+  else if (key !== R.lightKey) R.lightFade = { from: R.light45, to: P, t0: now };   // 混ぜ始め（いまの光から）
+  if (R.lightFade) {
+    const G = R.lightFade, u = Math.min(1, (now - G.t0) / LIGHT_FADE);
+    if (G.to !== P) { R.lightFade = { from: R.light45, to: P, t0: now }; }
+    P = u >= 1 ? P : mixLight(G.from, G.to, u * u * (3 - 2 * u));
+    if (u >= 1) R.lightFade = null;
+  }
   const C = (a) => new R.T.Color(a[0], a[1], a[2]);
+  const fading = Boolean(R.lightFade);
   R.lightKey = key;
   R.light45 = P;
   R.parts.sun.color.copy(C(P.sun));
@@ -875,7 +905,8 @@ function applyLight45(force) {
   if (R.renderer) R.renderer.toneMappingExposure = 1.05 * P.exp;
   // キャラの縁の光は窓の光の色。影の色は照り返しの色へ少し寄せる（.vrm の MToon だけ）
   R.lightVrm = R.vrm;
-  if (R.vrm) {
+  if (R.vrm && (!fading || !R.lightVrmAt || now - R.lightVrmAt > 2)) {   // v50：混ぜている間は 2 秒ごと
+    R.lightVrmAt = now;
     R.vrm.scene.traverse((o) => {
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       ms.forEach((m) => {
