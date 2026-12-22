@@ -185,6 +185,54 @@ body.fg-room.tab-now.home-live #notice-banner {
   letter-spacing: 0.03em;
 }
 
+/* v51：画面の左上に固定（机でもベッドでも同じ所。本人「場所に関係なく全て左上に」）。
+   文字はそのまま。壁の額の代わりに、同じ色の地（暗い青緑のガラス・走査線）と真鍮のふちを箱そのものに付ける */
+.room-info.pinned {
+  left: calc(var(--safe-l) + 10px);
+  top: calc(var(--safe-t) + 10px);
+  width: 220px;
+  padding: 8px 14px 10px;
+  transform: none;
+  border: 3px solid #b8893a;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(to bottom, rgba(127, 232, 255, 0.07) 0 2px, rgba(0, 0, 0, 0) 2px 4px),
+    rgba(6, 26, 32, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 150, 0.35), inset 0 0 14px rgba(127, 232, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* 切り欠きの分は --safe-l で空けるので、v45.4.1 の文字だけ右へ寄せるのはやめる */
+.room-info.pinned .room-clock {
+  padding-left: 0;
+}
+
+/* スマホの横画面（上下が狭い）は小さめに */
+@media (max-height: 520px) {
+  .room-info.pinned {
+    width: 180px;
+    padding: 6px 10px 8px;
+  }
+  .room-info.pinned .room-date {
+    font-size: 13px;
+  }
+  .room-info.pinned .room-time {
+    font-size: 30px;
+  }
+}
+
+html.fg-rot .room-info.pinned {
+  width: 180px;
+  padding: 6px 10px 8px;
+}
+
+html.fg-rot .room-info.pinned .room-date {
+  font-size: 13px;
+}
+
+html.fg-rot .room-info.pinned .room-time {
+  font-size: 30px;
+}
+
 /* お知らせは額の中に、ホロの文字で（もとの丸い札・ぼかしはやめる） */
 .room-info .home-notes {
   position: static;

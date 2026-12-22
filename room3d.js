@@ -1348,6 +1348,9 @@ function makeInfoFrame(S) {
 
 function buildInfoFrames() {
   R.parts.info = { desk: makeInfoFrame(INFO.desk), bed: makeInfoFrame(INFO.bed), aspect: INFO.aspect };
+  // v51：日付と時刻は画面の左上に固定（本人「場所に関係なく全て左上に」。app.js・room.css の .room-info.pinned）。壁の額は出さない
+  R.parts.info.desk.group.visible = false;
+  R.parts.info.bed.group.visible = false;
 }
 
 // 中の画面の四隅（左上・右上・右下・左下）を、絵の左上からの CSS の px で返す。カメラが移るあいだは null（文字を消す）

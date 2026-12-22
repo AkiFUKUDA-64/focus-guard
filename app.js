@@ -2795,52 +2795,16 @@
   }
 
   // 左上の日付と時刻（ふつうの表示。端末の時刻）
-  // v45：幅 w・高さ h の四角を、画面の上の四隅 q（左上・右上・右下・左下）へ写す CSS の matrix3d
-  function quadMatrix(w, h, q) {
-    const [x0, y0] = q[0], [x1, y1] = q[1], [x2, y2] = q[2], [x3, y3] = q[3];
-    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
-    const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
-    let g = 0, k = 0;
-    const det = dx1 * dy2 - dx2 * dy1;
-    if (Math.abs(dx3) > 1e-6 || Math.abs(dy3) > 1e-6) {
-      g = (dx3 * dy2 - dx2 * dy3) / det;
-      k = (dx1 * dy3 - dx3 * dy1) / det;
-    }
-    const a = (x1 - x0 + g * x1) / w, b = (x3 - x0 + k * x3) / h;
-    const d = (y1 - y0 + g * y1) / w, e = (y3 - y0 + k * y3) / h;
-    const m = [a, d, 0, g / w, b, e, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1];
-    return 'matrix3d(' + m.map((v) => +v.toFixed(8)).join(',') + ')';
-  }
-
-  // v45：左上の額の中のホロ。3D の額（room3d.js）の中の四隅に合わせて貼る。中身の高さが変わったら額の高さも合わせる
+  // v51：日付と時刻（とお知らせ）は、机でもベッドでも画面の左上に固定する（本人「設定とか気持ちとかのボタンと同じような、
+  //   場所に関係なく全て左上に」）。見た目（ホロの文字と真鍮のふち）はそのまま。v45〜v50 の「3D の額の中へ貼る」はやめた
   function bindRoomInfo() {
     const box = $('room-info');
     if (!box) return;
-    const W = 240;
-    let last = null;
-    const apply = (q) => {
-      last = q;
-      if (!q) { box.classList.add('off'); return; }
-      box.style.transform = quadMatrix(W, box.offsetHeight || 1, q.quad);
-      box.classList.remove('off');
-      const bottom = Math.max.apply(null, q.quad.map((p) => p[1]));
-      document.documentElement.style.setProperty('--info-bottom', Math.round(bottom) + 'px');
-    };
-    const hook = () => {
-      if (!window.FGRoom || !window.FGRoom.onInfo) return false;
-      window.FGRoom.onInfo(apply);
-      if (box.offsetHeight) window.FGRoom.setInfoAspect(box.offsetHeight / W);
-      return true;
-    };
-    if (!hook()) window.addEventListener('fgroom-ready', hook, { once: true });
-    if (typeof ResizeObserver === 'function') {
-      new ResizeObserver(() => {
-        const H = box.offsetHeight;
-        if (!H || !window.FGRoom || !window.FGRoom.setInfoAspect) return;
-        window.FGRoom.setInfoAspect(H / W);   // 額がのびると四隅が変わって apply が呼ばれる
-        if (last) apply(last);
-      }).observe(box);
-    }
+    box.classList.add('pinned');
+    box.classList.remove('off');
+    const setBottom = () => document.documentElement.style.setProperty('--info-bottom', Math.round(box.offsetTop + box.offsetHeight) + 'px');
+    setBottom();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(setBottom).observe(box);
   }
 
   function updateRoomClock() {
