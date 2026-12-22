@@ -3555,9 +3555,9 @@ function avoidRects() {
   return out;
 }
 
-function event(name) {
+function event(name, opt) {
   if (!R.motion) return;
-  R.motion.play(name, { forced: true });
+  R.motion.play(name, Object.assign({}, opt || {}, { forced: true }));   // v47：opt.size（完了の喜び方の大きさ）
   if (R.started && !R.raf) frame(performance.now(), true);
 }
 
@@ -3577,6 +3577,7 @@ window.FGRoom = {
   setVisible: setVisible,
   update: update,
   event: event,
+  get PSY() { return R.Mo ? R.Mo.PSY : null; },   // v47 段階E：心理の定数表（app.js が完了の大きさを決めるのに使う）
   // v46 段階2：ほかの動きをしていないときだけ出す動き（あくび・二度見など。出せたら true）
   soft: (name, opt) => {
     const Mm = R.motion && R.motion._M;

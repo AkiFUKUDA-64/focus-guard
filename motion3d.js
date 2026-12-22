@@ -33,7 +33,7 @@ export const ACTIONS = {
   start: 3.6,     // 腕の計器時計をたたく → 光の輪 → 机のタイマー装置へはじく
   done: 3.8,      // 背もたれにもたれて小さくガッツポーズ・手首から星が上がる（仮）
   error: 3.4,     // 首をかしげて頭をかく（仮）
-  glance: 1.6,    // ちらっとこちらを見る（v43：見る長さ・首のかしげ方は毎回少し変わる。glanceKinds）
+  glance: 2.8,    // こちらを見る（v43：見る長さ・首のかしげ方は毎回少し変わる。glanceKinds。v47：1.6 → 2.8 秒＝目が合う 約2秒）
   nod: 1.9,       // v43：開始の光の輪を飛ばしたあと、こちらを見て小さくうなずく
   stretch: 4.8,   // 伸び
   window: 8,      // 窓の外を見る
@@ -95,9 +95,21 @@ export const EYE_GAP = [150, 360];    // ときどき目が合う間隔（秒。
 // 目が合うときの見方（長さ・首の向きの深さ・かしげ・うなずき・笑顔の強さ）
 const GLANCE_KINDS = {
   peek: { dur: 1.2, depth: 0.7, tilt: 0, nod: 0, smile: 0.1 },
-  look: { dur: 2.0, depth: 1, tilt: 0, nod: 0, smile: 0.3 },
-  tilt: { dur: 2.4, depth: 1, tilt: 0.16, nod: 0, smile: 0.45 },
-  nod: { dur: 2.2, depth: 1, tilt: 0, nod: 1, smile: 0.35 }
+  look: { dur: 2.8, depth: 1, tilt: 0, nod: 0, smile: 0.3 },    // v47：目が合っている長さを 2〜3 秒に（人が心地よい視線は平均 約3.3秒。入り0.25秒・戻り0.5秒を除いて 約2秒）
+  tilt: { dur: 3.0, depth: 1, tilt: 0.16, nod: 0, smile: 0.45 },
+  nod: { dur: 2.6, depth: 1, tilt: 0, nod: 1, smile: 0.35 }
+};
+// ---------- v47 段階E：心理の定数表（根拠の強さは報告の表） ----------
+export const PSY = {
+  // 完了の喜び方は、終えた作業の長さ（分）で変える。短い＝うなずき・ふつう＝小さなガッツポーズ・長い＝両腕を上へ伸ばしてからガッツポーズ。
+  // 毎回同じだと慣れて効かなくなる（馴化）ので、ふつうの完了は2つの形を交互に・同じ形を続けない
+  doneMin: [15, 45],
+  doneDur: { small: 2.6, mid: 3.8, big: 5.0 },
+  doneHappy: { small: 0.45, mid: 0.7, big: 0.85 },
+  // 作業に入って deepMin 分を過ぎたら、目が合う・視線が逸れる間隔を deepGain 倍に広げる（集中＝フローの最中は邪魔をしない）
+  deepMin: 10, deepGain: 1.8,
+  // 見送り（予定を流した）のあとは、ため息ではなく小さくうなずく（責めない）。この秒のあいだ
+  skipKind: 120
 };
 // PC の作業のホログラム画面を手で動かす身ぶり（左手）。長さ（秒）
 export const GESTURES = { swipe: 1.5, pull: 3.4, swap: 2.2 };
@@ -332,7 +344,8 @@ function poseStart(u, ctx) {
 
 // 完了（仮）：背もたれにもたれて、右手で小さくガッツポーズ
 // v43：カメラの方へ顔と体を少し向けて（ctx.camYaw）、目を合わせてガッツポーズ
-export function poseDone(u, ctx) {
+export function poseDone(u, ctx, opt) {
+  const size = opt && opt.size ? opt.size : 'mid', dur = PSY.doneDur[size] || ACTIONS.done;
   const p = poseRest();
   const yaw = ctx && typeof ctx.camYaw === 'number' ? Math.max(-1.2, Math.min(1.2, ctx.camYaw)) : 0.3;
   const turn = smooth01((u - 0.2) / 0.6);
@@ -348,7 +361,22 @@ export function poseDone(u, ctx) {
   p.L.up = V(0.2, -0.9, 0.25);
   p.L.low = V(-0.15, -0.45, 0.9);
   p.curlR = 1.0;
-  return { pose: p, w: envelope(u, ACTIONS.done, 0.6, 1.0) };
+  // v47 段階E：短い作業は、こちらを見て小さくうなずくだけ（拳は出さない）
+  if (size === 'small') {
+    const nod = u > 0.6 && u < 1.6 ? Math.max(0, Math.sin((u - 0.6) * 2 * Math.PI / 0.5)) * 0.12 : 0;
+    p.head[0] += nod;
+    p.R.up = V(-0.22, -0.82, 0.42); p.R.low = V(0.28, -0.08, 1); p.curlR = 0.35;
+    p.spine[0] = -0.08;
+  } else if (opt && opt.variant === 'nod') p.head[0] += u > 2.0 && u < 2.6 ? Math.sin((u - 2.0) * Math.PI / 0.6) * 0.12 : 0;   // ふつう：ガッツポーズのあと うなずく
+  // 長い作業：まず両腕を上へ伸ばす（長く座ったあとの伸び）→ ガッツポーズ
+  if (size === 'big' && u < 2.0) {
+    const s = Math.sin(Math.min(1, u / 2.0) * Math.PI);
+    p.R.up = lerpArr(p.R.up, V(-0.2, 0.95, 0.1), s); p.R.low = lerpArr(p.R.low, V(-0.1, 1, 0.05), s);
+    p.L.up = lerpArr(p.L.up, V(0.2, 0.95, 0.1), s); p.L.low = lerpArr(p.L.low, V(0.1, 1, 0.05), s);
+    p.curlR = 1 - 0.6 * s; p.curlL = 0.25;
+    p.spine[0] -= 0.08 * s; p.head[0] -= 0.15 * s;
+  }
+  return { pose: p, w: envelope(u, dur, 0.6, 1.0) };
 }
 
 // エラー（仮）：首をかしげて、右手で頭をかく
@@ -1262,7 +1290,14 @@ export function createMotion(env) {
     // 開始・完了・エラーは、空き時間の動きより優先
     M.act = { name, u: 0, opt: opt || {}, fired: {} };
     if (name === 'start') { M.timerReady = false; }
-    if (name === 'done') { hidePc(true); M.wasWrite = false; }
+    if (name === 'done') {
+      hidePc(true); M.wasWrite = false;
+      // v47 段階E：喜び方の大きさ（opt.size。app.js が作業の長さから決める）。ふつうは前と違う形にする
+      const size = PSY.doneDur[M.act.opt.size] ? M.act.opt.size : 'mid';
+      M.act.opt.size = size;
+      M.act.dur = PSY.doneDur[size];
+      if (size === 'mid') { M.act.opt.variant = M.lastDone === 'fist' ? 'nod' : 'fist'; M.lastDone = M.act.opt.variant; }
+    }
   }
 
   function hidePc(burst) {
@@ -1540,11 +1575,13 @@ export function createMotion(env) {
       if (!M.act) M.workRun += dt;
       const limit = (d.longWorkMin || LONG_WORK_MIN) * 60;
       if (M.workRun >= limit && !M.act && !M.gest) { play('stretch', { forced: true, calm: true }); M.workRun = 0; }
-    } else M.workRun = 0;
+      M.deepT = (M.deepT || 0) + dt;
+    } else { M.workRun = 0; M.deepT = 0; }
+    const deep = phase === 'work' && M.deepT > PSY.deepMin * 60 ? PSY.deepGain : 1;   // v47 段階E：集中の最中は間隔を広げる
     // v43：ときどき目が合う（間隔も見方も毎回ちがう）
     // v46 段階3：なじみ（att）が育つと、目が合う間隔が少し短くなる（最大 3割）
     const att = Math.max(0, Math.min(1, M.mood.att || 0));
-    const gap = d.eyeGap || (att > 0 ? [EYE_GAP[0] * (1 - 0.35 * att), EYE_GAP[1] * (1 - 0.35 * att)] : EYE_GAP);
+    const gap = (d.eyeGap || (att > 0 ? [EYE_GAP[0] * (1 - 0.35 * att), EYE_GAP[1] * (1 - 0.35 * att)] : EYE_GAP)).map((x) => x * deep);
     if (M.eyeNext < 0) M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
     if (atDesk && t >= M.eyeNext) {
       if (!M.act && !M.overlay && !M.gest) play('glance', { random: true });
@@ -1618,11 +1655,11 @@ export function createMotion(env) {
     const a = M.act;
     if (a) {
       a.u += dt * (M.mood.speed || 1);
-      const dur = ACTIONS[a.name];
+      const dur = a.dur || ACTIONS[a.name];
       let r = null;
       // 利き手を使う動きは左右を入れ替える（handed）。場所の手がかりも鏡に映して渡す（handedCtx）
       if (a.name === 'start') r = handed(poseStart(a.u, handedCtx(ctx)));
-      else if (a.name === 'done') r = handed(poseDone(a.u, handedCtx(ctx)));
+      else if (a.name === 'done') r = handed(poseDone(a.u, handedCtx(ctx), a.opt));
       else if (a.name === 'error') r = handed(poseError(a.u));
       else if (a.name === 'stretch') r = poseStretch(a.u);
       else if (a.name === 'wake') r = poseWake(a.u);
@@ -1672,7 +1709,7 @@ export function createMotion(env) {
         M.gaze = { name: o[0], yaw: Math.max(-0.9, Math.min(0.9, o[1])), pitch: o[2], u: 0, dur: phase === 'work' ? 1.3 : 2.4 };
       }
       const wander = 1 + Math.max(0, -md.c) * 1.5 + md.f * 1.5;
-      M.gazeNext = t + ((phase === 'work' ? 45 : 18) + Math.random() * 25) / wander;
+      M.gazeNext = t + ((phase === 'work' ? 45 : 18) + Math.random() * 25) * deep / wander;
     }
     if (M.gaze) {
       const G = M.gaze;
@@ -1702,7 +1739,7 @@ export function createMotion(env) {
     // v43：表情（完了は笑顔・長い集中のあとの伸びは穏やかな顔・目が合うと少し笑う）
     const A = M.act;
     let happy = smile, relaxed = 0;
-    if (A && A.name === 'done') happy = Math.max(happy, 0.7 * envelope(A.u, ACTIONS.done, 0.5, 0.9));
+    if (A && A.name === 'done') happy = Math.max(happy, PSY.doneHappy[A.opt.size || 'mid'] * envelope(A.u, A.dur || ACTIONS.done, 0.5, 0.9));
     if (A && A.name === 'stretch' && A.opt.calm) relaxed = 0.8 * envelope(A.u, ACTIONS.stretch, 0.8, 1.2);
     if (A && A.name === 'stretch' && !A.opt.calm) relaxed = 0.35 * envelope(A.u, ACTIONS.stretch, 0.8, 1.2);
     if (A && A.name === 'pet') happy = Math.max(happy, 0.45 * envelope(A.u, ACTIONS.pet, 1.0, 1.0));

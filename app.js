@@ -2765,11 +2765,11 @@
     updateRoomSound();
   }
 
-  function roomEvent(name) {
+  function roomEvent(name, opt) {
     // v36：ホログラムが出る（start）・消える（done）ときの柔らかいチャイム
     if ((name === 'start' || name === 'done') && window.FGSound) window.FGSound.chime(name);
     if (!roomOn() || !window.FGRoom || !window.FGRoom.event) return;
-    window.FGRoom.event(name);
+    window.FGRoom.event(name, opt);
   }
 
   function roomSetVisible() {
@@ -2924,7 +2924,11 @@
       const ended = room.prevRunIds.filter((id) => runIds.indexOf(id) < 0 && (state.blocks.find((b) => b.id === id) || {}).status === 'done');
       const started = runIds.filter((id) => room.prevRunIds.indexOf(id) < 0);
       if (ended.length) {
-        roomEvent('done');
+        // v47 段階E：喜び方の大きさは、終えた作業の長さで（短い＝うなずき・ふつう・長い＝伸びてからガッツポーズ）
+        const mins = Math.max.apply(null, ended.map((id) => (state.blocks.find((b) => b.id === id) || {}).durationMinutes || 0));
+        const P = window.FGRoom && window.FGRoom.PSY;
+        const cut = P ? P.doneMin : [15, 45];
+        roomEvent('done', { size: mins >= cut[1] ? 'big' : mins >= cut[0] ? 'mid' : 'small' });
         if (started.length) setTimeout(() => roomEvent('start'), 4000);
       } else if (started.length) {
         roomEvent('start');
