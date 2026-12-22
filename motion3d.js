@@ -677,6 +677,8 @@ export const TEA = {
   sink: 0.012,         // 重さで手首が沈む分（m。陶器のカップ＋お茶 約 0.35 kg）
   tilt: 0.55           // 飲むときにカップを傾ける角度（rad。約 30°。縁が口に当たる）
 };
+// v50：飲みかけのカップを置く所（キャラの枠：+X が左・+Z が前。m）。右手の側の、紙とクッションのあいだ。取っ手は右へ
+const CUP_LEFT = { at: [-0.2, 0.42], yaw: -0.6, min: 40 };
 const TEA_ROLL = 1.35;   // 手のひらを内へ向けるひねり（rad。約 77°）
 const M_TEA = { s: 0, center: null };
 const MOUTH_FROM_HEAD = [0, 0, 0.08];   // 頭の骨から口へ（前へ m）。下へは bodyNow の 0.035
@@ -1150,6 +1152,15 @@ export function createMotion(env) {
   mug.add(handle);
   mug.visible = false;
   M.props.mug = mug;
+  // v50：飲みかけのカップ（使用痕跡。指示文 8節 物語・環境ストーリーテリング）。お茶のあと CUP_LEFT.min 分、机に置いたまま。お茶は半分
+  const cupLeft = mug.clone(true);
+  cupLeft.children[1].position.y = 0.0;   // お茶の面を下げる（半分飲んだ）
+  cupLeft.scale.setScalar(1.3);
+  cupLeft.position.set(CUP_LEFT.at[0] * (LEFT_HANDED ? 1 : -1), LAYOUT.deskTop + 0.0375 * 1.3, CUP_LEFT.at[1]);
+  cupLeft.rotation.y = CUP_LEFT.yaw;
+  cupLeft.visible = false;
+  frame.add(cupLeft);
+  M.props.cupLeft = cupLeft;
   const cloth = mesh(new T.PlaneGeometry(FOLD.w, FOLD.d), std(0x9fb8d6, { roughness: 0.95, side: T.DoubleSide }), FOLD.cloth[0], LAYOUT.deskTop + 0.006, FOLD.cloth[1]);   // v50：机の上へ（前は手前の端から半分はみ出していた）
   cloth.rotation.x = -Math.PI / 2;
   cloth.visible = false;
@@ -1924,6 +1935,10 @@ export function createMotion(env) {
     const wantWrite = phase === 'work' && !life && kind === 'write' && !startBusy && !doneBusy;
     // v46：生活の道具（カップ・布）
     M.props.mug.visible = life === 'tea' && !startBusy && !doneBusy;
+    // v50：お茶が終わったら、カップを机に残す（CUP_LEFT.min 分。机にいるときだけ見える）
+    if (M.lastLife === 'tea' && life !== 'tea') M.cupUntil = t + CUP_LEFT.min * 60;
+    M.lastLife = life;
+    M.props.cupLeft.visible = !M.props.mug.visible && atDesk && M.cupUntil != null && t < M.cupUntil;
     // v47：カップは両手の手のひらのあいだに、まっすぐ立てる（飲むときだけ口の方へ傾ける）。手の骨には付けない
     if (M.props.mug.visible) placeMug();
     M.props.cloth.visible = life === 'fold' && !startBusy && !doneBusy;
@@ -2248,7 +2263,7 @@ export function createMotion(env) {
     activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
     // v47 段階D：机に置いたり持ったりする小物（接地の影を付ける。k は影の濃さ）
     groundProps: () => [
-      { o: M.props.mug, k: 0.6 }, { o: M.props.book.group, k: 0.6 }, { o: M.props.write.well, k: 0.75 },
+      { o: M.props.mug, k: 0.6 }, { o: M.props.cupLeft, k: 0.6 }, { o: M.props.book.group, k: 0.6 }, { o: M.props.write.well, k: 0.75 },
       { o: M.props.write.paper, k: 0.22 }, { o: M.props.cloth, k: 0.2 }
     ],
     // v43：左手（ドラゴンがのぞき込む先）
