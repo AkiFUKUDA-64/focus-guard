@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v50';
+  const APP_BUILD = 'v51';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -2745,23 +2745,13 @@
     speak('tap', {});
   });
 
-  // v36：曲とチャイムを鳴らさない決まり。授業のブロック中と、大学・図書館・校舎にいるあいだ
-  function quietPlaceNow() {
-    const loc = state.locationState;
-    const key = String((loc && loc.current_place) || '');
-    if (!(key === 'campus' || key === 'library' || key.indexOf('building:') === 0)) return false;
-    // 前の日の「大学」のまま残っていたら使わない（今日更新したものだけ）
-    const at = loc.current_place_updated_at ? new Date(loc.current_place_updated_at) : null;
-    if (at && !isNaN(at.getTime()) && dateToStr(at) !== todayStr()) return false;
-    return true;
-  }
-
   function updateAutoQuiet(model, running) {
     const S = window.FGStage;
     if (!S || !S.setQuiet) return;
-    const cls = Boolean(model && model.isToday && running.some((b) => isClassBlock(b)));
-    S.setQuiet('class', cls);
-    S.setQuiet('place', quietPlaceNow());
+    // v51：本人「大学とか場所関係なく音なるようにして」。授業中・大学にいるあいだも止めない。
+    // 鳴らさないのはスマホの消音モードだけ（roomsound.js が navigator.audioSession を ambient にしてあるので、消音モードに従う）
+    S.setQuiet('class', false);
+    S.setQuiet('place', false);
     updateRoomSound();
   }
 
@@ -2869,9 +2859,8 @@
     if (!S || !$('room-sound')) return;
     const on = S.get().on;
     $('room-sound-ico').innerHTML = on ? SOUND_ICON_ON : SOUND_ICON_OFF;
-    // v45.4：音オンでも、授業中・大学にいるあいだは鳴らさない。ボタンに理由を出す（「鳴らない」と思わないように）
-    const q = window.FGStage.quietReasons ? window.FGStage.quietReasons() : [];
-    const why = S.get().vol <= 0 ? '音量0' : q.indexOf('class') >= 0 ? '授業中' : q.indexOf('place') >= 0 ? '大学' : '';   // v45.4.1：音量0も出す
+    // v45.4.1：音量0のときはボタンに理由を出す（v51：授業中・大学で止めるのはやめた）
+    const why = S.get().vol <= 0 ? '音量0' : '';
     $('room-sound-label').textContent = !on ? '音オフ' : why ? '音（' + why + '）' : '音オン';
     $('room-sound').setAttribute('aria-label', on ? '音（いまはオン。押すとオフ）' : '音（いまはオフ。押すとオン）');
     $('room-sound').setAttribute('aria-pressed', String(on));
@@ -3341,9 +3330,9 @@
     const st = S.get();
     $('room-vol').value = String(Math.round(st.vol * 100));
     $('room-vol-text').textContent = Math.round(st.vol * 100) + '%';
-    const names = { class: '授業のブロック中', place: '大学・図書館にいる', photo: '写真の画面' };
+    const names = { photo: '写真の画面' };
     const q = (window.FGStage.quietReasons ? window.FGStage.quietReasons() : []).map((r) => names[r] || r);
-    const base = '曲は「素材の取り込み」で入れたものを小さく流します。授業のブロック中と、大学・図書館にいるあいだは鳴らしません。';
+    const base = '曲は「素材の取り込み」で入れたものを小さく流します。場所や授業に関係なく鳴らします。スマホの消音モードのあいだは鳴りません（イヤホンのときと消音モードを切ったときは鳴ります）。';
     $('room-sound-status').textContent = !st.on ? base + '（いまは音オフ）' : q.length ? base + '（いまは鳴らさない：' + q.join('・') + '）' : base;
   }
 
@@ -5447,7 +5436,7 @@
     renderMoodText();
     $('mood-modal').classList.remove('hidden');
     if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);
-    import('./mood3d.js?v=50').then((m) => {
+    import('./mood3d.js?v=51').then((m) => {
       if ($('mood-modal').classList.contains('hidden')) return;
       moodView.mod = m;
       if (m.open($('mood-3d'))) $('mood-modal').classList.add('has-3d');
