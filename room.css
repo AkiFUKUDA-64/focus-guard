@@ -1056,11 +1056,8 @@ body.fg-room.tab-timeline.home-live #room-info {
 }
 
 /* ---------- v48：気持ちの画面（3D の地図） ---------- */
-.room-mood {
-  left: calc(50% + 84px);
-  transform: none;
-}
-.room-mood:active:not(:disabled) { transform: scale(0.95); }
+/* v50：気持ちと音は右の列の丸ボタン（.room-btn）。音の札は「音（理由）」で長くなることがあるので折り返す */
+#room-sound-label { max-width: 64px; text-align: center; line-height: 1.15; }
 .mood-3d {
   flex: none;
   max-width: 100%;   /* v49：板の幅いっぱい（回した画面では vh が回す前の高さなので使わない） */
