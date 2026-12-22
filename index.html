@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v47.1" />
-    <link rel="stylesheet" href="./style.css?v=47.1" />
-    <link rel="stylesheet" href="./camp.css?v=47.1" />
-    <link rel="stylesheet" href="./room.css?v=47.1" />
+    <meta name="fg-build" content="v48" />
+    <link rel="stylesheet" href="./style.css?v=48" />
+    <link rel="stylesheet" href="./camp.css?v=48" />
+    <link rel="stylesheet" href="./room.css?v=48" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,19 +29,19 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=47.1"></script>
-    <script src="./lines.js?v=47.1" defer></script>
-    <script src="./stage.js?v=47.1" defer></script>
-    <script src="./roomsound.js?v=47.1" defer></script>
-    <script src="./wardrobe.js?v=47.1" defer></script>
-    <script src="./yomi.js?v=47.1" defer></script>
-    <script src="./kind.js?v=47.1" defer></script>
-    <script src="./emotion.js?v=47.1" defer></script>
-    <script src="./mood.js?v=47.1" defer></script>
-    <script src="./memory.js?v=47.1" defer></script>
-    <script src="./finish.js?v=47.1" defer></script>
-    <script src="./voice.js?v=47.1" defer></script>
-    <script src="./app.js?v=47.1" defer></script>
+    <script src="./config.js?v=48"></script>
+    <script src="./lines.js?v=48" defer></script>
+    <script src="./stage.js?v=48" defer></script>
+    <script src="./roomsound.js?v=48" defer></script>
+    <script src="./wardrobe.js?v=48" defer></script>
+    <script src="./yomi.js?v=48" defer></script>
+    <script src="./kind.js?v=48" defer></script>
+    <script src="./emotion.js?v=48" defer></script>
+    <script src="./mood.js?v=48" defer></script>
+    <script src="./memory.js?v=48" defer></script>
+    <script src="./finish.js?v=48" defer></script>
+    <script src="./voice.js?v=48" defer></script>
+    <script src="./app.js?v=48" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -157,19 +157,11 @@
               <button type="button" id="room-btn-pause" class="room-act hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-pause-ico"></g></svg><span id="room-pause-label">一時停止</span></button>
               <button type="button" id="room-btn-main" class="room-act room-act-main hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-main-ico"></g></svg><span id="room-main-label"></span></button>
             </div>
-            <!-- 右端：真鍮の丸ボタン（研究所／予定／写真／設定） -->
+            <!-- 右端：真鍮の丸ボタン（予定／設定）。v48：研究所と写真は本人の指示で外した -->
             <nav class="room-side" aria-label="ボタン">
-              <div class="room-side-item">
-                <button type="button" id="room-btn-lab" class="room-btn" aria-label="研究所"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v2h-1v4.6l5.4 9A2.2 2.2 0 0 1 17.5 22h-11a2.2 2.2 0 0 1-1.9-3.4l5.4-9V5H9V3Zm-1.5 15h9l-2.6-4.4h-3.8L7.5 18Z" fill="currentColor"/></svg></button>
-                <span class="room-label">研究所</span>
-              </div>
               <div class="room-side-item">
                 <button type="button" id="room-btn-plan" class="room-btn" aria-label="予定"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2.8 1.6 4.6 4.9.1-3.9 3 1.4 4.7L12 12.4l-4 2.8 1.4-4.7-3.9-3 4.9-.1L12 2.8Z"/><circle cx="5" cy="19" r="1.6" fill="currentColor"/><circle cx="19" cy="18" r="1.6" fill="currentColor"/><path d="M6.4 18.6 12 15.6l5.6 2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
                 <span class="room-label">予定</span>
-              </div>
-              <div class="room-side-item">
-                <button type="button" id="room-btn-photo" class="room-btn" aria-label="写真"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8.6 4.5h6.8l1.5 2.2h2.6A2.5 2.5 0 0 1 22 9.2v8.3a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5V9.2a2.5 2.5 0 0 1 2.5-2.5h2.6l1.5-2.2ZM12 9a4.2 4.2 0 1 0 0 8.4A4.2 4.2 0 0 0 12 9Zm0 2a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4Z"/></svg></button>
-                <span class="room-label">写真</span>
               </div>
               <div class="room-side-item">
                 <button type="button" id="room-btn-settings" class="room-btn" aria-label="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.6 2h2.8l.5 2.6c.7.2 1.3.5 1.9.9l2.3-1.4 2 2-1.4 2.3c.4.6.7 1.2.9 1.9l2.6.5v2.8l-2.6.5c-.2.7-.5 1.3-.9 1.9l1.4 2.3-2 2-2.3-1.4c-.6.4-1.2.7-1.9.9l-.5 2.6h-2.8l-.5-2.6c-.7-.2-1.3-.5-1.9-.9l-2.3 1.4-2-2 1.4-2.3c-.4-.6-.7-1.2-.9-1.9L2 13.4v-2.8l2.6-.5c.2-.7.5-1.3.9-1.9L4.1 5.9l2-2 2.3 1.4c.6-.4 1.2-.7 1.9-.9L10.6 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/></svg></button>
@@ -182,6 +174,8 @@
             <div id="room-bubble" class="room-bubble hidden" aria-live="polite"><span id="room-bubble-text"></span></div>
             <!-- 下：音のオンとオフ（1タップで切り替え） -->
             <button type="button" id="room-sound" class="room-sound" aria-label="音"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-sound-ico"></g></svg><span id="room-sound-label">音オン</span></button>
+            <!-- v48：気持ちの地図（3D）を開く（本人：設定から独立させる） -->
+            <button type="button" id="room-mood" class="room-sound room-mood" aria-label="気持ちの地図を開く"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21s-7.5-4.6-9.4-9.2C1.2 8.4 3.4 5 6.8 5c2 0 3.6 1.1 5.2 3 1.6-1.9 3.2-3 5.2-3 3.4 0 5.6 3.4 4.2 6.8C19.5 16.4 12 21 12 21Z"/></svg><span>気持ち</span></button>
             <button type="button" id="room-preview-chip" class="room-preview-chip hidden">確認中の表示です（押すと本物に戻す）</button>
           </div>
           <div class="home-ui home-ui-2d">
@@ -383,6 +377,28 @@
     </div>
 
     <!-- ===== Right-Top Menu Drawer (≡) with Version & Force Update UI ===== -->
+    <!-- v48：気持ちの画面（設定から独立。3D の地図は mood3d.js、数と記録は emotion.js・mood.js） -->
+    <div id="mood-modal" class="modal-backdrop modal-backdrop-menu hidden" role="dialog" aria-modal="true" aria-label="気持ち">
+      <div class="modal-panel menu-panel mood-panel">
+        <div class="modal-header">
+          <h2>気持ち</h2>
+          <button type="button" id="btn-close-mood" class="icon-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div id="mood-3d" class="mood-3d" aria-label="気持ちの地図（3D）。横が快、縦が覚醒、奥がコントロール感。点の色が疲れ"></div>
+        <div class="mood-views" role="group" aria-label="見る向き">
+          <button type="button" class="btn btn-xs btn-outline" data-view="spin">回す</button>
+          <button type="button" class="btn btn-xs btn-outline" data-view="pa">快×覚醒</button>
+          <button type="button" class="btn btn-xs btn-outline" data-view="pc">快×自信</button>
+          <button type="button" class="btn btn-xs btn-outline" data-view="ca">自信×覚醒</button>
+        </div>
+        <p class="dim-text-xs mood-legend">横＝快、縦＝覚醒、奥＝コントロール感（自信）。点の色は疲れ（水色＝元気・赤＝疲れ）。線は最近6時間の動き。指で回せます。</p>
+        <div class="room-settings voice-settings mood-settings">
+          <div id="voice-emotion" class="voice-emotion"></div>
+          <div id="voice-stage-extra"></div>
+        </div>
+      </div>
+    </div>
+
     <div id="menu-modal" class="modal-backdrop modal-backdrop-menu hidden" role="dialog" aria-modal="true" aria-label="メニュー">
       <div class="modal-panel menu-panel">
         <div class="modal-header">
@@ -390,22 +406,10 @@
           <button type="button" id="btn-close-menu" class="icon-btn" aria-label="閉じる">✕</button>
         </div>
 
-        <dl class="settings-kv">
-          <dt>ログイン中アカウント</dt>
-          <dd id="settings-email">未ログイン</dd>
-          <dt>セッション有効期限</dt>
-          <dd id="settings-expires">—</dd>
-          <dt>状態リビジョン（schema / rev）</dt>
-          <dd id="settings-rev" class="mono">—</dd>
-          <dt>現在の GAS Web App URL</dt>
-          <dd id="settings-gas-url" class="mono">—</dd>
-          <dt>現在の Google Client ID</dt>
-          <dd id="settings-client-id" class="mono">—</dd>
-        </dl>
-
-        <!-- v32：画面（3D の机の場面） -->
-        <section class="room-settings" aria-label="画面">
-          <h3>画面</h3>
+        <!-- v48：設定を整理（本人「ごちゃごちゃしている」）。よく使うものを上に、確かめる用・接続の情報は下に畳む。縦にだけ動く -->
+        <details class="settings-group" open>
+          <summary>部屋とキャラ</summary>
+          <div class="settings-group-body room-settings">
           <button type="button" id="btn-room-vrm" class="btn btn-md btn-outline btn-full">キャラ（.vrm）の取り込み</button>
           <input type="file" id="room-vrm-file" class="hidden" />
           <p id="room-vrm-status" class="dim-text-xs">取り込んでいません（仮の形で表示）</p>
@@ -416,18 +420,23 @@
           <p id="room-glb-status" class="dim-text-xs">取り込んでいません（仮の形で表示）</p>
           <button type="button" id="btn-room-glb-remove" class="btn btn-sm btn-outline hidden">取り込んだ小物を外す（仮の形に戻す）</button>
           <button type="button" id="btn-room-preview" class="btn btn-md btn-outline btn-full">状態の確認（机の場面を1つずつ試す）</button>
+          </div>
+        </details>
+
+        <details class="settings-group">
+          <summary>音</summary>
+          <div class="settings-group-body room-settings">
           <!-- v36：音量（曲・チャイム・鳴き声。最初から小さめ）。曲は「素材の取り込み」で入れる -->
           <label class="sound-row"><span class="sound-name">音量</span><input type="range" id="room-vol" class="sound-vol" min="0" max="100" step="5" value="60" /><span id="room-vol-text" class="mono sound-vol-text">60%</span></label>
           <p id="room-sound-status" class="dim-text-xs">曲は「素材の取り込み」で入れたものを小さく流します。授業のブロック中と、大学・図書館にいるあいだは鳴らしません。</p>
           <!-- v45.4：音が鳴らない・右に黒い帯が出るときの確かめ（スクショで送れるように文字で出す） -->
           <button type="button" id="btn-room-sound-test" class="btn btn-sm btn-outline">試しに鳴らす（2回鳴る）</button>
-          <button type="button" id="btn-room-diag" class="btn btn-sm btn-outline">音と画面の状態を表示</button>
-          <pre id="room-diag" class="room-diag hidden"></pre>
-        </section>
+          </div>
+        </details>
 
-        <!-- v37：着替え（普段着7着・寝間着3着。服の .vrm はこの端末にだけ保存し、読むのはその日の1着だけ。中身は app.js と wardrobe.js） -->
-        <section class="room-settings wardrobe" aria-label="着替え">
-          <h3>着替え</h3>
+        <details class="settings-group">
+          <summary>着替え</summary>
+          <div class="settings-group-body room-settings wardrobe">
           <p id="wardrobe-count" class="wardrobe-count"></p>
           <p id="wardrobe-now" class="dim-text-xs"></p>
           <label class="wardrobe-pick"><span>今日の服</span><select id="wardrobe-day" class="field-input"></select></label>
@@ -442,11 +451,12 @@
           <div id="wardrobe-list" class="wardrobe-list"></div>
           <input type="file" id="wardrobe-file" class="hidden" accept=".vrm" />
           <input type="file" id="wardrobe-files" class="hidden" accept=".vrm" multiple />
-        </section>
+          </div>
+        </details>
 
-        <!-- v46：声と気持ち（声は chibi-tts をこの端末で作る。気持ちは emotion.js。どれもこの端末にだけ保存） -->
-        <section class="room-settings voice-settings" aria-label="声と気持ち">
-          <h3>声と気持ち</h3>
+        <details class="settings-group">
+          <summary>声</summary>
+          <div class="settings-group-body room-settings voice-settings">
           <label class="voice-row"><input type="checkbox" id="voice-on" /> <span>声で話す（段階1）</span></label>
           <label class="voice-row"><span>声</span>
             <select id="voice-name" class="field-input voice-select"><option value="yamato">yamato</option><option value="mio">mio</option></select>
@@ -455,8 +465,6 @@
           <p id="voice-status" class="dim-text-xs"></p>
           <p class="dim-text-xs">集中のブロック中は話しません（始まりと終わりのひと言だけ）。音オフ・授業中・大学や図書館では話さず、吹き出しだけ出します。</p>
           <div id="voice-kind" class="voice-kind dim-text-xs"></div>
-          <div id="voice-emotion" class="voice-emotion"></div>
-          <div id="voice-stage-extra"></div>
           <details class="settings-details voice-details">
             <summary>読み（読めなかった語に読みを足す）</summary>
             <p class="dim-text-xs">カタカナで書きます。高い音から下がる拍のあとに '、語のくぎりに / を入れると自然になります（例：レポ'ート）。辞書にない漢字の語は読めないので、声を出さず吹き出しだけになります。</p>
@@ -477,36 +485,44 @@
             <p id="voice-file-status" class="dim-text-xs"></p>
             <button type="button" id="btn-voice-cache-clear" class="btn btn-sm btn-outline">取っておいた声を消す</button>
           </details>
-        </section>
-
-        <div class="form-stack" style="margin-bottom: 14px;">
-          <button type="button" id="btn-open-assets" class="btn btn-md btn-outline btn-full">
-            素材の取り込み（絵と音）
-          </button>
-          <button type="button" id="btn-sync-now" class="btn btn-md btn-outline btn-full hidden">
-            今すぐサーバー同期（時刻進行・再読込）
-          </button>
-          <button type="button" id="btn-logout" class="btn btn-md btn-danger-outline btn-full hidden">
-            ログアウト（この端末のセッションを削除）
-          </button>
-        </div>
-
-        <!-- v44：窓の外の環境音のクレジット（CC BY の4つ。音のファイルはリポジトリに置かず、端末に取り込んだものを鳴らす） -->
-        <details id="credits-details" class="settings-details credits-details">
-          <summary>クレジット（窓の外の環境音・キャラの声）</summary>
-          <ul class="credits-list">
-            <li>「Heavy Rain in the Night on Roof and Window」Erbsland-Music（<a href="https://freesound.org/people/Erbsland-Music/sounds/184627/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
-            <li>「Rain and Thunder Loop」DoKashiteru（OpenGameArt.org）<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></li>
-            <li>「WinterSolsticeNight.wav」daveincamas（<a href="https://freesound.org/people/daveincamas/sounds/65247/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
-            <li>「ContinuousHighWindLoop.wav」zimbot（<a href="https://freesound.org/people/zimbot/sounds/350678/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
-          </ul>
-          <p class="credits-note">キャラの声：chibi-tts（声のモデル）と chibi-runtime（ブラウザで動かす仕組み）。Simulacra, Inc.（<a href="https://github.com/simulacra-inc/chibi-tts" target="_blank" rel="noopener noreferrer">chibi-tts</a>・<a href="https://github.com/simulacra-inc/chibi-runtime" target="_blank" rel="noopener noreferrer">chibi-runtime</a>）<a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener noreferrer">Apache License 2.0</a>。chibi-runtime の一部（vendor/chibi-runtime/）を書き換えずに同梱しています。</p>
-          <p class="credits-note">Freesound の音は短く切り（長いものは45秒）、つなぎ目を重ねて繰り返せるようにしました。OpenGameArt.org の音は、つなぎ目を少し重ねて繰り返しています。どれも音の大きさをそろえ、wav に変えて使っています。ほかの環境音（Kinoton・vdr3・dhallcomposer の Freesound の音、alxl の OpenGameArt.org の「Rain on Window Loop」）は CC0 です。</p>
+          </div>
         </details>
 
-        <details class="settings-details">
-          <summary>接続設定の上書き（開発・検証用）</summary>
-          <form id="settings-form" class="form-stack" style="margin-top: 10px;">
+        <details class="settings-group">
+          <summary>素材と同期</summary>
+          <div class="settings-group-body form-stack">
+            <button type="button" id="btn-open-assets" class="btn btn-md btn-outline btn-full">
+            素材の取り込み（絵と音）
+          </button>
+            <button type="button" id="btn-sync-now" class="btn btn-md btn-outline btn-full hidden">
+            今すぐサーバー同期（時刻進行・再読込）
+          </button>
+          </div>
+        </details>
+
+        <details class="settings-group">
+          <summary>アカウントと接続</summary>
+          <div class="settings-group-body">
+    <dl class="settings-kv">
+          <dt>ログイン中アカウント</dt>
+          <dd id="settings-email">未ログイン</dd>
+          <dt>セッション有効期限</dt>
+          <dd id="settings-expires">—</dd>
+          <dt>状態リビジョン（schema / rev）</dt>
+          <dd id="settings-rev" class="mono">—</dd>
+          <dt>現在の GAS Web App URL</dt>
+          <dd id="settings-gas-url" class="mono">—</dd>
+          <dt>現在の Google Client ID</dt>
+          <dd id="settings-client-id" class="mono">—</dd>
+        </dl>
+            <button type="button" id="btn-logout" class="btn btn-md btn-danger-outline btn-full hidden">
+            ログアウト（この端末のセッションを削除）
+          </button>
+            <p class="settings-sub">確かめる用</p>
+            <button type="button" id="btn-room-diag" class="btn btn-sm btn-outline">音と画面の状態を表示</button>
+          <pre id="room-diag" class="room-diag hidden"></pre>
+            <p class="settings-sub">接続設定の上書き（開発・検証用）</p>
+            <form id="settings-form" class="form-stack" style="margin-top: 10px;">
             <div>
               <label for="input-gas-url" class="field-label">GAS Web App URL（空欄で config.js を使用）</label>
               <input id="input-gas-url" type="url" class="field-input mono" placeholder="https://script.google.com/macros/s/.../exec" />
@@ -520,11 +536,27 @@
               <button type="button" id="btn-reset-settings" class="btn btn-md btn-outline">既定に戻す</button>
             </div>
           </form>
+          </div>
+        </details>
+
+        <!-- v44：窓の外の環境音のクレジット（CC BY の4つ。音のファイルはリポジトリに置かず、端末に取り込んだものを鳴らす） -->
+        <details id="credits-details" class="settings-group credits-details">
+          <summary>クレジット（環境音・キャラの声）</summary>
+          <div class="settings-group-body">
+          <ul class="credits-list">
+            <li>「Heavy Rain in the Night on Roof and Window」Erbsland-Music（<a href="https://freesound.org/people/Erbsland-Music/sounds/184627/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+            <li>「Rain and Thunder Loop」DoKashiteru（OpenGameArt.org）<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></li>
+            <li>「WinterSolsticeNight.wav」daveincamas（<a href="https://freesound.org/people/daveincamas/sounds/65247/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+            <li>「ContinuousHighWindLoop.wav」zimbot（<a href="https://freesound.org/people/zimbot/sounds/350678/" target="_blank" rel="noopener noreferrer">Freesound</a>）<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+          </ul>
+          <p class="credits-note">キャラの声：chibi-tts（声のモデル）と chibi-runtime（ブラウザで動かす仕組み）。Simulacra, Inc.（<a href="https://github.com/simulacra-inc/chibi-tts" target="_blank" rel="noopener noreferrer">chibi-tts</a>・<a href="https://github.com/simulacra-inc/chibi-runtime" target="_blank" rel="noopener noreferrer">chibi-runtime</a>）<a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener noreferrer">Apache License 2.0</a>。chibi-runtime の一部（vendor/chibi-runtime/）を書き換えずに同梱しています。</p>
+          <p class="credits-note">Freesound の音は短く切り（長いものは45秒）、つなぎ目を重ねて繰り返せるようにしました。OpenGameArt.org の音は、つなぎ目を少し重ねて繰り返しています。どれも音の大きさをそろえ、wav に変えて使っています。ほかの環境音（Kinoton・vdr3・dhallcomposer の Freesound の音、alxl の OpenGameArt.org の「Rain on Window Loop」）は CC0 です。</p>
+          </div>
         </details>
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v47.1</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v48</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>

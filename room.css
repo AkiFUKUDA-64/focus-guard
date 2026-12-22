@@ -726,6 +726,15 @@ html.fg-rot {
   overscroll-behavior: none;
 }
 
+/* v48：iOS 26 のホーム画面のアプリは、描ける高さ（innerHeight）が画面より短く、下（回すと右）の 約62pt が黒い帯になる（WebKit 301108）。
+   縦ロックでは回しても直らない。文書（html）の高さを「画面の高さ」まで伸ばすと、iOS が描ける所を画面いっぱいに広げる
+   （frappe-ui の直し方。上のステータスバーが不透明な端末で余計にスクロールしないよう、100lvh で上限）。ブラウザのタブでは何もしない */
+@media (display-mode: standalone) {
+  html {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
+  }
+}
+
 html.fg-rot body {
   overflow: hidden;
   overscroll-behavior: none;
@@ -979,3 +988,89 @@ body.fg-room.tab-timeline.home-live .room-ui > :not(#room-info) {
 body.fg-room.tab-timeline.home-live #room-info {
   pointer-events: none;
 }
+
+/* ---------- v48：設定の整理（項目ごとに畳む・縦にだけ動く） ---------- */
+/* 横に動いていた原因：折りたたみの中（.settings-details）が文字を折り返さず（white-space: nowrap）、長いクレジットや URL で板が横に広がっていた */
+.menu-panel {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.menu-panel * { min-width: 0; }
+.menu-panel .settings-details,
+.menu-panel .settings-details > *:not(summary) { white-space: normal; }
+.menu-panel .settings-kv dd,
+.menu-panel .mono,
+.menu-panel .room-diag,
+.menu-panel .credits-list,
+.menu-panel .credits-note { overflow-wrap: anywhere; word-break: break-all; white-space: pre-wrap; }
+.menu-panel .credits-list,
+.menu-panel .credits-note { white-space: normal; word-break: normal; }
+.menu-panel .field-input { max-width: 100%; }
+
+.settings-group {
+  margin: 0 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  background: var(--surface-alt, transparent);
+}
+.settings-group > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.settings-group > summary::-webkit-details-marker { display: none; }
+.settings-group > summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.6;
+  transition: transform 0.2s;
+}
+.settings-group[open] > summary::after { transform: rotate(-135deg); }
+.settings-group-body {
+  padding: 0 14px 14px;
+}
+.settings-group-body.room-settings {
+  margin: 0;
+  border: 0;
+  padding: 0 14px 14px;
+  border-radius: 0;
+}
+.settings-sub {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 800;
+  opacity: 0.7;
+}
+
+/* ---------- v48：気持ちの画面（3D の地図） ---------- */
+.room-mood {
+  left: calc(50% + 84px);
+  transform: none;
+}
+.room-mood:active:not(:disabled) { transform: scale(0.95); }
+.mood-3d {
+  flex: none;
+  max-width: min(100%, 70vh);
+  margin: 0 auto;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 40%, rgba(40, 52, 90, 0.9), rgba(12, 16, 32, 0.95));
+  overflow: hidden;
+}
+.mood-3d canvas { display: block; width: 100% !important; height: 100% !important; }
+.mood-views { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+.mood-legend { margin: 4px 0 10px; }
+.mood-settings { border: 0; padding: 0; }
+#mood-modal.has-3d .voice-map { display: none; }
