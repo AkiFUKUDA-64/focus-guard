@@ -751,12 +751,30 @@ function poseRelax(t) {
   return p;
 }
 // 家事：机の上で布をたたむ（両手を寄せる・広げる。6秒ごと）
-function poseFold(t) {
+// v50：家事（たたむ）。両手で布の手前の角を持ち、半分に折る（手が寄る）→ 少し持ち上げて置く。手首は IK で布の角へ
+// （前は腕の向きを決め打ちしていて、手が交差したり宙で垂れたりした。布も机の手前の端から半分はみ出していた）
+const FOLD = { cloth: [0, 0.55], w: 0.34, d: 0.24, lift: 0.06, cycle: 6, poleOut: 0.5 };   // 布は書く紙と同じくらいの奥（手前すぎると肘が曲がりきらず手が浮いた）
+function poseFold(t, ctx) {
   const p = poseRest();
-  const c = (t % 6) / 6;
+  const c = (t % FOLD.cycle) / FOLD.cycle;
   const fold = Math.sin(c * Math.PI);
   p.spine = [0.12, 0, 0];
   p.head = [0.3, 0, 0];
+  if (ctx && ctx.ik && typeof ctx.deskTop === 'number') { p.spine = [0.24, 0, 0]; p.chest = [0.08, 0, 0]; p.head = [0.18, 0, 0]; }   // v50：机の上でたたむときは股関節から前へ（腕が届く所まで肩を出す）
+  if (ctx && ctx.ik && typeof ctx.deskTop === 'number') {
+    const half = FOLD.w / 2 * (1 - 0.45 * fold) - 0.02;   // 布の端（たたむと寄る）。手は角の 2 cm 内側
+    const y = ctx.deskTop + 0.03 + FOLD.lift * fold;        // 手首は机の 3 cm 上（指で布をつまむ）
+    const z = FOLD.cloth[1] - FOLD.d / 2 + 0.01;              // 手首は布の手前の端（指が布の上にかかる）
+    const I = ctx.ikFix || ctx.ik;
+    const L = I('left', [FOLD.cloth[0] + half, y, z], [FOLD.poleOut, -1, -0.1]);
+    const R = I('right', [FOLD.cloth[0] - half, y, z], [-FOLD.poleOut, -1, -0.1]);
+    if (L && R) {
+      p.L.up = L.up; p.L.low = L.low; p.R.up = R.up; p.R.low = R.low;
+      p.L.hand = [0.25, 0, 0]; p.R.hand = [0.25, 0, 0];   // 手首を少し下へ（指先が布に向く）
+      p.curlL = 0.55; p.curlR = 0.55;
+      return p;
+    }
+  }
   p.L.up = V(0.25, -0.75, 0.6); p.L.low = lerpArr(V(-0.1, -0.15, 1), V(-0.55, 0.05, 0.85), fold);
   p.R.up = V(-0.25, -0.75, 0.6); p.R.low = lerpArr(V(0.1, -0.15, 1), V(0.55, 0.05, 0.85), fold);
   p.curlL = 0.5; p.curlR = 0.5;
@@ -1132,7 +1150,7 @@ export function createMotion(env) {
   mug.add(handle);
   mug.visible = false;
   M.props.mug = mug;
-  const cloth = mesh(new T.PlaneGeometry(0.34, 0.24), std(0x9fb8d6, { roughness: 0.95, side: T.DoubleSide }), 0, LAYOUT.deskTop + 0.006, 0.36);
+  const cloth = mesh(new T.PlaneGeometry(FOLD.w, FOLD.d), std(0x9fb8d6, { roughness: 0.95, side: T.DoubleSide }), FOLD.cloth[0], LAYOUT.deskTop + 0.006, FOLD.cloth[1]);   // v50：机の上へ（前は手前の端から半分はみ出していた）
   cloth.rotation.x = -Math.PI / 2;
   cloth.visible = false;
   frame.add(cloth);
@@ -1558,6 +1576,21 @@ export function createMotion(env) {
     const low = s.clone().addScaledVector(d, dist).sub(elbow).normalize();
     return { up: [up.x, up.y, up.z], low: [low.x, low.y, low.z], short: short };
   }
+  // v50：手首の着く所を見ながら合わせる IK。上の ik は今の肩から計算するが、その後の体の傾き・重ね合わせで
+  // 手首が狙いから ずれる（たたむ動きで 前へ約 6 cm 足りず・上へ約 4 cm 浮いた）。前のコマで実際に着いた所との差を、少しずつ狙いに足す
+  const IKFIX = { left: { c: [0, 0, 0], last: null, t: -1 }, right: { c: [0, 0, 0], last: null, t: -1 } };
+  function ikFix(side, target, pole) {
+    const F = IKFIX[side];
+    if (M.upd - F.t > 2) { F.c = [0, 0, 0]; F.last = null; }   // 前のコマで使っていなければ やり直し（コマの数で数える）
+    const hp = bonePos(side + 'Hand');
+    if (F.last && hp) {
+      const a = toLocal(hp);
+      [a.x, a.y, a.z].forEach((v, i) => { F.c[i] = Math.max(-0.15, Math.min(0.15, F.c[i] + (F.last[i] - v) * 0.4)); });
+    }
+    F.t = M.upd;
+    F.last = target.slice();
+    return ik(side, [target[0] + F.c[0], target[1] + F.c[1], target[2] + F.c[2]], pole);
+  }
   // 体の目印（キャラの枠の座標）。肩のいつもの位置は、できごとの動きをしていないときに覚えておく
   const bodyInfo = { shoulderRestR: null, shoulderRestL: null };
   function bodyNow() {
@@ -1623,8 +1656,9 @@ export function createMotion(env) {
 
   function update(t, dt, d, ctx) {
     M.t = t;
+    M.upd = (M.upd || 0) + 1;   // v50：コマの数（ikFix）
     if (!M.rig) return;
-    ctx = Object.assign({}, ctx, { ik: ik, body: bodyNow(), deskTop: LAYOUT.deskTop });   // v47
+    ctx = Object.assign({}, ctx, { ik: ik, ikFix: ikFix, body: bodyNow(), deskTop: LAYOUT.deskTop });   // v47・v50 ikFix
     const phase = d.phase || 'free';
     const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
     M.phase = phase;
@@ -1685,7 +1719,7 @@ export function createMotion(env) {
     M.life = life;
     if (life === 'tea') base = poseTea(t, ctx);
     else if (life === 'relax') base = poseRelax(t);
-    else if (life === 'fold') base = poseFold(t);
+    else if (life === 'fold') base = poseFold(t, ctx);
     else if (life === 'ready' || life === 'view') base = poseView(t, ctx);
     else if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : writeOnPaper(handedPose(poseWriting(t)), t, ctx);
     else if (phase === 'bedtime') base = poseReading(t);
@@ -1893,7 +1927,7 @@ export function createMotion(env) {
     // v47：カップは両手の手のひらのあいだに、まっすぐ立てる（飲むときだけ口の方へ傾ける）。手の骨には付けない
     if (M.props.mug.visible) placeMug();
     M.props.cloth.visible = life === 'fold' && !startBusy && !doneBusy;
-    if (M.props.cloth.visible) { const c = (t % 6) / 6; M.props.cloth.scale.set(1 - 0.45 * Math.sin(c * Math.PI), 1, 1); }
+    if (M.props.cloth.visible) { const c = (t % FOLD.cycle) / FOLD.cycle, f = Math.sin(c * Math.PI); M.props.cloth.scale.set(1 - 0.45 * f, 1, 1); M.props.cloth.position.y = LAYOUT.deskTop + 0.006 + FOLD.lift * f * 0.7; }   // v50：手と一緒に少し持ち上がる
     M.props.write.group.visible = wantWrite;
     // v45：ペン回しのあいだは、空き時間でもペンを持って指の上で回す
     const spin = M.act && M.act.name === 'penspin' && phase === 'free';

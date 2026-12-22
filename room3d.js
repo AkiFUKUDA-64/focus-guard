@@ -2517,12 +2517,16 @@ function buildDeskProps() {
     };
     pencil(0x8a2f2a, 0.008, 0.006, 0.12, -0.1, 0.15);
     pencil(0x2f4a3a, -0.01, -0.004, -0.1, 0.16, 0.14);
+    // v50：予備の羽根ペン。前は四角い板の羽根を 0.2 rad 傾けて、筒の外へ突き抜けて定規のように見えた。
+    // 羽根は先の細い形にし、軸は筒の縁（高さ Q.h）で内側に収まる傾き（中心から 0.6 cm・0.1 rad → 縁で 1.5 cm < 半径 3.2 cm）
     const q = new T.Group();
     q.add(mesh(new T.CylinderGeometry(0.0022, 0.0015, 0.17, 6), std(0xd8cfc0, { roughness: 0.6 }), 0, 0.085, 0));
-    const f = mesh(new T.PlaneGeometry(0.03, 0.1), std(0xf0ebe0, { roughness: 0.85, side: T.DoubleSide }), 0.01, 0.15, 0);
-    f.rotation.z = -0.12;
+    const fs = new T.Shape();
+    fs.moveTo(0, 0); fs.quadraticCurveTo(0.014, 0.03, 0.01, 0.075); fs.quadraticCurveTo(0.004, 0.095, 0, 0.1);
+    fs.quadraticCurveTo(-0.006, 0.07, -0.008, 0.04); fs.quadraticCurveTo(-0.006, 0.015, 0, 0);
+    const f = mesh(new T.ShapeGeometry(fs, 8), std(0xf0ebe0, { roughness: 0.85, side: T.DoubleSide }), 0, 0.075, 0);
     q.add(f);
-    q.position.set(0.004, 0.006, -0.01); q.rotation.set(-0.05, 0.6, 0.2);
+    q.position.set(-0.006, 0.006, 0.004); q.rotation.set(0.04, 0.6, -0.1);
     g.add(q);
     put(g, Q.at[0], Q.at[1], 1.4);
   }
