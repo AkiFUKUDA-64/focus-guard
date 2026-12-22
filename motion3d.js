@@ -1058,7 +1058,8 @@ export function createMotion(env) {
   write.add(paper);
   // 紙の文字（黒いインクの線）
   // v43：進むほど文字の行が増える（drawInk。進み具合が分からないときは全部）
-  const inkTex = canvasTex(128, 168, () => {});
+  // v49：前は太さ 3px（約 6 mm）の帯で、書き始めは紙に太い縦線が2本あるように見えた。字の線（約 0.5 mm）に近い細い波線を、語ごとに区切って書く
+  const inkTex = canvasTex(256, 336, () => {});
   let inkKey = '';
   function drawInk(progress) {
     const q = progress == null ? 1 : Math.round(progress * 90) / 90;
@@ -1067,12 +1068,24 @@ export function createMotion(env) {
     inkKey = key;
     const c = inkTex.userData.canvas, g = c.getContext('2d'), w = c.width;
     g.clearRect(0, 0, c.width, c.height);
-    g.fillStyle = 'rgba(20,16,14,0.85)';
-    const filled = q * 9;
-    for (let i = 0; i < 9; i++) {
+    g.strokeStyle = 'rgba(28,20,16,0.8)';
+    g.lineWidth = 1.1;
+    g.lineCap = 'round';
+    const rows = 14, filled = q * rows;
+    for (let i = 0; i < rows; i++) {
       const f = Math.max(0, Math.min(1, filled - i));
       if (f <= 0) break;
-      g.fillRect(12, 14 + i * 16, (w - 30) * (0.5 + ((i * 37) % 10) / 20) * f, 3);
+      const y0 = 26 + i * 21, end = 22 + (w - 52) * (0.55 + ((i * 37) % 10) / 22) * f;
+      let x = 22, word = 0;
+      g.beginPath();
+      g.moveTo(x, y0);
+      while (x < end) {
+        x += 1.6;
+        g.lineTo(x, y0 + Math.sin(x * 0.75 + i * 1.7) * 2.6 + Math.sin(x * 0.23) * 0.8);
+        word += 1.6;
+        if (word > 14 + ((i * 7 + (x | 0)) % 22)) { x += 7; word = 0; g.moveTo(x, y0); }   // 語の間
+      }
+      g.stroke();
     }
     inkTex.needsUpdate = true;
   }
