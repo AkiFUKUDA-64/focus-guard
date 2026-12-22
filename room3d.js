@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v47';
+const BUILD = 'v47.1';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -2377,10 +2377,21 @@ function dragonBones(D, p) {
   }
   const b = G.bones;
   const q = new T.Quaternion(), e = new T.Euler();
+  // v48：three.js の動き（AnimationMixer）は、動きの値が変わらない骨（しっぽ・頭など .glb の中で止まっている骨）を毎コマ書き直さない。
+  // そのまま掛け算すると回転がたまって、しっぽがぐるぐる回り ねじれた（本人の写真）。動きが書いた形（base）を覚えておき、毎コマ base に足す
+  if (!G.base) { G.base = {}; G.last = {}; }
+  const add = (nm, x, y, z) => {
+    const o = b[nm];
+    if (!o) return;
+    if (!G.base[nm] || !G.last[nm] || !o.quaternion.equals(G.last[nm])) G.base[nm] = o.quaternion.clone();   // 動きが書き直した → それを新しい base に
+    e.set(x, y, z);
+    o.quaternion.copy(G.base[nm]).multiply(q.setFromEuler(e));
+    G.last[nm] = o.quaternion.clone();
+  };
   if (b.chest) b.chest.scale.set(1 + p.breath, 1 + p.breath, 1 + p.breath * 1.25);
-  if (b.head) { e.set(-(p.pitch + p.stretch * 0.3 + p.yawn * 0.2), p.yaw, 0); b.head.quaternion.multiply(q.setFromEuler(e)); }
-  ['tail1', 'tail2', 'tail3'].forEach((nm, i) => { if (b[nm]) { e.set(0, 0, p.tail * (0.5 + i * 0.25)); b[nm].quaternion.multiply(q.setFromEuler(e)); } });
-  ['wing.L', 'wing.R'].forEach((nm, i) => { if (b[nm] && p.stretch > 0) { e.set(0, 0, (i ? 1 : -1) * p.stretch * 0.7); b[nm].quaternion.multiply(q.setFromEuler(e)); } });
+  add('head', -(p.pitch + p.stretch * 0.3 + p.yawn * 0.2), p.yaw, 0);
+  ['tail1', 'tail2', 'tail3'].forEach((nm, i) => add(nm, 0, 0, p.tail * (0.5 + i * 0.25)));
+  ['wing.L', 'wing.R'].forEach((nm, i) => add(nm, 0, 0, (i ? 1 : -1) * Math.max(0, p.stretch) * 0.7));
   ['eye.L', 'eye.R'].forEach((nm) => { if (b[nm]) b[nm].scale.z = 0.3 + 0.7 * Math.max(0, Math.min(1, p.open)); });
 }
 
