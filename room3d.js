@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v48';
+const BUILD = 'v49';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -993,6 +993,7 @@ function buildRoom() {
   buildLamp();
   buildCushion();
   buildGoggles();
+  buildDeskProps();
   buildTimer();
   buildBed();
   buildShelf();
@@ -1472,7 +1473,7 @@ function placeDragon(at) {
     fitBedding(1);
   } else {
     const [x, z] = charLocal(place().cushion[0], place().cushion[2]);
-    D.group.position.set(x, LAYOUT.deskTop + 0.045, z);
+    D.group.position.set(x, LAYOUT.deskTop + CUSHION_FIT.nest, z);
     D.group.rotation.set(0, LAYOUT.charYaw + 1.9, 0);
   }
 }
@@ -1573,6 +1574,7 @@ function placeBlobs() {
   under(R.parts.cushionGroup, desk, 1.35, 0.9);
   under(R.parts.gogglesGroup, desk, 1.5, 0.8);
   under(R.parts.lampGroup, desk, 0.6, 0.8);
+  (R.parts.deskProps || []).forEach((g) => under(g, desk, g.userData.blob || 1.2, 0.85));   // v49：増やした机の小物
   under(R.parts.chairGroup, 0, 1.1, 0.8);
   // v47：タイマーの台（台座だけ測る。光の柱と表示の板は光なので影を作らない）・ベッドのそばの丸い机と小さいランプ・ベッド
   (R.parts.timers || []).forEach((tm) => { if (tm.group.visible) under(tm.glb || tm.base[0], desk, 1.3, 0.75); });
@@ -2395,11 +2397,16 @@ function dragonBones(D, p) {
   ['eye.L', 'eye.R'].forEach((nm) => { if (b[nm]) b[nm].scale.z = 0.3 + 0.7 * Math.max(0, Math.min(1, p.open)); });
 }
 
+// v49：ドラゴンのクッション（猫の丸いベッドと同じ考え）。丸くなったドラゴン（約 20×18 cm）がくぼみに収まる大きさにする。
+// 前の大きさ（外 25×21 cm・くぼみ 約 8 cm）では、ドラゴンがふちに乗り上げていた。取り込んだ .glb も縦横高さを同じ倍率で（形は変えない）。
+// nest：ドラゴンの置き場所（体の原点）の高さ。くぼみの底（机から 約 6 cm）に、ドラゴンの重さで 1 cm 沈む
+const CUSHION_FIT = { scale: 1.3, nest: 0.075 };
 function buildCushion() {
   const T = R.T;
   const g = new T.Group();
   const [x, z] = charLocal(place().cushion[0], place().cushion[2]);
   g.position.set(x, LAYOUT.deskTop, z);
+  g.scale.setScalar(CUSHION_FIT.scale);
   const body = mesh(new T.CylinderGeometry(0.1, 0.11, 0.045, 28), std(COLORS.cushion, { roughness: 0.95 }), 0, 0.03, 0);
   body.scale.set(1, 1, 0.82);
   g.add(body);
@@ -2409,6 +2416,143 @@ function buildCushion() {
   g.add(rim);
   R.scene.add(g);
   R.parts.cushionGroup = g;
+}
+
+// ---------- v49：机の小物を増やす（指示文 9・10節。浮かせない・接地の影・素材の区別・実寸・部屋の色の中） ----------
+// 置き場所は窓ぎわの長い板（ワールドの座標 [x, z]。机の面 y = deskTop に底をそろえる）と、キャラの前の細い板（キャラから見た位置）。
+// 大きさは実物の寸法（m）。色は部屋の配色（木の茶・深い赤・真鍮）の中で、くすませた色にする。素材で 粗さ・金属らしさを変える：
+//   紙・布・素焼き＝光を吸う（粗さ 0.9 以上）／革の表紙＝少しつや（0.6）／陶器＝つや（0.35）／真鍮＝金属（brassMat）／ガラス＝透ける・つや
+// 高さを変えて3点（本の山 約 9 cm・砂時計 12 cm・鉢植え 約 18 cm）にして、窓の下の見通しはふさがない（窓の下の端より低い）
+const DESK_PROPS = {
+  books: { at: [-0.12, -1.4], list: [   // 下が大きく安定する順（下から）。[幅, 奥行き, 厚さ, 表紙の色, 回転]
+    [0.23, 0.16, 0.034, 0x5e2a2c, 0.06],   // 深い赤の革（A5 より大きい本）
+    [0.2, 0.14, 0.028, 0x2f4f4a, -0.12],   // くすんだ青緑の布
+    [0.17, 0.12, 0.022, 0x6a4a2e, 0.22]    // 茶色の革（いちばん上・少しずらす＝使っている途中の感じ）
+  ] },
+  hourglass: { at: [0.06, -1.42], h: 0.12, r: 0.034 },   // 砂時計（実物の机用は高さ 10〜15 cm）
+  plant: { at: [-0.58, -1.46], potR: 0.045, potH: 0.07 }, // 素焼きの鉢（直径 9 cm）。窓ぎわの左の角
+  penPot: { at: [-0.2, -1.21], r: 0.032, h: 0.09 },      // ペン立て（本の手前）。陶器
+  notes: { at: [-0.3, -1.12], list: [[0.1, 0.075, 0.3], [0.1, 0.075, -0.18]] }   // メモ（10×7.5 cm）を2枚ずらして重ねる＝使った跡
+};
+function buildDeskProps() {
+  const T = R.T, top = LAYOUT.deskTop, P = DESK_PROPS;
+  const list = [];
+  const put = (g, x, z, blob) => { g.position.set(x, top, z); g.userData.blob = blob || 1.2; R.scene.add(g); list.push(g); };
+  // 本の山：表紙（少しつやのある革・布）と、3方に見える紙の小口（クリーム色・光を吸う）
+  {
+    const g = new T.Group();
+    let y = 0;
+    const pages = std(0xe3d6b8, { roughness: 0.95 });
+    P.books.list.forEach(([w, d, h, col, rot], i) => {
+      const b = new T.Group();
+      const cover = std(col, { roughness: i === 1 ? 0.92 : 0.6 });
+      const c = 0.003;   // 表紙の厚さ
+      b.add(mesh(new T.BoxGeometry(w, c, d), cover, 0, c / 2, 0));
+      b.add(mesh(new T.BoxGeometry(w, c, d), cover, 0, h - c / 2, 0));
+      b.add(mesh(new T.BoxGeometry(c * 2, h, d), cover, -w / 2 + c, h / 2, 0));   // 背
+      b.add(mesh(new T.BoxGeometry(w - c * 3, h - c * 2, d - c * 2), pages, c * 0.5, h / 2, 0));
+      b.position.y = y;
+      b.rotation.y = rot;
+      g.add(b);
+      y += h;
+    });
+    put(g, P.books.at[0], P.books.at[1], 1.15);
+  }
+  // 砂時計：真鍮の上下の板と3本の柱、ガラスの2つのふくらみ、下にたまった砂
+  {
+    const H = P.hourglass, g = new T.Group(), b = brassMat();
+    const plate = 0.008;
+    g.add(mesh(new T.CylinderGeometry(H.r, H.r, plate, 24), b, 0, plate / 2, 0));
+    g.add(mesh(new T.CylinderGeometry(H.r, H.r, plate, 24), b, 0, H.h - plate / 2, 0));
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3;
+      g.add(mesh(new T.CylinderGeometry(0.0028, 0.0028, H.h - plate * 2, 8), b, Math.cos(a) * (H.r - 0.005), H.h / 2, Math.sin(a) * (H.r - 0.005)));
+    }
+    const inner = H.h - plate * 2, gr = H.r - 0.009;
+    const pts = [];
+    for (let i = 0; i <= 16; i++) {
+      const u = i / 16, yy = u * inner;
+      const k = Math.abs(u - 0.5) * 2;   // 真ん中で細く
+      pts.push(new T.Vector2(0.003 + gr * Math.sin(Math.min(1, k) * Math.PI / 2) * (1 - 0.15 * k * k), yy));
+    }
+    const glass = mesh(new T.LatheGeometry(pts, 24), new T.MeshStandardMaterial({ color: 0xdfeef0, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false }), 0, plate, 0);
+    g.add(glass);
+    g.add(mesh(new T.ConeGeometry(gr * 0.78, inner * 0.2, 20), std(0xc9a66b, { roughness: 0.95 }), 0, plate + inner * 0.1, 0));   // 下にたまった砂
+    g.add(mesh(new T.ConeGeometry(gr * 0.45, inner * 0.12, 20).rotateX(Math.PI), std(0xc9a66b, { roughness: 0.95 }), 0, plate + inner * 0.64, 0));   // 上に残った砂
+    put(g, H.at[0], H.at[1], 1.3);
+  }
+  // 鉢植え：素焼きの鉢（光を吸う）・土・葉（少しつや）
+  {
+    const Q = P.plant, g = new T.Group();
+    g.add(mesh(new T.CylinderGeometry(Q.potR, Q.potR * 0.78, Q.potH, 20), std(0x9a5a3a, { roughness: 0.95 }), 0, Q.potH / 2, 0));
+    g.add(mesh(new T.TorusGeometry(Q.potR, 0.006, 6, 20).rotateX(Math.PI / 2), std(0x8c5034, { roughness: 0.95 }), 0, Q.potH, 0));
+    g.add(mesh(new T.CylinderGeometry(Q.potR - 0.006, Q.potR - 0.006, 0.004, 20), std(0x3a2a1e, { roughness: 1 }), 0, Q.potH - 0.008, 0));
+    const leaf = std(0x46784c, { roughness: 0.55, side: T.DoubleSide });
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, len = 0.07 + (i % 3) * 0.018;
+      const l = mesh(new T.SphereGeometry(1, 10, 6), leaf, 0, 0, 0);
+      l.scale.set(0.016, 0.004, len / 2);
+      const stem = new T.Group();
+      stem.position.set(0, Q.potH - 0.006, 0);
+      stem.rotation.set(0, a, 0);
+      const tilt = new T.Group();
+      tilt.rotation.x = -0.55 - (i % 3) * 0.25;   // 外へ開く（上の葉ほど立つ）
+      l.position.z = len / 2;
+      tilt.add(l); stem.add(tilt); g.add(stem);
+    }
+    put(g, Q.at[0], Q.at[1], 1.25);
+  }
+  // ペン立て：陶器（つや）に鉛筆2本と羽根ペンの予備1本
+  {
+    const Q = P.penPot, g = new T.Group();
+    g.add(mesh(new T.CylinderGeometry(Q.r, Q.r * 0.92, Q.h, 20, 1, true), std(0x3d5a6a, { roughness: 0.35, side: T.DoubleSide }), 0, Q.h / 2, 0));
+    g.add(mesh(new T.CylinderGeometry(Q.r * 0.92, Q.r * 0.92, 0.006, 20), std(0x3d5a6a, { roughness: 0.35 }), 0, 0.003, 0));
+    const pencil = (col, x, z, rx, rz, len) => {
+      const p = new T.Group();
+      p.add(mesh(new T.CylinderGeometry(0.0035, 0.0035, len, 6), std(col, { roughness: 0.6 }), 0, len / 2, 0));
+      p.add(mesh(new T.ConeGeometry(0.0035, 0.012, 6), std(0xd9c39a, { roughness: 0.9 }), 0, len + 0.006, 0));
+      p.position.set(x, 0.006, z);
+      p.rotation.set(rx, 0, rz);
+      g.add(p);
+    };
+    pencil(0x8a2f2a, 0.008, 0.006, 0.12, -0.1, 0.15);
+    pencil(0x2f4a3a, -0.01, -0.004, -0.1, 0.16, 0.14);
+    const q = new T.Group();
+    q.add(mesh(new T.CylinderGeometry(0.0022, 0.0015, 0.17, 6), std(0xd8cfc0, { roughness: 0.6 }), 0, 0.085, 0));
+    const f = mesh(new T.PlaneGeometry(0.03, 0.1), std(0xf0ebe0, { roughness: 0.85, side: T.DoubleSide }), 0.01, 0.15, 0);
+    f.rotation.z = -0.12;
+    q.add(f);
+    q.position.set(0.004, 0.006, -0.01); q.rotation.set(-0.05, 0.6, 0.2);
+    g.add(q);
+    put(g, Q.at[0], Q.at[1], 1.4);
+  }
+  // メモ：薄い紙を2枚ずらして重ねる（重ねた上の紙は 0.4 mm 上）。1枚目に短い書きつけ
+  {
+    const g = new T.Group();
+    P.notes.list.forEach(([w, d, rot], i) => {
+      const m = mesh(new T.PlaneGeometry(w, d), std(i ? 0xefe4c8 : 0xe6d7b0, { roughness: 0.97 }), (i - 0.5) * 0.02, 0.0012 + i * 0.0004, (0.5 - i) * 0.012);
+      m.rotation.set(-Math.PI / 2, 0, rot);
+      g.add(m);
+    });
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 96;
+    const c2 = cv.getContext('2d');
+    c2.strokeStyle = 'rgba(30,24,20,0.8)'; c2.lineWidth = 1.2;
+    for (let r = 0; r < 4; r++) {
+      c2.beginPath();
+      let x = 12; const y = 22 + r * 18, end = 12 + (r === 3 ? 50 : 90 + (r * 13) % 20);
+      c2.moveTo(x, y);
+      while (x < end) { x += 2.2; c2.lineTo(x, y + Math.sin(x * 0.9 + r) * 2.2); if ((x | 0) % 23 === 0) { x += 5; c2.moveTo(x, y); } }
+      c2.stroke();
+    }
+    const tex = new T.CanvasTexture(cv);
+    tex.colorSpace = T.SRGBColorSpace;
+    const w0 = P.notes.list[1];
+    const ink = mesh(new T.PlaneGeometry(w0[0] * 0.9, w0[1] * 0.9), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }), 0.01, 0.0024, -0.006);
+    ink.rotation.set(-Math.PI / 2, 0, w0[2]);
+    g.add(ink);
+    put(g, P.notes.at[0], P.notes.at[1], 1.1);
+  }
+  R.parts.deskProps = list;
 }
 
 function buildGoggles() {
@@ -2988,12 +3132,40 @@ function dragonReach(r, toLocal) {
   const size = b.getSize(new T.Vector3());
   const top = c.clone().addScaledVector(fwd, -0.15 * Math.max(size.x, size.z));
   top.y = c.y + size.y - 0.012;   // ドラゴンの足もと（クッションの上）＋ドラゴンの高さ
+  // v49：.glb は、いま見えている形（骨で曲がった後の頂点）から背中のいちばん上を測る。箱の大きさは角・翼の先まで入っていて、手が 約 8 cm 浮いていた
+  const back = D.glb ? dragonBackTop(D) : null;
+  if (back) top.copy(back);
   const tl = toLocal(top);
   const ax = toLocal(top.clone().add(fwd)).sub(tl).setY(0).normalize();
   r.top = [tl.x, tl.y, tl.z];
   r.axis = [ax.x, 0, ax.z];
   r.size = [size.x, size.y, size.z];
   return r;
+}
+
+// v49：.glb のドラゴンの背中のいちばん上（世界の座標）。体の骨（body）から横に 3.5 cm 以内で、頭の骨から 6 cm より離れた頂点（耳・角を除く）で一番高い所。
+// 頂点を数えるのは重いので 0.4 秒ごと
+function dragonBackTop(D) {
+  const T = R.T, G = D.glb, now = performance.now();
+  if (G.backAt && now - G.backAt < 400) return G.back;
+  G.backAt = now;
+  let bodyB = null, headB = null;
+  G.holder.traverse((o) => { if (o.isBone && o.name === 'body') bodyB = o; if (o.isBone && o.name === 'head') headB = o; });
+  if (!bodyB) { G.back = null; return null; }
+  const mid = bodyB.getWorldPosition(new T.Vector3());
+  const hp = headB ? headB.getWorldPosition(new T.Vector3()) : null;
+  const v = new T.Vector3(), best = new T.Vector3(mid.x, -1e9, mid.z);
+  G.holder.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pa = o.geometry.attributes.position;
+    for (let i = 0; i < pa.count; i += 2) {
+      if (o.isSkinnedMesh) o.getVertexPosition(i, v); else v.fromBufferAttribute(pa, i);
+      v.applyMatrix4(o.matrixWorld);
+      if (Math.hypot(v.x - mid.x, v.z - mid.z) < 0.035 && v.y > best.y && (!hp || v.distanceTo(hp) > 0.06)) best.copy(v);
+    }
+  });
+  G.back = best.y > -1e8 ? best : null;
+  return G.back;
 }
 
 // 動きに渡す向き（キャラから見たタイマー装置・窓・カメラ）

@@ -109,7 +109,15 @@ export const PSY = {
   // 作業に入って deepMin 分を過ぎたら、目が合う・視線が逸れる間隔を deepGain 倍に広げる（集中＝フローの最中は邪魔をしない）
   deepMin: 10, deepGain: 1.8,
   // 見送り（予定を流した）のあとは、ため息ではなく小さくうなずく（責めない）。この秒のあいだ
-  skipKind: 120
+  skipKind: 120,
+  // v49：習慣の手がかり（Wood & Neal 2007：同じ場所・同じ時刻・同じ前の行動が、行動を自動で引き出す）。
+  // 同じ時刻（時）・同じ種類の作業を始めるときは、いつも同じ小さな儀式（深呼吸・伸び・座り直す）をする。選ぶのは app.js（種類と時刻から決まる）
+  rituals: ['breath', 'stretch', 'straighten'],
+  ritualDelay: 2.2,   // 開始のうなずきのあと（秒）
+  // v49：認知負荷（Sweller）。重い作業（kind.js の load。院試・テスト 1.3）ほど、目が合う間隔を広げて邪魔をしない。load 1 で 1 倍、+0.1 ごとに 1 割
+  loadGain: 1.0,
+  // v49：再会（長く開いていなかった後）。愛着の理論では、離れていた相手に戻ると近づく・笑う。ただし大げさにしない＝背すじをのばして小さくうなずくだけ
+  reunionMin: 180     // この分より長く画面を見ていなかったら（app.js）
 };
 // PC の作業のホログラム画面を手で動かす身ぶり（左手）。長さ（秒）
 export const GESTURES = { swipe: 1.5, pull: 3.4, swap: 2.2 };
@@ -246,8 +254,11 @@ function poseTyping(t, lift) {
 // 背もたれを後ろへ倒して寄りかかると、腰の椎間板の圧は まっすぐ座るより下がる（背もたれ 110〜120° で最も低い：Andersson ほか 1974）。
 // 太ももと胴の角度が 約110° になるよう、背骨を 約17° 後ろへ。目線は水平に近く保つ（首と頭で起こす）。手は太ももの上。
 // 作業中も、ときどき短く寄りかかる（小休止：10分前後ごとに 30秒ほど。体の負担と疲れが減る：Henning ほか 1997）。書く・打つ最中は前かがみのまま
+// v49：座っているときの胸の反りの上限（ラジアン。マイナスが反る）。これより反る分は 1/4 に弱める
+const CHEST_EXT_MAX = -0.05;
 export const RELAX = {
-  spine: -0.2, chest: -0.1, neck: 0.12, head: 0.12,  // ラジアン（マイナスが後ろ）。目線を戻すのは首と頭
+  // v49：胸は反らさない。寄りかかるときは腰から後ろへ倒れ、胸（背中の上）は背もたれに沿って少し丸くなる（反ると「胸を張りすぎ」に見えた）
+  spine: -0.26, chest: 0.06, neck: 0.12, head: 0.1,  // ラジアン（マイナスが後ろ）。目線を戻すのは首と頭
   armUp: [0.2, -0.94, 0.18], armLow: [-0.22, -0.5, 0.84],   // 左腕（右は鏡）。前腕を太ももの上へ
   curl: 0.35,
   settle: 1.4,        // 寄りかかる・起きる時間（秒・なめらかに）
@@ -770,7 +781,8 @@ function postureFrom(base, md, sm, dt) {
   const p = sm.p, c = sm.c, f = sm.f * (sm.fix != null ? sm.fix : 1), g = BIO.moodGain;
   // v47：振れ幅を BIO.moodGain 倍に（前は最大 約 5°で画面で分からなかった）。疲れは「頭が前に出る」（首は前へ・頭は起こす）
   base.spine[0] += g * (-0.03 * c + 0.07 * f + 0.02 * p);
-  base.chest[0] += g * (-0.04 * p - 0.02 * c + 0.05 * f);
+  // v49：快の「胸を開く」は肩を開く程度に弱く（-0.04→-0.015）。胸を反らす向きは CHEST_EXT_MAX まで
+  base.chest[0] += g * (-0.015 * p - 0.01 * c + 0.05 * f);
   base.neck[0] += g * (0.05 * f - 0.02 * c);
   base.head[0] += g * (-0.04 * c + 0.04 * f - 0.02 * p);
   // おどおど（c が低い）と頭が少しかしぐ
@@ -1054,7 +1066,8 @@ export function createMotion(env) {
   write.add(paper);
   // 紙の文字（黒いインクの線）
   // v43：進むほど文字の行が増える（drawInk。進み具合が分からないときは全部）
-  const inkTex = canvasTex(128, 168, () => {});
+  // v49：前は太さ 3px（約 6 mm）の帯で、書き始めは紙に太い縦線が2本あるように見えた。字の線（約 0.5 mm）に近い細い波線を、語ごとに区切って書く
+  const inkTex = canvasTex(256, 336, () => {});
   let inkKey = '';
   function drawInk(progress) {
     const q = progress == null ? 1 : Math.round(progress * 90) / 90;
@@ -1063,12 +1076,24 @@ export function createMotion(env) {
     inkKey = key;
     const c = inkTex.userData.canvas, g = c.getContext('2d'), w = c.width;
     g.clearRect(0, 0, c.width, c.height);
-    g.fillStyle = 'rgba(20,16,14,0.85)';
-    const filled = q * 9;
-    for (let i = 0; i < 9; i++) {
+    g.strokeStyle = 'rgba(28,20,16,0.8)';
+    g.lineWidth = 1.1;
+    g.lineCap = 'round';
+    const rows = 14, filled = q * rows;
+    for (let i = 0; i < rows; i++) {
       const f = Math.max(0, Math.min(1, filled - i));
       if (f <= 0) break;
-      g.fillRect(12, 14 + i * 16, (w - 30) * (0.5 + ((i * 37) % 10) / 20) * f, 3);
+      const y0 = 26 + i * 21, end = 22 + (w - 52) * (0.55 + ((i * 37) % 10) / 22) * f;
+      let x = 22, word = 0;
+      g.beginPath();
+      g.moveTo(x, y0);
+      while (x < end) {
+        x += 1.6;
+        g.lineTo(x, y0 + Math.sin(x * 0.75 + i * 1.7) * 2.6 + Math.sin(x * 0.23) * 0.8);
+        word += 1.6;
+        if (word > 14 + ((i * 7 + (x | 0)) % 22)) { x += 7; word = 0; g.moveTo(x, y0); }   // 語の間
+      }
+      g.stroke();
     }
     inkTex.needsUpdate = true;
   }
@@ -1618,7 +1643,10 @@ export function createMotion(env) {
       if (M.workRun >= limit && !M.act && !M.gest) { play('stretch', { forced: true, calm: true }); M.workRun = 0; }
       M.deepT = (M.deepT || 0) + dt;
     } else { M.workRun = 0; M.deepT = 0; }
-    const deep = phase === 'work' && M.deepT > PSY.deepMin * 60 ? PSY.deepGain : 1;   // v47 段階E：集中の最中は間隔を広げる
+    let deep = phase === 'work' && M.deepT > PSY.deepMin * 60 ? PSY.deepGain : 1;   // v47 段階E：集中の最中は間隔を広げる
+    if (phase === 'work' && d.load > 1) deep *= 1 + (d.load - 1) * PSY.loadGain;   // v49：重い作業ほど広げる
+    // v49：開始の儀式（開始の動きとうなずきが終わってから）
+    if (M.ritualAt != null && t >= M.ritualAt && !M.act && !M.overlay) { const r = M.ritual; M.ritualAt = null; M.ritual = null; if (atDesk && ACTIONS[r]) play(r, { forced: true, calm: true }); }
     // v43：ときどき目が合う（間隔も見方も毎回ちがう）
     // v46 段階3：なじみ（att）が育つと、目が合う間隔が少し短くなる（最大 3割）
     const att = Math.max(0, Math.min(1, M.mood.att || 0));
@@ -1696,6 +1724,8 @@ export function createMotion(env) {
     // v47：姿勢を直したあとは、疲れの丸まりをいったん浅くして、ゆっくり戻す（悪い姿勢を固定しない）
     M.moodSm.fix = Math.min(1, (M.moodSm.fix == null ? 1 : M.moodSm.fix) + dt / 90);
     if (md.on) postureFrom(base, md, M.moodSm, dt);   // v46 段階2：姿勢（背筋・頭・傾き）
+    // v49：胸（背中の上の方）の反りは小さく（胸椎の伸展は可動域が小さく、座って反ると胸を張りすぎに見える）。深呼吸・伸びなどの動き（act・gest）は除く
+    if (!M.act && !M.gest && base.chest[0] < CHEST_EXT_MAX) base.chest[0] = CHEST_EXT_MAX + (base.chest[0] - CHEST_EXT_MAX) * 0.25;
     if (atDesk && (md.f || 0) > 0.35 && !M.act && !M.gest) {
       if (M.fixNext == null) M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]);
       if (t >= M.fixNext) { play('straighten'); M.moodSm.fix = 0.3; M.breathKick = 1; M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]); }
@@ -1741,7 +1771,10 @@ export function createMotion(env) {
       actionEffects(a, ctx);
       if (a.u >= dur) {
         M.act = null;
-        if (a.name === 'start') { M.timerReady = true; play('nod'); }   // v43：はじいたら、こちらを見てうなずく
+        if (a.name === 'start') {
+          M.timerReady = true; play('nod');   // v43：はじいたら、こちらを見てうなずく
+          if (a.opt.ritual) { M.ritual = a.opt.ritual; M.ritualAt = t + ACTIONS.nod + PSY.ritualDelay; }   // v49：開始の儀式
+        }
         if (phase === 'free') M.freeNext = t + RELAX.freeGap[0] + Math.random() * (RELAX.freeGap[1] - RELAX.freeGap[0]);   // v48：休む間をとる
         M.puzzle.group.visible = false;
       }

@@ -904,9 +904,10 @@ body.fg-room.tab-timeline.home-live #panel-timeline .walk-home {
   width: max-content;
 }
 
-/* 設定（≡ メニュー）と素材の取り込み：右の 3分の1 の板 */
+/* 設定（≡ メニュー）と素材の取り込み：右の 3分の1 の板。v49：気持ちの画面も同じ（前は上に隙間があって下へはみ出していた） */
 body.fg-room #menu-modal,
-body.fg-room #assets-modal {
+body.fg-room #assets-modal,
+body.fg-room #mood-modal {
   align-items: stretch;
   justify-content: flex-end;
   padding: 0;
@@ -914,7 +915,8 @@ body.fg-room #assets-modal {
 }
 
 body.fg-room #menu-modal .modal-panel,
-body.fg-room #assets-modal .modal-panel {
+body.fg-room #assets-modal .modal-panel,
+body.fg-room #mood-modal .modal-panel {
   width: 33.4%;
   min-width: 300px;
   max-width: 100%;
@@ -1061,7 +1063,7 @@ body.fg-room.tab-timeline.home-live #room-info {
 .room-mood:active:not(:disabled) { transform: scale(0.95); }
 .mood-3d {
   flex: none;
-  max-width: min(100%, 70vh);
+  max-width: 100%;   /* v49：板の幅いっぱい（回した画面では vh が回す前の高さなので使わない） */
   margin: 0 auto;
   width: 100%;
   aspect-ratio: 1;
