@@ -2765,6 +2765,18 @@
     updateRoomSound();
   }
 
+  // v49：開始の儀式。同じ種類の作業を同じ時刻（時）に始めるときは、いつも同じ儀式（習慣の手がかり。motion3d.js の PSY.rituals）
+  function startRitual(ids) {
+    const P = window.FGRoom && window.FGRoom.PSY;
+    const b = state.blocks.find((x) => x.id === ids[0]);
+    if (!P || !P.rituals || !b) return {};
+    const K = window.FGKind ? window.FGKind.of(b) : null;
+    const key = (K ? K.kind : 'x') + '|' + Math.floor((b.startMinutes || 0) / 60);
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return { ritual: P.rituals[h % P.rituals.length] };
+  }
+
   function roomEvent(name, opt) {
     // v36：ホログラムが出る（start）・消える（done）ときの柔らかいチャイム
     if ((name === 'start' || name === 'done') && window.FGSound) window.FGSound.chime(name);
@@ -2905,6 +2917,8 @@
     if (window.FGMood) {
       if (model.isToday) window.FGMood.tick(moodCtx(phase, running, model));
       if (phase === 'work') { const life = window.FGMood.lifePose(running); if (life) d.life = life; }
+      // v49：作業の重さ（認知負荷。kind.js の load）。重いほど目が合う間隔を広げる（motion3d.js）
+      if (phase === 'work' && window.FGKind && running[0]) { const K = window.FGKind.of(running[0]); if (K) d.load = K.load; }
     }
     if (window.FGMemory && model.isToday) window.FGMemory.tick(moodCtx(phase, running, model));   // v46 段階3
     if (window.FGFinish && model.isToday) window.FGFinish.tick(moodCtx(phase, running, model));   // v46 段階4
@@ -2929,9 +2943,9 @@
         const P = window.FGRoom && window.FGRoom.PSY;
         const cut = P ? P.doneMin : [15, 45];
         roomEvent('done', { size: mins >= cut[1] ? 'big' : mins >= cut[0] ? 'mid' : 'small' });
-        if (started.length) setTimeout(() => roomEvent('start'), 4000);
+        if (started.length) setTimeout(() => roomEvent('start', startRitual(started)), 4000);
       } else if (started.length) {
-        roomEvent('start');
+        roomEvent('start', startRitual(started));
       }
     }
     room.prevRunIds = runIds;
@@ -5602,6 +5616,14 @@
     $('reason-modal').addEventListener('click', (e) => { if (e.target === $('reason-modal')) closeReasonModal(); });
 
     // iPhone PWA 復帰時に最新状態を自動再読込（手動日付移動していなければ active_date に追従）
+    // v49：再会。長く画面を見ていなかったあとに戻ったら、背すじをのばして小さくうなずく（motion3d.js の PSY.reunionMin）
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+      const P = window.FGRoom && window.FGRoom.PSY;
+      if (hiddenAt && P && P.reunionMin && Date.now() - hiddenAt >= P.reunionMin * 60000) setTimeout(() => roomEvent('perk'), 1500);
+      hiddenAt = 0;
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && state.sessionToken && !state.drag) {
         loadDay(false, { useActiveDate: !state.dateUserSelected });

@@ -109,7 +109,15 @@ export const PSY = {
   // 作業に入って deepMin 分を過ぎたら、目が合う・視線が逸れる間隔を deepGain 倍に広げる（集中＝フローの最中は邪魔をしない）
   deepMin: 10, deepGain: 1.8,
   // 見送り（予定を流した）のあとは、ため息ではなく小さくうなずく（責めない）。この秒のあいだ
-  skipKind: 120
+  skipKind: 120,
+  // v49：習慣の手がかり（Wood & Neal 2007：同じ場所・同じ時刻・同じ前の行動が、行動を自動で引き出す）。
+  // 同じ時刻（時）・同じ種類の作業を始めるときは、いつも同じ小さな儀式（深呼吸・伸び・座り直す）をする。選ぶのは app.js（種類と時刻から決まる）
+  rituals: ['breath', 'stretch', 'straighten'],
+  ritualDelay: 2.2,   // 開始のうなずきのあと（秒）
+  // v49：認知負荷（Sweller）。重い作業（kind.js の load。院試・テスト 1.3）ほど、目が合う間隔を広げて邪魔をしない。load 1 で 1 倍、+0.1 ごとに 1 割
+  loadGain: 1.0,
+  // v49：再会（長く開いていなかった後）。愛着の理論では、離れていた相手に戻ると近づく・笑う。ただし大げさにしない＝背すじをのばして小さくうなずくだけ
+  reunionMin: 180     // この分より長く画面を見ていなかったら（app.js）
 };
 // PC の作業のホログラム画面を手で動かす身ぶり（左手）。長さ（秒）
 export const GESTURES = { swipe: 1.5, pull: 3.4, swap: 2.2 };
@@ -1635,7 +1643,10 @@ export function createMotion(env) {
       if (M.workRun >= limit && !M.act && !M.gest) { play('stretch', { forced: true, calm: true }); M.workRun = 0; }
       M.deepT = (M.deepT || 0) + dt;
     } else { M.workRun = 0; M.deepT = 0; }
-    const deep = phase === 'work' && M.deepT > PSY.deepMin * 60 ? PSY.deepGain : 1;   // v47 段階E：集中の最中は間隔を広げる
+    let deep = phase === 'work' && M.deepT > PSY.deepMin * 60 ? PSY.deepGain : 1;   // v47 段階E：集中の最中は間隔を広げる
+    if (phase === 'work' && d.load > 1) deep *= 1 + (d.load - 1) * PSY.loadGain;   // v49：重い作業ほど広げる
+    // v49：開始の儀式（開始の動きとうなずきが終わってから）
+    if (M.ritualAt != null && t >= M.ritualAt && !M.act && !M.overlay) { const r = M.ritual; M.ritualAt = null; M.ritual = null; if (atDesk && ACTIONS[r]) play(r, { forced: true, calm: true }); }
     // v43：ときどき目が合う（間隔も見方も毎回ちがう）
     // v46 段階3：なじみ（att）が育つと、目が合う間隔が少し短くなる（最大 3割）
     const att = Math.max(0, Math.min(1, M.mood.att || 0));
@@ -1760,7 +1771,10 @@ export function createMotion(env) {
       actionEffects(a, ctx);
       if (a.u >= dur) {
         M.act = null;
-        if (a.name === 'start') { M.timerReady = true; play('nod'); }   // v43：はじいたら、こちらを見てうなずく
+        if (a.name === 'start') {
+          M.timerReady = true; play('nod');   // v43：はじいたら、こちらを見てうなずく
+          if (a.opt.ritual) { M.ritual = a.opt.ritual; M.ritualAt = t + ACTIONS.nod + PSY.ritualDelay; }   // v49：開始の儀式
+        }
         if (phase === 'free') M.freeNext = t + RELAX.freeGap[0] + Math.random() * (RELAX.freeGap[1] - RELAX.freeGap[0]);   // v48：休む間をとる
         M.puzzle.group.visible = false;
       }
