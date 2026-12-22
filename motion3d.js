@@ -129,6 +129,13 @@ const EAR = [0.076, 0.018, 0.0];
 // v44：ベッドで読む本。開いたときの片側の傾き（ラジアン。0 で平ら）と、ページを顔とカメラのどちらへ向けるか（0 顔・1 カメラ）
 const BOOK_V = 0.32;
 const BOOK_TO_CAM = 0.55;
+// v51：ベッドで本をしっかり持つ（本人「本をしっかり持って」。v50 までは左手の前に本が浮き、手は開いていた）。
+//   両手で本の外側のふちを持ち、親指はページの上。本は毎コマ「両手のひらのまん中」に置き、左右のふちを手のひらへ合わせる。
+//   at：本のまん中を頭から見てどこに（体の座標。+X 左・+Y 頭の方・+Z 体の前。m）。目から約 30 cm（読書の距離）・胸の方へ少し下げる
+//   wrist：手首の狙いを本のまん中から（X は外へ。手首は本のふちの外・少し下）。curl：指の曲げ（ふちを包む）。palm：手首から手のひらのまん中まで
+//   lift：本のまん中を手のひらより上へ（手は本の横の下の方を持つ）
+const BOOK_HOLD = { at: [0, -0.13, 0.3], wrist: [0.135, -0.06, -0.02], curl: 0.7, palm: 0.06, lift: 0.03, flex: 0.6, pole: [1, -1, -0.4] };
+const BOOK_SIZE = { w: 0.1, h: 0.16 };
 
 // ---------- 利き手（本人と同じ左利き。v36） ----------
 // 書く・キーボードで先に動く・パズルを触るのは左手。計器の腕時計は右手首（開始・完了の光の輪と星も右手首から）。
@@ -267,6 +274,10 @@ export const RELAX = {
 };
 
 // v48：書く作業の置き場所（キャラの枠：+X が左・+Z が前。m）。机の手前の端は 約0.33m、奥の端は 約0.76m
+// v43・v51：羊皮紙の字の行（絵は 256 × 336。行の高さ・書き出し・行の長さ）。上の行から下へ、左から右へ書く
+const INK = { rows: 14, top: 26, gap: 21, left: 22 };
+function inkRowY(i) { return INK.top + i * INK.gap; }
+function inkRowEnd(i, f, w) { return INK.left + (w - 52) * (0.55 + ((i * 37) % 10) / 22) * f; }
 const WRITE = {
   paper: [0.05, 0.53],     // 紙の真ん中（利き手の側へ 5cm）。紙の奥行き 0.34m → 手前の端 0.36m（机の端より 3cm 内側）
   tip: [0.02, 0.1],        // ペン先：紙の真ん中から 利き手の側へ・手前へ（紙の手前寄りに書く。肘が 90°より少し開く所）
@@ -292,7 +303,7 @@ function poseWriting(t) {
 
 // ---------- v37：ベッドの形（体ごと寝かせるのは room3d.js。ここは体から見た腕と首の向き） ----------
 // あおむけ：体の前（+Z）が上を向く。本は左手（利き手）で胸の上に持って読む
-function poseReading(t) {
+function poseReading(t, ctx) {
   const p = poseRest();
   p.spine = [0.05, 0, 0];
   p.chest = [0.04, 0, 0];
@@ -306,6 +317,20 @@ function poseReading(t) {
   p.R.up = V(-0.22, -0.95, 0.22);
   p.R.low = V(0.85, 0.12, 0.35);
   p.curlL = 0.55; p.curlR = 0.35;
+  // v51：両手で本のふちを持つ（IK。体の座標で。頭の位置から本の置き場所を決める）
+  const H = ctx && ctx.headBody;
+  if (H && ctx.ikBody) {
+    const B = BOOK_HOLD;
+    const c = [H[0] + B.at[0], H[1] + B.at[1] + Math.sin(t * 0.5) * 0.008, H[2] + B.at[2]];
+    [['left', 'L', 1], ['right', 'R', -1]].forEach(([side, k, sx]) => {
+      const r = ctx.ikBody(side, [c[0] + sx * B.wrist[0], c[1] + B.wrist[1], c[2] + B.wrist[2]], [sx * B.pole[0], B.pole[1], B.pole[2]]);
+      if (!r) return;
+      p[k].up = r.up;
+      p[k].low = r.low;
+      p[k].hand = [0, 0, -sx * B.flex];   // 手首を手のひらの方へ曲げて、指を本の裏表紙へ回す
+    });
+    p.curlL = B.curl; p.curlR = B.curl;
+  }
   return p;
 }
 
@@ -693,7 +718,10 @@ function writeOnPaper(p, t, ctx) {
   if (!ctx || !ctx.ik || !ctx.body || typeof ctx.deskTop !== 'number') return p;
   const sd = LEFT_HANDED ? 1 : -1, W = WRITE, desk = ctx.deskTop;
   const cx = W.paper[0] * sd, cz = W.paper[1];
-  const tip = [cx + W.tip[0] * sd + Math.sin(t * 4.6) * W.scrib[0], desk, cz - W.tip[1] + Math.sin(t * 9.2) * W.scrib[1]];
+  // v51：ペン先は、いま書いている行の終わりへ（上の行から下へ、行の中は左から右へ進む）。分からないときは紙の手前寄り
+  const at = ctx.inkTip;
+  const tip = at ? [at.x + Math.sin(t * 4.6) * W.scrib[0] * 0.5, desk, at.z + Math.sin(t * 9.2) * W.scrib[1] * 0.5]
+    : [cx + W.tip[0] * sd + Math.sin(t * 4.6) * W.scrib[0], desk, cz - W.tip[1] + Math.sin(t * 9.2) * W.scrib[1]];
   const wrist = [tip[0] + W.wrist[0] * sd, desk + W.wrist[1], tip[2] + W.wrist[2]];
   const hold = [cx + W.hold[0] * sd, desk + W.hold[1], cz + W.hold[2]];
   const pen = ctx.ik(LEFT_HANDED ? 'left' : 'right', wrist, [sd * W.poleOut, -1, -0.1]);
@@ -1099,11 +1127,11 @@ export function createMotion(env) {
     g.strokeStyle = 'rgba(28,20,16,0.8)';
     g.lineWidth = 1.1;
     g.lineCap = 'round';
-    const rows = 14, filled = q * rows;
+    const rows = INK.rows, filled = q * rows;
     for (let i = 0; i < rows; i++) {
       const f = Math.max(0, Math.min(1, filled - i));
       if (f <= 0) break;
-      const y0 = 26 + i * 21, end = 22 + (w - 52) * (0.55 + ((i * 37) % 10) / 22) * f;
+      const y0 = inkRowY(i), end = inkRowEnd(i, f, w);
       let x = 22, word = 0;
       g.beginPath();
       g.moveTo(x, y0);
@@ -1119,7 +1147,19 @@ export function createMotion(env) {
   }
   drawInk(null);
   const ink = mesh(new T.PlaneGeometry(0.24, 0.32), new T.MeshBasicMaterial({ map: inkTex, transparent: true, depthWrite: false }), 0, 0, 0.001);
+  // v51：本人「文字書く時上から下だろ」。紙を横に寝かせたとき、絵の上（1行目）が書く人の手前・行の書き出しが右に来ていて、
+  //   書く人から見て下の行から上へ・右から左へ増えていた。紙の中で半回転して、1行目を奥（書く人から見て上）・書き出しを左にする
+  ink.rotation.z = Math.PI;
   paper.add(ink);
+  // v51：いま書いている所（いちばん新しい字の終わり）を、キャラの枠の座標で。羽根ペンの先をそこへ運ぶ（writeOnPaper）
+  M.inkTip = (progress) => {
+    if (progress == null || !write.visible) return null;
+    const rows = INK.rows, filled = Math.max(0, Math.min(rows - 0.001, progress * rows));
+    const i = Math.floor(filled), px = inkRowEnd(i, Math.max(0.05, filled - i), 256), py = inkRowY(i);
+    const v = new T.Vector3((px / 256 - 0.5) * 0.24, (0.5 - py / 336) * 0.32, 0);
+    ink.updateWorldMatrix(true, false);
+    return frame.worldToLocal(ink.localToWorld(v));
+  };
   const well = new T.Group();
   // インク壺は利き手の側。v45：(±0.2, 0.3) ではカメラと手のあいだに来て手が隠れた。紙の向こう側（体から遠い方）へ
   well.position.set(LEFT_HANDED ? 0.24 : -0.24, LAYOUT.deskTop, 0.62);
@@ -1186,15 +1226,16 @@ export function createMotion(env) {
   const pageMat = std(0xf1e6cf, { roughness: 0.9 });
   const half = (sx) => {
     const g = new T.Group();
-    g.add(mesh(new T.BoxGeometry(0.075, 0.004, 0.11), coverMat, sx * 0.0375, 0, 0));
-    g.add(mesh(new T.BoxGeometry(0.07, 0.01, 0.104), pageMat, sx * 0.036, 0.007, 0));
+    // v51：文庫より少し大きい本に（片側 10 × 16 cm。v50 までは 7.5 × 11 cm で、手に比べて小さすぎた）
+    g.add(mesh(new T.BoxGeometry(BOOK_SIZE.w, 0.004, BOOK_SIZE.h), coverMat, sx * BOOK_SIZE.w / 2, 0, 0));
+    g.add(mesh(new T.BoxGeometry(BOOK_SIZE.w - 0.005, 0.01, BOOK_SIZE.h - 0.006), pageMat, sx * (BOOK_SIZE.w / 2 - 0.0015), 0.007, 0));
     return g;
   };
   const bookL = half(1);
   const bookR = half(-1);
   book.add(bookL);
   book.add(bookR);
-  book.add(mesh(new T.CylinderGeometry(0.006, 0.006, 0.11, 8), coverMat, 0, 0.002, 0).rotateX(Math.PI / 2));
+  book.add(mesh(new T.CylinderGeometry(0.006, 0.006, BOOK_SIZE.h, 8), coverMat, 0, 0.002, 0).rotateX(Math.PI / 2));
   book.visible = false;
   M.props.book = { group: book, left: bookL, right: bookR };
   M.bookOpen = 0;
@@ -1565,11 +1606,11 @@ export function createMotion(env) {
     armLen[side] = { a: s.distanceTo(e), b: e.distanceTo(h) };
     return armLen[side];
   }
-  function ik(side, target, pole) {
+  function ik(side, target, pole, loc) {
     const L = armLens(side);
     const sw = bonePos(side + 'UpperArm');
     if (!L || !sw) return null;
-    const s = toLocal(sw);
+    const s = (loc || toLocal)(sw);
     const d = new T.Vector3(target[0], target[1], target[2]).sub(s);
     let dist = d.length();
     const max = (L.a + L.b) * 0.995;
@@ -1590,17 +1631,45 @@ export function createMotion(env) {
   // v50：手首の着く所を見ながら合わせる IK。上の ik は今の肩から計算するが、その後の体の傾き・重ね合わせで
   // 手首が狙いから ずれる（たたむ動きで 前へ約 6 cm 足りず・上へ約 4 cm 浮いた）。前のコマで実際に着いた所との差を、少しずつ狙いに足す
   const IKFIX = { left: { c: [0, 0, 0], last: null, t: -1 }, right: { c: [0, 0, 0], last: null, t: -1 } };
-  function ikFix(side, target, pole) {
+  function ikFix(side, target, pole, loc) {
     const F = IKFIX[side];
     if (M.upd - F.t > 2) { F.c = [0, 0, 0]; F.last = null; }   // 前のコマで使っていなければ やり直し（コマの数で数える）
     const hp = bonePos(side + 'Hand');
     if (F.last && hp) {
-      const a = toLocal(hp);
+      const a = (loc || toLocal)(hp);
       [a.x, a.y, a.z].forEach((v, i) => { F.c[i] = Math.max(-0.15, Math.min(0.15, F.c[i] + (F.last[i] - v) * 0.4)); });
     }
     F.t = M.upd;
     F.last = target.slice();
-    return ik(side, [target[0] + F.c[0], target[1] + F.c[1], target[2] + F.c[2]], pole);
+    return ik(side, [target[0] + F.c[0], target[1] + F.c[1], target[2] + F.c[2]], pole, loc);
+  }
+  // v51：本を持つ両手のひら（手首から指の方へ BOOK_HOLD.palm）。c：まん中・x：右→左の向き（ワールド）
+  function bookGrip() {
+    const pm = (side) => {
+      const h = bonePos(side + 'Hand');
+      const k = bonePos(side + 'MiddleProximal');   // 中指の付け根（.vrm）。手首を曲げても手のひらの向きで測れる
+      if (h && k) return h.clone().addScaledVector(k.sub(h).normalize(), BOOK_HOLD.palm);
+      const a = bonePos(side + 'LowerArm');
+      return h && a ? h.clone().addScaledVector(h.clone().sub(a).normalize(), BOOK_HOLD.palm) : null;
+    };
+    const l = pm('left'), r = pm('right');
+    if (!l || !r) return null;
+    const x = l.clone().sub(r);
+    if (x.lengthSq() < 1e-6) return null;
+    return { c: l.clone().add(r).multiplyScalar(0.5), x: x.normalize(), w: l.distanceTo(r) };
+  }
+  // v51：体の座標（腰の骨から見た向き・m）。ベッドでは体ごと寝かせるので、キャラの枠（机の向き）ではなくこちらで IK する
+  function hipsLocal(w) {
+    const hb = M.rig && M.rig.bone('hips');
+    if (!hb) return w.clone();
+    return w.clone().sub(hb.getWorldPosition(new T.Vector3())).applyQuaternion(hb.getWorldQuaternion(new T.Quaternion()).invert());
+  }
+  function ikBody(side, target, pole) { return ikFix(side, target, pole, hipsLocal); }
+  function headBody() {
+    const h = bonePos('head');
+    if (!h) return null;
+    const v = hipsLocal(h);
+    return [v.x, v.y, v.z];
   }
   // 体の目印（キャラの枠の座標）。肩のいつもの位置は、できごとの動きをしていないときに覚えておく
   const bodyInfo = { shoulderRestR: null, shoulderRestL: null };
@@ -1670,6 +1739,8 @@ export function createMotion(env) {
     M.upd = (M.upd || 0) + 1;   // v50：コマの数（ikFix）
     if (!M.rig) return;
     ctx = Object.assign({}, ctx, { ik: ik, ikFix: ikFix, body: bodyNow(), deskTop: LAYOUT.deskTop });   // v47・v50 ikFix
+    if (d.phase === 'bedtime') { ctx.ikBody = ikBody; ctx.headBody = headBody(); }   // v51：ベッドで本を両手で持つ
+    ctx.inkTip = M.inkTip ? M.inkTip(M.progress) : null;   // v51：羽根ペンの先を、いま書いている所へ
     const phase = d.phase || 'free';
     const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
     M.phase = phase;
@@ -1733,7 +1804,7 @@ export function createMotion(env) {
     else if (life === 'fold') base = poseFold(t, ctx);
     else if (life === 'ready' || life === 'view') base = poseView(t, ctx);
     else if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : writeOnPaper(handedPose(poseWriting(t)), t, ctx);
-    else if (phase === 'bedtime') base = poseReading(t);
+    else if (phase === 'bedtime') base = poseReading(t, ctx);
     else if (phase === 'sleep' || phase === 'before') base = poseBedSleep(t);
     else base = poseRest();
     // 息（胸がほんの少し動く）。v46：覚醒が高いほど速く、眠い・疲れているとゆっくり深く。喋る前に小さく吸う（breathKick）
@@ -1741,6 +1812,7 @@ export function createMotion(env) {
     // v47：吸う 1：吐く BIO.breathIE。回数は覚醒で BIO.breathPerMin の間。眠い・疲れていると深く
     const bpm = BIO.breathPerMin[0] + (BIO.breathPerMin[1] - BIO.breathPerMin[0]) * (Math.max(-1, Math.min(1, md.a || 0)) + 1) / 2;
     M.breathPh = (M.breathPh + dt * bpm / 60) % 1;
+    M.bpm = bpm;   // v51：ドラゴンが寄り添うとき、息を合わせる（room3d.js）
     const bAmp = BIO.breathChest * (1 + Math.max(0, -(md.a || 0)) * BIO.breathDeep + (md.f || 0) * BIO.breathDeep * 0.5);
     const bv = breathWave(M.breathPh) - 0.5;
     base.chest[0] -= bv * bAmp + M.breathKick * 0.035;   // 吸うと胸が起きる（後ろへ）
@@ -1980,8 +2052,22 @@ export function createMotion(env) {
     const ang = BOOK_V + (1 - M.bookOpen) * (Math.PI / 2 - BOOK_V);
     B.left.rotation.set(0, 0, ang);
     B.right.rotation.set(0, 0, -ang);
+    // v51：読んでいるあいだは、両手のひらのまん中に本を置き、左右のふちを手のひらへ（本の横 X は右の手のひら→左の手のひら）
+    const held = B.group.visible && wantOpen && B.group.parent && ctx && ctx.camPos && M.rig ? bookGrip() : null;
+    if (held) {
+      const hp = M.rig.bone('head').getWorldPosition(new T.Vector3());
+      const toHead = hp.sub(held.c).normalize();
+      const toCam = ctx.camPos.clone().sub(held.c).normalize();
+      const n = toHead.multiplyScalar(1 - BOOK_TO_CAM).add(toCam.multiplyScalar(BOOK_TO_CAM));
+      n.addScaledVector(held.x, -n.dot(held.x)).normalize();
+      const z = new T.Vector3().crossVectors(held.x, n);
+      const qw = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(held.x, n, z));
+      B.group.parent.updateWorldMatrix(true, false);
+      B.group.quaternion.copy(B.group.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(qw));
+      B.group.position.copy(B.group.parent.worldToLocal(held.c.clone().addScaledVector(z, BOOK_HOLD.lift)));
+    } else if (B.group.userData.home) B.group.position.copy(B.group.userData.home);
     // v44：ページ（+Y）を、キャラの顔といつものカメラのあいだへ向ける。背表紙は体の上下にそろえる
-    if (B.group.visible && B.group.parent && ctx && ctx.camPos && M.rig) {
+    if (!held && B.group.visible && B.group.parent && ctx && ctx.camPos && M.rig) {
       const head = M.rig.bone('head'), hips = M.rig.bone('hips');
       if (head && hips) {
       B.group.parent.updateWorldMatrix(true, false);
@@ -2127,6 +2213,7 @@ export function createMotion(env) {
       // v37：本も利き手で持つ（手のひらの前。ページがキャラの顔の方を向く）
       pb.add(M.props.book.group);
       M.props.book.group.position.set(-0.08 * s, 0.03, 0.06);
+      M.props.book.group.userData.home = M.props.book.group.position.clone();   // v51：読み終えて閉じるときは、この持ち方に戻す
       M.props.book.group.rotation.set(0, 0, Math.PI / 2 * s);
       M.props.book.group.userData.hand = penSide + 'Hand';
       // v46：カップも利き手で持つ（手のひらの前、立てて）
@@ -2260,6 +2347,7 @@ export function createMotion(env) {
     // v44：読んでいる本（目線を向ける先。読んでいないときは null）
     book: () => (M.props.book.group.visible && M.bookOpen > 0.5 ? M.props.book.group : null),
     // v43：いま何をしているか（作業の小さな音を鳴らす room3d.js の workSounds 用。軽い）
+    breathRate: () => M.bpm || 15,   // v51：キャラの息（回/分）
     activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
     // v47 段階D：机に置いたり持ったりする小物（接地の影を付ける。k は影の濃さ）
     groundProps: () => [
@@ -2272,6 +2360,6 @@ export function createMotion(env) {
     // v43：横の画面も（名前で見分ける）
     avoidObjects: () => [M.props.pc.keyboard].concat(M.props.pc.screens).filter((o) => o && M.props.pc.group.visible && o.visible && o.scale.x > 0.01),
     _slots: SLOTS,
-    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null }, overlayLook: M.overlay ? M.overlay.look || null : null, gest: M.gest ? M.gest.type : null, holo: { n: M.props.pc.n, order: M.props.pc.order.slice(), visible: M.props.pc.screens.filter((o) => o.visible).length }, progress: M.progress == null ? null : +M.progress.toFixed(3), workRun: +M.workRun.toFixed(1), expr: { happy: +M.expr.happy.toFixed(2), relaxed: +M.expr.relaxed.toFixed(2) }, life: M.life || null, mug: M.props.mug.visible, cloth: M.props.cloth.visible })
+    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null, grip: (() => { const g = bookGrip(); return g ? +g.w.toFixed(3) : null; })() }, overlayLook: M.overlay ? M.overlay.look || null : null, gest: M.gest ? M.gest.type : null, holo: { n: M.props.pc.n, order: M.props.pc.order.slice(), visible: M.props.pc.screens.filter((o) => o.visible).length }, progress: M.progress == null ? null : +M.progress.toFixed(3), workRun: +M.workRun.toFixed(1), expr: { happy: +M.expr.happy.toFixed(2), relaxed: +M.expr.relaxed.toFixed(2) }, life: M.life || null, mug: M.props.mug.visible, cloth: M.props.cloth.visible })
   };
 }
