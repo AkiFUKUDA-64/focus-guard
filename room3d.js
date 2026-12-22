@@ -1808,106 +1808,159 @@ function buildOutside() {
   O.group.add(moon);
   O.moon = moon;
 
-  // 浮島：下がとがった岩・草の面・木・真鍮の街灯（上に水色の灯り）
-  const rock = 0x7c8aa3, grass = 0x4f7e46, leaf = 0x3f6a3a, leaf2 = 0x4f7e46, trunk = 0x4a3222;
+  // v50：窓の外を作り直し（本人「窓の外作り直し」→「おすすめで」）。空の港町：部屋は町の高い塔の上にあり、
+  //   遠くに山並み、その手前に町の屋根が2列（夜は窓に灯り・煙突から煙）、中ほどに時計塔と飛行船の係留塔（てっぺんに水色の灯り）。
+  //   前の浮島・灯台・真鍮の鎖・窓の外の両わきの木はなくした。飛行船・雲・太陽と月・バルコニーの手すりはそのまま
   const snowMat = new T.MeshLambertMaterial({ color: 0xf4f7fb, flatShading: true });
   snowMat.userData.base = new T.Color(0xf4f7fb);
   snowMat.userData.depth = 0;
   O.mats.push(snowMat);
-  const islands = [];
-  const island = (x, y, z, r, depth, opt) => {
-    const g = new T.Group();
-    g.position.set(x, y, z);
-    const h = r * 1.5;
-    const body = mesh(new T.ConeGeometry(r, h, 7, 2), lam(rock, depth), 0, -h / 2, 0);
-    body.rotation.x = Math.PI;
-    g.add(body);
-    g.add(mesh(new T.CylinderGeometry(r * 1.04, r * 0.98, r * 0.14, 7), lam(grass, depth), 0, r * 0.03, 0));
-    const cap = mesh(new T.CylinderGeometry(r * 1.05, r * 1.05, r * 0.05, 7), snowMat, 0, r * 0.12, 0);
-    g.add(cap);
-    O.snow.push(cap);
-    (opt.trees || []).forEach(([tx, tz, s], i) => {
-      const tr = mesh(new T.CylinderGeometry(0.03 * s, 0.045 * s, 0.35 * s, 5), lam(trunk, depth), tx * r, r * 0.08 + 0.17 * s, tz * r);
-      g.add(tr);
-      const crown = mesh(new T.IcosahedronGeometry(0.26 * s, 0), lam(i % 2 ? leaf2 : leaf, depth), tx * r, r * 0.08 + 0.48 * s, tz * r);
-      crown.scale.y = 1.15;
-      g.add(crown);
-      const sc = mesh(new T.SphereGeometry(0.2 * s, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), snowMat, tx * r, r * 0.08 + 0.6 * s, tz * r);
-      sc.scale.y = 0.5;
-      g.add(sc);
-      O.snow.push(sc);
-    });
-    (opt.posts || []).forEach(([px, pz]) => {
-      g.add(mesh(new T.CylinderGeometry(0.012, 0.018, 0.34, 6), lam(COLORS.brass, depth), px * r, r * 0.08 + 0.17, pz * r));
-      const bulb = mesh(new T.SphereGeometry(0.035, 8, 6), new T.MeshBasicMaterial({ color: COLORS.cyan }), px * r, r * 0.08 + 0.36, pz * r);
-      g.add(bulb);
-      const halo = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(150,240,255,1)', 'rgba(95,227,255,0.35)'), transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
-      halo.position.copy(bulb.position);
-      halo.scale.setScalar(0.35);
-      g.add(halo);
-      O.glows.push({ sprite: halo, day: 0.25, night: 1 });
-    });
-    // 島の下から垂れる真鍮の鎖（下の見えない所へ）
-    O.group.add(g);
-    const it = { group: g, r: r, top: new T.Vector3(x, y, z), bottom: new T.Vector3(x, y - h, z), depth: depth };
-    islands.push(it);
-    return it;
+  // 窓の中の位置（横 f・縦 g は窓の 0〜1、D は壁からの奥行き m）→ 世界の座標。カメラ（斜め9）から窓のその点を通る線の上
+  const C0 = VIEW45.cam.pos;
+  const through = (f, g, D) => {
+    const wx = w.x - w.w / 2 + f * w.w, wy = w.y - w.h / 2 + g * w.h;
+    const k = (C0[2] - (wz - D)) / (C0[2] - wz);
+    return [C0[0] + (wx - C0[0]) * k, C0[1] + (wy - C0[1]) * k, wz - D];
   };
-  const A = island(w.x - 1.15, w.y - 0.7, wz - 6.5, 1.0, 0.35, { trees: [[-0.45, -0.2, 1.1], [0.1, -0.45, 0.9]], posts: [[0.55, 0.3]] });
-  const B = island(w.x + 2.0, w.y + 0.55, wz - 10, 0.85, 0.6, { trees: [[-0.3, 0, 1.0], [0.35, -0.3, 0.8], [0.05, 0.4, 0.7]] });
-  const C = island(w.x + 0.8, w.y - 1.05, wz - 4.6, 0.48, 0.15, { trees: [[-0.2, -0.1, 0.7]], posts: [[0.45, 0.1]] });
-  const D = island(w.x - 3.8, w.y + 1.5, wz - 14, 1.2, 0.85, { trees: [[0, -0.2, 1.3], [0.45, 0.25, 1.0]] });
-  // 灯台（島 A の上。白い塔に真鍮の帯、てっぺんは水色に光る。夜はゆっくり回る光）
-  const lh = new T.Group();
-  lh.position.set(0.25, A.r * 0.08, 0.15);
-  A.group.add(lh);
-  lh.add(mesh(new T.CylinderGeometry(0.09, 0.14, 0.75, 10), lam(0xe8e2d6, A.depth), 0, 0.375, 0));
-  [0.2, 0.5].forEach((y) => lh.add(mesh(new T.CylinderGeometry(0.125 - y * 0.06, 0.13 - y * 0.06, 0.04, 10), lam(COLORS.brass, A.depth), 0, y, 0)));
-  lh.add(mesh(new T.CylinderGeometry(0.12, 0.12, 0.025, 12), lam(COLORS.brass, A.depth), 0, 0.76, 0));
-  const lantern = mesh(new T.CylinderGeometry(0.075, 0.075, 0.13, 10), new T.MeshBasicMaterial({ color: COLORS.cyan }), 0, 0.84, 0);
-  lh.add(lantern);
-  lh.add(mesh(new T.ConeGeometry(0.1, 0.12, 10), lam(COLORS.brass, A.depth), 0, 0.97, 0));
-  const lhGlow = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(170,245,255,1)', 'rgba(95,227,255,0.4)'), transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
-  lhGlow.position.set(0, 0.84, 0);
-  lhGlow.scale.setScalar(0.9);
-  lh.add(lhGlow);
-  O.glows.push({ sprite: lhGlow, day: 0.3, night: 1 });
-  const beamGeo = new T.ConeGeometry(0.35, 3.2, 16, 1, true);
-  beamGeo.translate(0, -1.6, 0);
-  beamGeo.rotateZ(Math.PI / 2);   // 灯台から横へのびる光の筋
-  const beam = new T.Mesh(beamGeo, glowMat(COLORS.cyan, 0.1));
-  beam.position.set(0, 0.84, 0);
-  lh.add(beam);
-  O.beam = beam;
-  // 真鍮の鎖：島どうしをつなぐ（たるんだ線）と、島の下へ垂れるもの。輪は向きを交互に
-  const links = [];
-  const catenary = (p0, p1, sag) => {
-    const n = Math.max(6, Math.round(p0.distanceTo(p1) / 0.11));
-    for (let i = 0; i < n; i++) {
-      const u = (i + 0.5) / n;
-      const p = p0.clone().lerp(p1, u);
-      p.y -= sag * 4 * u * (1 - u);
-      const q = p0.clone().lerp(p1, Math.min(1, u + 0.01));
-      q.y -= sag * 4 * Math.min(1, u + 0.01) * (1 - Math.min(1, u + 0.01));
-      links.push({ p: p, dir: q.sub(p).normalize(), twist: i % 2 });
+  // 形をまとめて1つにする（描く回数を減らす。同じ材質の物は1つの形に）
+  const merged = (parts) => {
+    const pos = [], nor = [];
+    parts.forEach(({ geo, m }) => {
+      const g = (geo.index ? geo.toNonIndexed() : geo).applyMatrix4(m);
+      pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+      g.dispose(); if (g !== geo) geo.dispose();
+    });
+    const bg = new T.BufferGeometry();
+    bg.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    bg.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    return bg;
+  };
+  const M4 = (x, y, z, sx, sy, sz, ry) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry || 0), new T.Vector3(sx, sy, sz));
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const TOWN = {
+    walls: [0xd9cbb0, 0xc4b296, 0xb7a58c, 0xe4d8c2], roofs: [0x8a4a3a, 0x56697a, 0x6b4f3a, 0x7d4440],
+    // 斜め9 のカメラから窓が見えるのは、左のおよそ 4 分の 1（f 0〜0.3）・下の 4 分の 1（g 0.05〜0.27。下の端は手すり）。
+    // 右はキャラと椅子で隠れるので、町はそこへ寄せる（f の範囲 span）
+    rows: [   // 奥から。D 奥行き・n 軒数・f の範囲・屋根の高さ（窓の縦 g の範囲）・幅（m）・かすみ
+      // カメラの見える奥行きは 約 30 m（空の板は壁から 24 m）。町は 22 m より手前に、小さめの模型の大きさで置く
+      { D: 20, n: 16, span: [-0.06, 0.6], top: [0.08, 0.13], wd: [1.3, 2.2], depth: 0.7 },
+      { D: 13, n: 11, span: [-0.06, 0.55], top: [0.085, 0.16], wd: [1.0, 1.6], depth: 0.5 }
+    ],
+    base: -8,        // 建物の下の端（バルコニーの下で見えない）
+    lit: 0.45        // 夜に灯りの点く窓の割合
+  };
+  const winLit = [], winDark = [], chimneys = [];
+  const snowParts = [];
+  TOWN.rows.forEach((row) => {
+    const wallParts = TOWN.walls.map(() => []), roofParts = TOWN.roofs.map(() => []);
+    for (let i = 0; i < row.n; i++) {
+      const f = row.at ? row.at[i] : row.span[0] + (i + rnd() * 0.6) / row.n * (row.span[1] - row.span[0]);
+      const top = through(f, row.top[0] + rnd() * (row.top[1] - row.top[0]), row.D);
+      const bw = row.wd[0] + rnd() * (row.wd[1] - row.wd[0]), bd = bw * (0.7 + rnd() * 0.4);
+      const h = top[1] - TOWN.base, ry = (rnd() - 0.5) * 0.3;
+      const x = top[0], z = top[2] - rnd() * 3;
+      wallParts[i % 4].push({ geo: new T.BoxGeometry(1, 1, 1), m: M4(x, TOWN.base + h / 2, z, bw, h, bd, ry) });
+      // 屋根（四角すい）と雪
+      const rh = bw * (0.35 + rnd() * 0.25);
+      const roofM = M4(x, top[1] + rh / 2, z, bw * 0.78, rh, bd * 0.78, ry + Math.PI / 4);
+      roofParts[(i + 1) % 4].push({ geo: new T.CylinderGeometry(0, 1, 1, 4, 1), m: roofM });
+      snowParts.push({ geo: new T.CylinderGeometry(0, 1, 1, 4, 1), m: M4(x, top[1] + rh / 2 + rh * 0.08, z, bw * 0.74, rh * 0.9, bd * 0.74, ry + Math.PI / 4) });
+      // 煙突（3軒に1つ）
+      if (rnd() < 0.4) {
+        const cx = x + bw * 0.22, cy = top[1] + rh * 0.55, ch = bw * 0.35;
+        wallParts[(i + 2) % 4].push({ geo: new T.BoxGeometry(1, 1, 1), m: M4(cx, cy, z, bw * 0.12, ch, bw * 0.12, ry) });
+        chimneys.push({ p: new T.Vector3(cx, cy + ch / 2, z), s: bw * 0.35 });
+      }
+      // 窓（手前の面。上から4段・横に何列か）
+      const cols = Math.max(2, Math.round(bw / 1.4)), ww = bw * 0.14, wh = bw * 0.18;
+      for (let r = 0; r < 4; r++) for (let c = 0; c < cols; c++) {
+        const wx = x + (c - (cols - 1) / 2) * (bw / (cols + 0.5)), wy = top[1] - wh * 1.3 - r * wh * 2.1;
+        (rnd() < TOWN.lit ? winLit : winDark).push(M4(wx, wy, z + bd / 2 + 0.02, ww, wh, 1, 0));
+      }
     }
-  };
-  const edge = (it, sx) => it.top.clone().add(new T.Vector3(sx * it.r * 0.9, -it.r * 0.15, 0));
-  catenary(edge(A, 1), edge(C, -1), 0.35);
-  catenary(edge(C, 1), edge(B, -1), 0.6);
-  catenary(edge(A, -1).add(new T.Vector3(0, 0.1, 0)), edge(D, 1), 0.7);
-  [A, B, C].forEach((it) => catenary(it.bottom.clone().add(new T.Vector3(0, 0.05, 0)), it.bottom.clone().add(new T.Vector3(0.05, -3.2, 0)), 0));
-  const linkGeo = new T.TorusGeometry(0.045, 0.012, 5, 10);
-  const linkMat = lam(COLORS.brass, 0.4);
-  const chain = new T.InstancedMesh(linkGeo, linkMat, links.length);
-  const m4 = new T.Matrix4(), q4 = new T.Quaternion(), qt = new T.Quaternion(), one = new T.Vector3(1, 1, 1);
-  links.forEach((L, i) => {
-    q4.setFromUnitVectors(new T.Vector3(1, 0, 0), L.dir);
-    if (L.twist) q4.multiply(qt.setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2));
-    m4.compose(L.p, q4, one);
-    chain.setMatrixAt(i, m4);
+    wallParts.forEach((ps, i) => { if (ps.length) O.group.add(new T.Mesh(merged(ps), lam(TOWN.walls[i], row.depth))); });
+    roofParts.forEach((ps, i) => { if (ps.length) O.group.add(new T.Mesh(merged(ps), lam(TOWN.roofs[i], row.depth))); });
   });
-  O.group.add(chain);
+  const snowRoofs = new T.Mesh(merged(snowParts), snowMat);
+  O.group.add(snowRoofs);
+  O.snow.push(snowRoofs);
+  // 窓の灯り（夜は暖かい橙・昼は暗い色）。かすみの材質ではなく、自分で光る板
+  const winGeo = new T.PlaneGeometry(1, 1);
+  const mkWin = (list, color) => {
+    const mat = new T.MeshBasicMaterial({ color: color });
+    const im = new T.InstancedMesh(winGeo, mat, list.length);
+    list.forEach((m, i) => im.setMatrixAt(i, m));
+    O.group.add(im);
+    return mat;
+  };
+  O.townWin = { lit: mkWin(winLit, 0xffc070), dark: mkWin(winDark, 0x3a4250) };
+  // 遠くの山並み（いちばん奥。空の色にかすむ）
+  [[0.0, 0.2, 7], [0.2, 0.24, 8], [0.45, 0.21, 6], [0.75, 0.3, 7]].forEach(([f, g, r]) => {
+    const p = through(f, g, 22.5);
+    const h = p[1] - TOWN.base;
+    O.group.add(mesh(new T.ConeGeometry(r, h, 6, 1), lam(0x6d7f9c, 0.92), p[0], TOWN.base + h / 2, p[2]));
+  });
+  // 時計塔（中ほど・左寄り）：石の塔・真鍮の文字盤・とがった屋根・てっぺんに水色の灯り
+  {
+    const p = through(0.13, 0.25, 17), g = new T.Group();   // 2列の町のあいだ
+    const k = 0.38, bw = 2.2, h = (p[1] - TOWN.base) / k;   // 形は 2.2 m 幅で作って k 倍に縮める
+    g.scale.setScalar(k);
+    g.add(mesh(new T.BoxGeometry(bw, h, bw), lam(0xcbbd9f, 0.35), 0, h / 2, 0));
+    g.add(mesh(new T.BoxGeometry(bw * 1.12, 0.3, bw * 1.12), lam(COLORS.brass, 0.35), 0, h - 2.6, 0));
+    const face = mesh(new T.CylinderGeometry(0.75, 0.75, 0.12, 24), lam(0xf0e4c6, 0.35), 0, h - 1.4, bw / 2 + 0.06);
+    face.rotation.x = Math.PI / 2;
+    g.add(face);
+    g.add(mesh(new T.TorusGeometry(0.75, 0.09, 6, 24), lam(COLORS.brass, 0.35), 0, h - 1.4, bw / 2 + 0.1));
+    const hand = (len, a) => { const m = mesh(new T.BoxGeometry(0.07, len, 0.04), lam(0x2a2018, 0.35), 0, 0, 0); m.geometry.translate(0, len / 2, 0); m.rotation.z = a; m.position.set(0, h - 1.4, bw / 2 + 0.16); g.add(m); };
+    hand(0.55, -0.6); hand(0.4, 1.9);
+    g.add(mesh(new T.ConeGeometry(bw * 0.85, 2.6, 4), lam(0x56697a, 0.35), 0, h + 1.3, 0).rotateY(Math.PI / 4));
+    const lampTop = mesh(new T.SphereGeometry(0.18, 10, 8), new T.MeshBasicMaterial({ color: COLORS.cyan }), 0, h + 2.75, 0);
+    g.add(lampTop);
+    const halo = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(170,245,255,1)', 'rgba(95,227,255,0.35)'), transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+    halo.position.copy(lampTop.position);
+    halo.scale.setScalar(2.2);
+    g.add(halo);
+    O.glows.push({ sprite: halo, day: 0.25, night: 1 });
+    g.position.set(p[0], TOWN.base, p[2]);
+    O.group.add(g);
+  }
+  // 飛行船の係留塔（中ほど・右寄り）：真鍮の格子の塔・てっぺんの灯台の光（夜にゆっくり回る＝O.beam）
+  {
+    const p = through(0.27, 0.24, 18), g = new T.Group();
+    const k = 0.35, h = (p[1] - TOWN.base) / k;
+    g.scale.setScalar(k);
+    g.add(mesh(new T.CylinderGeometry(0.35, 1.3, h, 6, 1, true), lam(0x8a6a3a, 0.45), 0, h / 2, 0));
+    for (let y = 2; y < h; y += 2.2) g.add(mesh(new T.TorusGeometry(0.35 + 0.95 * (1 - y / h), 0.06, 4, 12).rotateX(Math.PI / 2), lam(COLORS.brass, 0.45), 0, y, 0));
+    g.add(mesh(new T.CylinderGeometry(0.9, 0.9, 0.25, 12), lam(COLORS.brass, 0.45), 0, h, 0));
+    const lantern = mesh(new T.CylinderGeometry(0.28, 0.28, 0.45, 10), new T.MeshBasicMaterial({ color: COLORS.cyan }), 0, h + 0.35, 0);
+    g.add(lantern);
+    const glow = new T.Sprite(new T.SpriteMaterial({ map: softDotTex('rgba(170,245,255,1)', 'rgba(95,227,255,0.4)'), transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+    glow.position.set(0, h + 0.35, 0);
+    glow.scale.setScalar(3);
+    g.add(glow);
+    O.glows.push({ sprite: glow, day: 0.3, night: 1 });
+    const beamGeo = new T.ConeGeometry(1.2, 12, 16, 1, true);
+    beamGeo.translate(0, -6, 0);
+    beamGeo.rotateZ(Math.PI / 2);
+    const beam = new T.Mesh(beamGeo, glowMat(COLORS.cyan, 0.08));
+    beam.position.set(0, h + 0.35, 0);
+    g.add(beam);
+    O.beam = beam;
+    g.position.set(p[0], TOWN.base, p[2]);
+    O.group.add(g);
+  }
+  // 煙突の煙（やわらかい玉が上へ昇って消える。風が強いと横へ流れる）
+  O.smoke = [];
+  const smokeTex = softDotTex('rgba(235,235,240,0.9)', 'rgba(220,220,230,0.25)');
+  chimneys.slice(0, 6).forEach((c, i) => {
+    for (let j = 0; j < 3; j++) {
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0 }));
+      O.group.add(sp);
+      O.smoke.push({ sprite: sp, from: c.p, s: c.s, ph: (j / 3 + i * 0.17) % 1 });
+    }
+  });
+
   // 飛行船（右から左へゆっくり横切る。4分で1回。夕方と夜は窓に灯り）
   const ship = new T.Group();
   const balloon = mesh(new T.SphereGeometry(1, 18, 10), lam(0x7a5a34, 0.5), 0, 0, 0);
@@ -1948,7 +2001,7 @@ function buildOutside() {
     O.group.add(c);
     O.clouds.push(c);
   }
-  // 手前の真鍮の手すり（窓のすぐ外のバルコニー）と、両わきの木（雪が積もる）
+  // 手前の真鍮の手すり（窓のすぐ外のバルコニー）。v50：両わきの木はなくした（窓の枠で切れて見えた）
   const railY = w.y - w.h / 2 + 0.12, rz = wz - 0.75;
   const railMat = lam(COLORS.brass, 0);
   O.group.add(mesh(new T.BoxGeometry(w.w + 1.4, 0.035, 0.035), railMat, w.x, railY, rz));
@@ -1957,16 +2010,6 @@ function buildOutside() {
   const railSnow = mesh(new T.BoxGeometry(w.w + 1.4, 0.03, 0.06), snowMat, w.x, railY + 0.03, rz);
   O.group.add(railSnow);
   O.snow.push(railSnow);
-  [[-1, 1.0], [1, 0.9]].forEach(([sx, s]) => {
-    const x = w.x + sx * (w.w / 2 + 0.25), z = wz - 1.3;
-    O.group.add(mesh(new T.CylinderGeometry(0.05, 0.07, 2.2, 6), lam(0x2a2018, 0), x, railY - 0.3 + 1.1, z));
-    const crown = mesh(new T.IcosahedronGeometry(0.75 * s, 1), lam(sx < 0 ? leaf : leaf2, 0), x, railY + 1.7, z);
-    O.group.add(crown);
-    const sc = mesh(new T.SphereGeometry(0.6 * s, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), snowMat, x, railY + 2.1, z);
-    sc.scale.y = 0.45;
-    O.group.add(sc);
-    O.snow.push(sc);
-  });
   O.snow.forEach((m) => { m.visible = false; });
   O.key = '';
 }
@@ -1994,6 +2037,12 @@ function outsideShade(tod, wt) {
   O.sun.position.y = LAYOUT.window.y + (tod === 'day' ? 7 : 2.5);
   O.moon.visible = !grey && tod === 'night';
   O.shipWin.color.setHex(tod === 'night' || tod === 'evening' ? 0xffc070 : 0x6a5040);
+  // v50：町の窓（夜と夕方は灯りが点く。昼はガラスが暗く見える。雨の昼は少しだけ点く）
+  if (O.townWin) {
+    const on = tod === 'night' ? 1 : tod === 'evening' ? 0.75 : grey ? 0.25 : 0;
+    O.townWin.lit.color.setHex(0x3a4250).lerp(new T.Color(0xffc070), on);
+    O.townWin.dark.color.setHex(tod === 'night' ? 0x1a2030 : 0x3a4250);
+  }
   O.night = tod === 'night' || tod === 'evening' ? 1 : 0;
   O.snow.forEach((m) => { m.visible = wt === 'snow'; });
   drawSky(tod, wt);
@@ -2020,7 +2069,14 @@ function animateOutside(t, dt, wt) {
     const x = ((d.x - t * d.v * speed + 11) % 22 + 22) % 22 - 11;
     c.position.set(LAYOUT.window.x + x, d.y, d.z);
   });
-  // 灯台の光の筋（夕方と夜だけ。ゆっくり回る）と、灯りのにじみ
+  // v50：煙突の煙（昇りながら広がって消える。強風なら横へ）
+  (O.smoke || []).forEach((q) => {
+    const u = ((t / 9 + q.ph) % 1 + 1) % 1;
+    q.sprite.position.set(q.from.x + u * q.s * (wt === 'wind' ? 6 : 1.2), q.from.y + u * q.s * 4, q.from.z);
+    q.sprite.scale.setScalar(q.s * (0.6 + u * 1.8));
+    q.sprite.material.opacity = Math.sin(u * Math.PI) * (R.tod === 'night' ? 0.18 : 0.4);
+  });
+  // 係留塔の灯りの筋（夕方と夜だけ。ゆっくり回る）と、灯りのにじみ
   O.beam.visible = O.night > 0;
   O.beam.rotation.y = t * 0.6;
   O.glows.forEach((g) => { g.sprite.material.opacity = O.night ? g.night : g.day; });
