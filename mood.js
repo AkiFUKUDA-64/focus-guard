@@ -220,6 +220,10 @@
   E.on((ev) => {
     if (!on() || ev.type !== 'zone') return;
     if (ev.to === 'sleepy') queueMotion('yawn');
+    // v47：ほかのゾーンへ入ったときも一発の動きで分かるように（本人「目に見えてはっきりした変化は感じない」）。どれも小さく短い
+    else if (ev.to === 'focus' || ev.to === 'calm') queueMotion('breath');   // 深呼吸
+    else if (ev.to === 'happy') queueMotion('perk');                        // 背すじがのびて小さくうなずく
+    else if (ev.to === 'worry') queueMotion('sigh');                        // 肩を落として小さくため息
   });
 
   // ---------- 声と動きへ写す ----------

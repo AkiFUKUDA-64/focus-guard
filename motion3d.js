@@ -18,7 +18,7 @@ export function workKind(key) {
 
 // ---------- v34：PC の作業のホログラムのキーボード（仮の値。メートル・ラジアン） ----------
 export const KEYBOARD = {
-  handAboveDesk: 0.15,  // v45.4：キーボードを少し浮かせる（本人「キーボードは少し浮かして」。前は 0.075）。v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
+  handAboveDesk: 0.07,  // v47：肘の高さの近くへ下げる（座った肩 約 0.97 m・上腕 0.27 m で肘 約 0.73 m。机 0.74 m の上 7 cm は前腕がほぼ水平）。v45.4：キーボードを少し浮かせる（本人「キーボードは少し浮かして」。前は 0.075）。v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
   palmAhead: 0.06,     // 手首から指の方へ、手のひらの真ん中まで
   below: 0.04,         // v45.3：前は 0.035。 手のひらの真ん中から、キーの面まで下へ（指先が乗る高さ）
   ahead: 0.02,         // 手のひらより少し奥へ
@@ -49,7 +49,36 @@ export const ACTIONS = {
   doubletake: 2.8, // 二度見してから上を見る（作業から離れて戻ってきたとき）
   // v46 段階4：まれな動き（疲れ・眠さで出やすい。finish.js が FGRoom.soft で出す）
   rubeyes: 3.2,   // 目をこする（両手）
-  neckroll: 3.8   // 首を回す
+  neckroll: 3.8,  // 首を回す
+  // v47：気持ちのゾーンが変わったときの一発の動き（mood.js が FGRoom.soft で出す）と、姿勢を直す動き
+  breath: 3.6,    // 深呼吸（集中・ゆったりへ入ったとき）。吸う 1.3 秒・吐く 2.3 秒
+  perk: 2.4,      // 背すじがのびて小さくうなずく（うれしいへ入ったとき）
+  sigh: 3.2,      // 肩を落として小さくため息（心配へ入ったとき）
+  straighten: 2.6 // 姿勢を直す（疲れて背中が丸まったあと。悪い姿勢のままにしない）
+};
+
+// ---------- v47：体の理屈の定数表（人。ドラゴンは room3d.js の DRAGON_BIO） ----------
+// 数字は「自然に見える」ための目安。リアルにしすぎず、デフォルメは残す。出典・理由は各行のコメント
+export const BIO = {
+  // 呼吸：成人の安静時は 毎分 12〜20 回（教科書的な正常範囲）。吸う：吐く ≒ 1：1.5〜2（安静時の呼気は受動的で長い）
+  breathPerMin: [12, 17],       // 眠い・疲れ（覚醒 -1）〜 起きて集中（覚醒 +1）
+  breathIE: 1.7,                // 吐く長さ ÷ 吸う長さ
+  breathChest: 0.028,           // 胸の前後の傾き（rad。約 1.6°。v46 は 0.012 で画面では見えなかった）
+  breathDeep: 0.6,              // 眠い・疲れているときの深さの増え方（ゆっくり深く）
+  // まばたき：安静時 毎分 15〜20 回、読む・集中で 3〜8 回に減る（Bentivoglio 1997 ほか）。閉じる 約 70ms・開く 約 200ms（開ける方が遅い）
+  blinkPerMin: { focus: 5, rest: 15, tired: 20 },
+  blinkClose: 0.07, blinkOpen: 0.2, blinkTiredHold: 0.35,   // 疲れると閉じている時間が 0.3〜0.5 秒にのびる
+  blinkWithSaccade: 0.35,       // 大きく目を動かしたとき、まばたきがいっしょに起きる割合（視線移動に伴うまばたき）
+  // 目の動き：サッカード（跳ぶように動く）は 30〜80ms。頭は目より 0.1〜0.2 秒遅れて追う（目→頭の順）
+  microSaccadeDeg: [0.2, 0.5],  // 固視微動の大きさ（度）
+  microSaccadeGap: [0.5, 1.4],  // その間隔（秒）
+  readStep: [0.22, 0.4],        // 読む・書くときの細かい跳び（秒。1 回の注視 200〜400ms）
+  farEveryMin: 20, farSec: 8,   // 20-20-20 の目安（20分ごとに遠くを見る）。20秒は画面で長すぎるので 8 秒
+  // 姿勢：疲れで頭が前に出る・背中が丸まる。悪い姿勢は固定しない（ときどき直す）
+  moodGain: 2.0,                // v46 の気持ち→姿勢の振れ幅を何倍にするか（本人「目に見えて変わらない」）
+  straightenGap: [150, 300],    // 疲れているとき、姿勢を直す間隔（秒）
+  // 打つ姿勢：肘は約 90〜100°、前腕はほぼ水平、上腕はほぼ下へ（前へ 20〜30°まで）。キーボードは肘の高さか少し下（人間工学の作業姿勢）
+  typeUpper: [0.2, -0.86, 0.47] // 上腕の向き（前へ約 28°）。v45.2 は前へ約 50°（[0.2,-0.62,0.76]）で肩がすくんで見えた
 };
 // v46 段階2：生活のブロックの動き（作業中の形の代わり。kind.js の種類から app.js が d.life に入れる）
 //   tea 食事（お茶を飲む）・ready 朝の支度（窓を見る・ときどき伸び）・relax 入浴（もたれてくつろぐ）・fold 家事（たたむ）・view 移動・自由（景色を見る）
@@ -166,6 +195,12 @@ function smooth01(x) {
   return e * e * (3 - 2 * e);
 }
 
+// v47：息の形（0→1→0。吸うのは短く、吐くのは長く。BIO.breathIE）
+function breathWave(ph) {
+  const r = 1 / (1 + BIO.breathIE);
+  return ph < r ? minJerk(ph / r) : 1 - minJerk((ph - r) / (1 - r));
+}
+
 // v47：最小ジャーク（5次式）。人の手の動きは始まりと終わりの加速度も 0 に近い（Flash & Hogan 1985）。0→1
 function minJerk(x) {
   const e = Math.max(0, Math.min(1, x));
@@ -186,8 +221,9 @@ function poseTyping(t, lift) {
   const tapL = LEFT_HANDED ? lead : follow;
   const tapR = LEFT_HANDED ? follow : lead;
   // v45.2：腕を前へのばして、体から離れた机の上のキーボードを打つ（Chill with you くらい。本人）
-  p.L.up = V(0.2, -0.62, 0.76);
-  p.R.up = V(-0.2, -0.62, 0.76);
+  // v47：上腕は下ろし気味に（BIO.typeUpper）。前腕の高さは fitTypingHands がキーボードの高さへ合わせる
+  p.L.up = V(BIO.typeUpper[0], BIO.typeUpper[1], BIO.typeUpper[2]);
+  p.R.up = V(-BIO.typeUpper[0], BIO.typeUpper[1], BIO.typeUpper[2]);
   p.L.low = V(-0.2, -0.3 + lift + tapL, 1);
   p.R.low = V(0.2, -0.3 + lift + tapR, 1);
   p.curlL = 0.45; p.curlR = 0.45;
@@ -518,6 +554,52 @@ function poseNeckroll(u) {
   return { pose: p, w: e };
 }
 
+// ---------- v47：ゾーンの変わり目の一発の動き・姿勢を直す ----------
+// 深呼吸：胸を開いて肩を上げ（吸う）、ゆっくり下ろす（吐く）。頭は少し上を向く
+function poseBreath(u) {
+  const p = poseRest();
+  const inh = minJerk((u - 0.2) / 1.3), exh = minJerk((u - 1.7) / 2.0);
+  const b = inh * (1 - exh);
+  p.spine = [0.06 - 0.12 * b, 0, 0];
+  p.chest = [0.04 - 0.1 * b, 0, 0];
+  p.head = [0.1 - 0.16 * b, 0, 0];
+  p.L.up = lerpArr(p.L.up, V(0.3, -0.75, 0.42), b);
+  p.R.up = lerpArr(p.R.up, V(-0.3, -0.75, 0.42), b);
+  return { pose: p, w: envelope(u, ACTIONS.breath, 0.4, 0.8) };
+}
+// 背すじがのびて小さくうなずく（うれしい）
+function posePerk(u) {
+  const p = poseRest();
+  const up = minJerk(u / 0.5);
+  const nod = u > 0.7 && u < 1.5 ? Math.sin((u - 0.7) / 0.8 * Math.PI) * 0.16 : 0;
+  p.spine = [0.06 - 0.1 * up, 0, 0];
+  p.chest = [0.04 - 0.06 * up, 0, 0];
+  p.head = [0.02 + nod, 0, 0.06 * up];
+  return { pose: p, w: envelope(u, ACTIONS.perk, 0.3, 0.7) };
+}
+// 肩を落として小さくため息（心配）。吸ってから、吐きながら頭と肩が下がる
+function poseSigh(u) {
+  const p = poseRest();
+  const inh = minJerk((u - 0.1) / 0.7), exh = minJerk((u - 0.9) / 1.4);
+  p.chest = [0.04 - 0.06 * inh * (1 - exh) + 0.06 * exh, 0, 0];
+  p.spine = [0.06 + 0.05 * exh, 0, 0];
+  p.head = [0.1 + 0.14 * exh, 0, 0.04 * exh];
+  p.L.up = lerpArr(p.L.up, V(0.15, -0.95, 0.3), exh);
+  p.R.up = lerpArr(p.R.up, V(-0.15, -0.95, 0.3), exh);
+  return { pose: p, w: envelope(u, ACTIONS.sigh, 0.3, 0.9) };
+}
+// 姿勢を直す：丸まった背中をのばして座り直す（少し行き過ぎて戻る）
+function poseStraighten(u) {
+  const p = poseRest();
+  const k = minJerk(u / 0.7);
+  const over = Math.sin(Math.min(1, u / 1.4) * Math.PI) * 0.03;
+  p.spine = [0.0 - over, 0, 0];
+  p.chest = [-0.02 - over, 0, 0];
+  p.neck = [0.02, 0, 0];
+  p.head = [0.08, 0, 0];
+  return { pose: p, w: envelope(u, ACTIONS.straighten, 0.6, 1.0) * (0.6 + 0.4 * k) };
+}
+
 // ---------- v46 段階2：生活のブロックの形（毎コマの基本の形。左利きの形で書く） ----------
 // 食事（v47 で作り直し）：両手でカップを包んで持ち、ときどき口へ（TEA.cycle 秒ごと）。
 // 前は片手の手のひらでカップのふたをするような形で、反対の手が宙に浮いていた（本人の写真1）。
@@ -617,13 +699,14 @@ function poseView(t, ctx) {
 function postureFrom(base, md, sm, dt) {
   const k = Math.min(1, dt * 1.5);
   ['p', 'c', 'f', 'a'].forEach((n) => { sm[n] += ((md[n] || 0) - sm[n]) * k; });
-  const p = sm.p, c = sm.c, f = sm.f;
-  base.spine[0] += -0.03 * c + 0.07 * f + 0.02 * p;
-  base.chest[0] += -0.04 * p - 0.02 * c + 0.04 * f;
-  base.neck[0] += 0.03 * f - 0.02 * c;
-  base.head[0] += -0.04 * c + 0.08 * f - 0.02 * p;
+  const p = sm.p, c = sm.c, f = sm.f * (sm.fix != null ? sm.fix : 1), g = BIO.moodGain;
+  // v47：振れ幅を BIO.moodGain 倍に（前は最大 約 5°で画面で分からなかった）。疲れは「頭が前に出る」（首は前へ・頭は起こす）
+  base.spine[0] += g * (-0.03 * c + 0.07 * f + 0.02 * p);
+  base.chest[0] += g * (-0.04 * p - 0.02 * c + 0.05 * f);
+  base.neck[0] += g * (0.05 * f - 0.02 * c);
+  base.head[0] += g * (-0.04 * c + 0.04 * f - 0.02 * p);
   // おどおど（c が低い）と頭が少しかしぐ
-  base.head[2] += Math.max(0, -c) * 0.05;
+  base.head[2] += g * Math.max(0, -c) * 0.05;
 }
 
 // ---------- 仮のキャラ（人型の骨で組んだマネキン） ----------
@@ -1392,6 +1475,51 @@ export function createMotion(env) {
     };
   }
 
+  // ---------- v47：目（黒目）の向き。見る物を決め、目は跳ぶように（サッカード）、頭はあとから追う（頭は姿勢の方でゆっくり） ----------
+  // 返すのはワールドの点（room3d.js が .vrm の lookAt の的にする）。null なら正面
+  const eye = { key: '', at: new T.Vector3(), jit: new T.Vector3(), jitNext: 0, readNext: 0, read: 0, shifts: 0 };
+  function wp(o, out) { return o ? o.getWorldPosition(out || new T.Vector3()) : null; }
+  function eyeTick(t, dt, ctx, phase, kind, life) {
+    let key = 'ahead', p = null;
+    const A = M.act, O = M.overlay, G = M.gaze;
+    const W = ctx.worldPts || {};
+    if (O && W.cam) { key = 'cam'; p = W.cam.clone(); }
+    else if (A && A.name === 'pet' && W.dragon) { key = 'dragon'; p = W.dragon.clone(); }
+    else if (A && A.name === 'goggles' && W.goggles) { key = 'goggles'; p = W.goggles.clone(); }
+    else if (A && A.name === 'puzzle' && M.puzzle.group.visible) { key = 'puzzle'; p = wp(M.puzzle.group); }
+    else if (A && (A.name === 'done' || A.name === 'doubletake' || A.name === 'perk') && W.cam) { key = 'cam'; p = W.cam.clone(); }
+    else if (A && A.name === 'start' && A.u < 1.4) { key = 'watch'; p = wp(M.props.watch.group); }
+    else if (A && A.name === 'start' && ctx.timerPos) { key = 'timer'; p = ctx.timerPos.clone(); }
+    else if (A && (A.name === 'window' || A.name === 'stretch') && W.window) { key = 'window'; p = W.window.clone(); }
+    else if (G && G.name === 'cam' && W.cam) { key = 'cam'; p = W.cam.clone(); }
+    else if (G && (G.name === 'window' || G.name === 'far') && W.window) { key = 'window'; p = W.window.clone(); }
+    else if (G && G.name === 'dragon' && W.dragon) { key = 'dragon'; p = W.dragon.clone(); }
+    else if (G && G.name === 'timer' && ctx.timerPos) { key = 'timer'; p = ctx.timerPos.clone(); }
+    else if (life === 'tea' && M.props.mug.visible) { key = 'mug'; p = wp(M.props.mug); }
+    else if (phase === 'work' && !life && kind === 'pc' && M.props.pc.group.visible) { key = 'screen'; p = wp(M.props.pc.keyboard).add(tmpV.set(0, 0.12, 0)); }
+    else if (phase === 'work' && !life && kind === 'write') { key = 'paper'; p = wp(M.props.write.paper || M.props.write.group); }
+    if (!p) { M.eyeW = null; eye.key = key; return; }
+    // 読む・書く：1 回 0.2〜0.4 秒見て、横へ少し跳ぶ（行を追う）。行の端で戻る
+    if (key === 'screen' || key === 'paper') {
+      if (t >= eye.readNext) {
+        eye.read = eye.read > 0.05 ? -0.05 : eye.read + 0.02 + Math.random() * 0.012;
+        eye.readNext = t + BIO.readStep[0] + Math.random() * (BIO.readStep[1] - BIO.readStep[0]);
+      }
+      p.add(tmpV.set(1, 0, 0).applyQuaternion(frame.quaternion).multiplyScalar(eye.read));
+    }
+    // 固視微動（ほんの少しのゆれ。0.2〜0.5°）
+    if (t >= eye.jitNext) {
+      const d = p.distanceTo(wp(M.rig.bone('head'), tmpV2) || p);
+      const r = Math.tan((BIO.microSaccadeDeg[0] + Math.random() * (BIO.microSaccadeDeg[1] - BIO.microSaccadeDeg[0])) * Math.PI / 180) * Math.max(0.3, d);
+      const a = Math.random() * Math.PI * 2;
+      eye.jit.set(Math.cos(a) * r, Math.sin(a) * r, 0);
+      eye.jitNext = t + BIO.microSaccadeGap[0] + Math.random() * (BIO.microSaccadeGap[1] - BIO.microSaccadeGap[0]);
+    }
+    if (key !== eye.key) { eye.shifts++; eye.key = key; }   // 見る物が変わった（大きく跳んだ）→ まばたきが起きやすい（room3d.js）
+    eye.at.copy(p).add(eye.jit);
+    M.eyeW = eye.at;
+  }
+
   function update(t, dt, d, ctx) {
     M.t = t;
     if (!M.rig) return;
@@ -1459,12 +1587,30 @@ export function createMotion(env) {
     else base = poseRest();
     // 息（胸がほんの少し動く）。v46：覚醒が高いほど速く、眠い・疲れているとゆっくり深く。喋る前に小さく吸う（breathKick）
     const md = M.mood;
-    M.breathPh += dt * (1.25 + 0.45 * (md.a + 1) / 2);
-    const bAmp = 0.012 * (1 + Math.max(0, -md.a) * 0.4 + md.f * 0.3);
-    base.chest[0] += Math.sin(M.breathPh) * bAmp - M.breathKick * 0.035;
+    // v47：吸う 1：吐く BIO.breathIE。回数は覚醒で BIO.breathPerMin の間。眠い・疲れていると深く
+    const bpm = BIO.breathPerMin[0] + (BIO.breathPerMin[1] - BIO.breathPerMin[0]) * (Math.max(-1, Math.min(1, md.a || 0)) + 1) / 2;
+    M.breathPh = (M.breathPh + dt * bpm / 60) % 1;
+    const bAmp = BIO.breathChest * (1 + Math.max(0, -(md.a || 0)) * BIO.breathDeep + (md.f || 0) * BIO.breathDeep * 0.5);
+    const bv = breathWave(M.breathPh) - 0.5;
+    base.chest[0] -= bv * bAmp + M.breathKick * 0.035;   // 吸うと胸が起きる（後ろへ）
+    base.neck[0] += bv * bAmp * 0.6;                      // 頭は動かさない（首で打ち消す）
     base.head[0] -= M.breathKick * 0.03;
     M.breathKick = Math.max(0, M.breathKick - dt * 2.2);
+    // v47：姿勢を直したあとは、疲れの丸まりをいったん浅くして、ゆっくり戻す（悪い姿勢を固定しない）
+    M.moodSm.fix = Math.min(1, (M.moodSm.fix == null ? 1 : M.moodSm.fix) + dt / 90);
     if (md.on) postureFrom(base, md, M.moodSm, dt);   // v46 段階2：姿勢（背筋・頭・傾き）
+    if (atDesk && (md.f || 0) > 0.35 && !M.act && !M.gest) {
+      if (M.fixNext == null) M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]);
+      if (t >= M.fixNext) { play('straighten'); M.moodSm.fix = 0.3; M.breathKick = 1; M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]); }
+    }
+    // v47：20分ごとに遠く（窓の外）を見る（20-20-20 の目安。作業中だけ）
+    if (phase === 'work') {
+      if (M.farNext == null) M.farNext = t + BIO.farEveryMin * 60;
+      if (t >= M.farNext && !M.act && !M.gaze && !M.overlay && !M.gest && typeof ctx.windowYaw === 'number') {
+        M.gaze = { name: 'far', yaw: Math.max(-0.9, Math.min(0.9, ctx.windowYaw)), pitch: -0.05, u: 0, dur: BIO.farSec };
+        M.farNext = t + BIO.farEveryMin * 60;
+      }
+    } else M.farNext = null;
     if (M.posture) M.posture(base, md, t, dt);
 
     // できごとの形を重ねる
@@ -1490,6 +1636,10 @@ export function createMotion(env) {
       else if (a.name === 'doubletake') r = poseDoubletake(a.u, ctx);
       else if (a.name === 'rubeyes') r = poseRubeyes(a.u);
       else if (a.name === 'neckroll') r = poseNeckroll(a.u);
+      else if (a.name === 'breath') r = poseBreath(a.u);
+      else if (a.name === 'perk') r = posePerk(a.u);
+      else if (a.name === 'sigh') r = poseSigh(a.u);
+      else if (a.name === 'straighten') r = poseStraighten(a.u);
       if (r) pose = blendPose(base, r.pose, r.w);
       actionEffects(a, ctx);
       if (a.u >= dur) {
@@ -1571,12 +1721,19 @@ export function createMotion(env) {
     if (A && A.name === 'doubletake') happy = Math.max(happy, 0.5 * smooth01((A.u - 1.6) / 0.4) * envelope(A.u, ACTIONS.doubletake, 0.2, 0.4));
     if (A && A.name === 'rubeyes') closed = Math.max(closed, envelope(A.u, ACTIONS.rubeyes, 0.5, 0.6));
     if (A && A.name === 'neckroll') { closed = Math.max(closed, 0.7 * envelope(A.u, ACTIONS.neckroll, 0.6, 0.6)); relaxed = Math.max(relaxed, 0.3); }
+    // v47：ゾーンの一発の動きの顔
+    let sad = 0;
+    if (A && A.name === 'breath') { closed = Math.max(closed, 0.55 * envelope(A.u, ACTIONS.breath, 0.8, 1.0)); relaxed = Math.max(relaxed, 0.3 * envelope(A.u, ACTIONS.breath, 0.8, 1.0)); }
+    if (A && A.name === 'perk') happy = Math.max(happy, 0.5 * envelope(A.u, ACTIONS.perk, 0.3, 0.8));
+    if (A && A.name === 'sigh') { sad = 0.35 * envelope(A.u, ACTIONS.sigh, 0.4, 0.9); closed = Math.max(closed, 0.3 * sad); }
+    M.expr.sad = (M.expr.sad || 0) + (sad - (M.expr.sad || 0)) * Math.min(1, dt * 6);
     M.expr.yawn = yawnMouth;
     M.expr.closed = (M.expr.closed || 0) + (closed - (M.expr.closed || 0)) * Math.min(1, dt * 6);
     M.expr.happy += (happy - M.expr.happy) * Math.min(1, dt * 6);
     M.expr.relaxed += (relaxed - M.expr.relaxed) * Math.min(1, dt * 6);
     setTargets(pose);
     applyTargets(dt);
+    eyeTick(t, dt, ctx, phase, kind, life);   // v47：目（黒目）の向き
 
     // 道具を出す・しまう
     const startBusy = M.act && M.act.name === 'start';
@@ -1907,6 +2064,9 @@ export function createMotion(env) {
     setModel: setModel,
     // v46：気持ち（{a,p,c,f,speed}）・喋る前の息つぎ
     setMood: (m) => { if (m) Object.assign(M.mood, m); },
+    // v47：目の向き（ワールドの点か null）と、大きく目を動かした回数（まばたきを合わせる）
+    eyeTarget: () => M.eyeW || null,
+    eyeShifts: () => eye.shifts,
     breathe: () => { M.breathKick = 1; },
     mood: () => Object.assign({}, M.mood),
     gaze: () => (M.gaze ? M.gaze.name : null),

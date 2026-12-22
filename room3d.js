@@ -2602,7 +2602,7 @@ function animateVrm(t, dt) {
     if (ex) {
       em.setValue('happy', F ? 0 : smileWant);
       em.setValue('relaxed', asleep ? 0 : Math.min(1, ex.relaxed + (md.relaxed || 0)));
-      if (md.sad != null) em.setValue('sad', asleep ? 0 : md.sad);
+      if (md.sad != null || ex.sad) em.setValue('sad', asleep ? 0 : Math.min(1, (md.sad || 0) + (ex.sad || 0)));   // v47：ため息の顔（ex.sad）
     }
     // v46 段階2：あくびの口
     const yawn = ex && ex.yawn > 0.01 ? ex.yawn : 0;
@@ -2626,8 +2626,12 @@ function animateVrm(t, dt) {
   const L = vrm.lookAt;
   if (L) {
     const book = R.motion && R.motion.book ? R.motion.book() : null;
-    if (book && L.target !== book) L.target = book;
-    else if (!book && L.target) { L.target = null; if (L.reset) L.reset(); }
+    // v47：本を読んでいないときも、見る物へ目を向ける（motion3d.js の eyeTarget。目が先に跳び、頭はあとから）
+    const eyeAt = !book && R.motion && R.motion.eyeTarget ? R.motion.eyeTarget() : null;
+    if (eyeAt) { if (!R.eyeObj) { R.eyeObj = new R.T.Object3D(); R.scene.add(R.eyeObj); } R.eyeObj.position.copy(eyeAt); }
+    const want = book || (eyeAt ? R.eyeObj : null);
+    if (want && L.target !== want) L.target = want;
+    else if (!want && L.target) { L.target = null; if (L.reset) L.reset(); }
   }
   vrm.update(dt);
   faceApply(vrm);   // v47：vrm.update のあと（表情の仕組みが触らない形の値を、ここで入れる）
@@ -2695,15 +2699,35 @@ function moodTick(t) {
   }
   return R.mood || {};
 }
+// v47：まばたき（motion3d.js の BIO）。集中中は少なく（毎分 約 5 回）、くつろぎ中は多く（約 15 回）、疲れると多く・閉じている時間が長い。
+// 閉じるのは速く・開けるのはゆっくり。目を大きく動かしたときは、いっしょにまばたきしやすい
 function blinkTick(t, md) {
-  const B = R.blink || (R.blink = { next: t + 2, t0: -1, dur: 0.12 });
+  const Bio = R.Mo && R.Mo.BIO;
+  const B = R.blink || (R.blink = { next: t + 2, t0: -1, close: 0.07, hold: 0, open: 0.2, shifts: 0 });
   const sleepy = Math.max(0, -(md.a || 0)) + (md.f || 0) * 0.6;
-  if (t >= B.next && B.t0 < 0) { B.t0 = t; B.dur = 0.12 * (1 + sleepy * 1.4); }
+  const d = phaseNow();
+  const focus = d.phase === 'work' && !d.life;
+  const rate = Bio ? (focus ? Bio.blinkPerMin.focus : Bio.blinkPerMin.rest) + ((md.f || 0) > 0.5 ? (Bio.blinkPerMin.tired - Bio.blinkPerMin.rest) * ((md.f || 0) - 0.5) * 2 : 0) : 12;
+  const shifts = R.motion && R.motion.eyeShifts ? R.motion.eyeShifts() : 0;
+  const withSaccade = shifts !== B.shifts && B.t0 < 0 && t - (B.last || 0) > 1.2 && Math.random() < (Bio ? Bio.blinkWithSaccade : 0.3);
+  B.shifts = shifts;
+  if ((t >= B.next || withSaccade) && B.t0 < 0) {
+    B.t0 = t;
+    B.close = Bio ? Bio.blinkClose : 0.07;
+    B.open = Bio ? Bio.blinkOpen : 0.2;
+    B.hold = Bio ? Math.min(Bio.blinkTiredHold, 0.03 + sleepy * 0.25) : 0.03;
+  }
   let v = 0;
   if (B.t0 >= 0) {
-    const u = (t - B.t0) / B.dur;
-    v = u < 0.5 ? u * 2 : Math.max(0, 2 - u * 2);
-    if (u >= 1) { B.t0 = -1; B.next = t + (2.6 + Math.random() * 2.6) * (1 + sleepy * 0.7) / (1 + (md.f || 0) * 0.5); }
+    const u = t - B.t0;
+    if (u < B.close) v = u / B.close;
+    else if (u < B.close + B.hold) v = 1;
+    else v = Math.max(0, 1 - (u - B.close - B.hold) / B.open);
+    if (u >= B.close + B.hold + B.open) {
+      B.t0 = -1; B.last = t;
+      const mean = 60 / Math.max(2, rate);
+      B.next = t + mean * (0.5 + Math.random());   // 平均のまわりにばらつかせる
+    }
   }
   return Math.max(v, Math.min(0.35, sleepy * 0.22));
 }
@@ -2762,7 +2786,7 @@ function motionCtx() {
     const hp = head ? head.getWorldPosition(new T.Vector3()) : new T.Vector3();
     root.updateMatrixWorld(true);
     const c = root.worldToLocal(R.camera.position.clone()).sub(root.worldToLocal(hp));
-    return { timerPos: new T.Vector3(), timerDir: [0, 0, 1], timerYaw: 0, windowYaw: 0, camYaw: Math.atan2(c.x, c.z), camQuat: R.camera.quaternion, camPos: R.camera.position };   // v44：camPos は本の向き
+    return { timerPos: new T.Vector3(), timerDir: [0, 0, 1], timerYaw: 0, windowYaw: 0, camYaw: Math.atan2(c.x, c.z), camQuat: R.camera.quaternion, camPos: R.camera.position, worldPts: { cam: R.camera.position.clone() } };   // v44：camPos は本の向き
   }
   const frame = new T.Object3D();
   frame.position.set(LAYOUT.charPos[0], 0, LAYOUT.charPos[2]);
@@ -2798,7 +2822,14 @@ function motionCtx() {
     windowYaw: Math.atan2(win.x, win.z),
     camYaw: Math.atan2(cam.x, cam.z),
     camQuat: R.camera.quaternion,
-    portrait: R.camera.aspect < 1   // v43：縦画面（ホログラムの画面の置き場所を変える）
+    portrait: R.camera.aspect < 1,   // v43：縦画面（ホログラムの画面の置き場所を変える）
+    // v47：目で見る物（ワールドの点）
+    worldPts: {
+      cam: R.camera.position.clone(),
+      window: new T.Vector3(LAYOUT.window.x, LAYOUT.window.y, LAYOUT.wallZ),
+      dragon: D && D.at === 'desk' ? D.group.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.1, 0)) : null,
+      goggles: R.parts.gogglesGroup ? R.parts.gogglesGroup.getWorldPosition(new T.Vector3()) : null
+    }
   };
 }
 
