@@ -242,6 +242,29 @@ function poseTyping(t, lift) {
   return p;
 }
 
+// ---------- v48：背もたれに体を預ける（人間工学） ----------
+// 背もたれを後ろへ倒して寄りかかると、腰の椎間板の圧は まっすぐ座るより下がる（背もたれ 110〜120° で最も低い：Andersson ほか 1974）。
+// 太ももと胴の角度が 約110° になるよう、背骨を 約17° 後ろへ。目線は水平に近く保つ（首と頭で起こす）。手は太ももの上。
+// 作業中も、ときどき短く寄りかかる（小休止：10分前後ごとに 30秒ほど。体の負担と疲れが減る：Henning ほか 1997）。書く・打つ最中は前かがみのまま
+export const RELAX = {
+  spine: -0.2, chest: -0.1, neck: 0.12, head: 0.12,  // ラジアン（マイナスが後ろ）。目線を戻すのは首と頭
+  armUp: [0.2, -0.94, 0.18], armLow: [-0.22, -0.5, 0.84],   // 左腕（右は鏡）。前腕を太ももの上へ
+  curl: 0.35,
+  settle: 1.4,        // 寄りかかる・起きる時間（秒・なめらかに）
+  freeGap: [12, 24],  // 空き時間の小さな動きの間（秒）。前は 6〜12 秒で、休む間がなかった
+  microEvery: [8, 13], microSec: [25, 40]   // 小休止の間（分）と長さ（秒）
+};
+
+// v48：書く作業の置き場所（キャラの枠：+X が左・+Z が前。m）。机の手前の端は 約0.33m、奥の端は 約0.76m
+const WRITE = {
+  paper: [0.05, 0.53],     // 紙の真ん中（利き手の側へ 5cm）。紙の奥行き 0.34m → 手前の端 0.36m（机の端より 3cm 内側）
+  tip: [0.02, 0.1],        // ペン先：紙の真ん中から 利き手の側へ・手前へ（紙の手前寄りに書く。肘が 90°より少し開く所）
+  wrist: [0.035, 0.055, -0.06],   // 手首はペン先から 外へ・上へ・手前へ（羽根ペンを持つ手の形）
+  scrib: [0.012, 0.008],   // 書く手の小さな動き（横・前後の振れ m）
+  hold: [-0.1, 0.035, -0.02],     // 反対の手は紙の反対の端を押さえる（横・上・前）
+  poleOut: 0.45            // 肘は体の横・下へ
+};
+
 function poseWriting(t) {
   const p = poseRest();
   p.spine = [0.12, 0, 0];
@@ -652,6 +675,23 @@ function teaPhase(t) {
   const down = minJerk((c - TEA.lift - TEA.sip) / TEA.lower);
   return up * (1 - down);
 }
+// v48：書く手は紙の上のペン先へ、反対の手は紙の端へ（腕の長さから肘の角度を決める ctx.ik）。骨の位置が分からないときは前の形のまま
+function writeOnPaper(p, t, ctx) {
+  if (!ctx || !ctx.ik || !ctx.body || typeof ctx.deskTop !== 'number') return p;
+  const sd = LEFT_HANDED ? 1 : -1, W = WRITE, desk = ctx.deskTop;
+  const cx = W.paper[0] * sd, cz = W.paper[1];
+  const tip = [cx + W.tip[0] * sd + Math.sin(t * 4.6) * W.scrib[0], desk, cz - W.tip[1] + Math.sin(t * 9.2) * W.scrib[1]];
+  const wrist = [tip[0] + W.wrist[0] * sd, desk + W.wrist[1], tip[2] + W.wrist[2]];
+  const hold = [cx + W.hold[0] * sd, desk + W.hold[1], cz + W.hold[2]];
+  const pen = ctx.ik(LEFT_HANDED ? 'left' : 'right', wrist, [sd * W.poleOut, -1, -0.1]);
+  const other = ctx.ik(LEFT_HANDED ? 'right' : 'left', hold, [-sd * W.poleOut, -1, -0.1]);
+  const o = clonePose(p);
+  const P = LEFT_HANDED ? o.L : o.R, Q = LEFT_HANDED ? o.R : o.L;
+  if (pen) { P.up = pen.up; P.low = pen.low; }
+  if (other) { Q.up = other.up; Q.low = other.low; }
+  return o;
+}
+
 function poseTea(t, ctx) {
   const p = poseRest();
   const s = teaPhase(t);
@@ -1007,7 +1047,8 @@ export function createMotion(env) {
 
   // ---- 書く作業：羊皮紙・真鍮のインク壺（インクは黒）・羽根ペン（右手に持つ） ----
   const write = new T.Group();
-  const paper = mesh(new T.PlaneGeometry(0.26, 0.34), std(0xe8d9b5, { roughness: 0.95, side: T.DoubleSide }), LEFT_HANDED ? -0.02 : 0.02, LAYOUT.deskTop + 0.003, 0.4);
+  // v48：紙が机の手前の端（キャラの前 約0.33m）から 10cm はみ出していた（本人の写真）。机の上に収める（WRITE.paper）
+  const paper = mesh(new T.PlaneGeometry(0.26, 0.34), std(0xe8d9b5, { roughness: 0.95, side: T.DoubleSide }), WRITE.paper[0] * (LEFT_HANDED ? 1 : -1), LAYOUT.deskTop + 0.003, WRITE.paper[1]);
   paper.rotation.x = -Math.PI / 2;
   paper.rotation.z = LEFT_HANDED ? -0.12 : 0.12;   // 紙は利き手の側へ少し傾ける
   write.add(paper);
@@ -1558,7 +1599,7 @@ export function createMotion(env) {
   function update(t, dt, d, ctx) {
     M.t = t;
     if (!M.rig) return;
-    ctx = Object.assign({}, ctx, { ik: ik, body: bodyNow() });   // v47
+    ctx = Object.assign({}, ctx, { ik: ik, body: bodyNow(), deskTop: LAYOUT.deskTop });   // v47
     const phase = d.phase || 'free';
     const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
     M.phase = phase;
@@ -1618,7 +1659,7 @@ export function createMotion(env) {
     else if (life === 'relax') base = poseRelax(t);
     else if (life === 'fold') base = poseFold(t);
     else if (life === 'ready' || life === 'view') base = poseView(t, ctx);
-    else if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : handedPose(poseWriting(t));
+    else if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : writeOnPaper(handedPose(poseWriting(t)), t, ctx);
     else if (phase === 'bedtime') base = poseReading(t);
     else if (phase === 'sleep' || phase === 'before') base = poseBedSleep(t);
     else base = poseRest();
@@ -1633,6 +1674,25 @@ export function createMotion(env) {
     base.neck[0] += bv * bAmp * 0.6;                      // 頭は動かさない（首で打ち消す）
     base.head[0] -= M.breathKick * 0.03;
     M.breathKick = Math.max(0, M.breathKick - dt * 2.2);
+    // v48：背もたれに体を預ける（空き時間の動きのあいだ・作業中の小休止）。生活の形（お茶など）と、できごとの動きの最中はしない
+    if (phase === 'work' && !life) {
+      if (M.microNext == null) M.microNext = t + 60 * (RELAX.microEvery[0] + Math.random() * (RELAX.microEvery[1] - RELAX.microEvery[0]));
+      if (t >= M.microNext && !M.act && !M.gest) { M.microUntil = t + RELAX.microSec[0] + Math.random() * (RELAX.microSec[1] - RELAX.microSec[0]); M.microNext = M.microUntil + 60 * (RELAX.microEvery[0] + Math.random() * (RELAX.microEvery[1] - RELAX.microEvery[0])); }
+    } else M.microUntil = 0;
+    const relaxOn = atDesk && !M.act && !M.gest && !life && (phase === 'free' || t < (M.microUntil || 0));
+    M.relaxW = (M.relaxW || 0) + ((relaxOn ? 1 : 0) - (M.relaxW || 0)) * Math.min(1, dt / RELAX.settle * 2);
+    if (M.relaxW > 0.002) {
+      const w = minJerk(M.relaxW);
+      base = clonePose(base);
+      base.spine[0] += (RELAX.spine - base.spine[0]) * w;
+      base.chest[0] += (RELAX.chest - base.chest[0]) * w;
+      base.neck[0] += (RELAX.neck - base.neck[0]) * w;
+      base.head[0] += (RELAX.head - base.head[0]) * w;
+      const mv = (v) => [-v[0], v[1], v[2]];
+      base.L.up = lerpArr(base.L.up, RELAX.armUp, w); base.L.low = lerpArr(base.L.low, RELAX.armLow, w);
+      base.R.up = lerpArr(base.R.up, mv(RELAX.armUp), w); base.R.low = lerpArr(base.R.low, mv(RELAX.armLow), w);
+      base.curlL += (RELAX.curl - base.curlL) * w; base.curlR += (RELAX.curl - base.curlR) * w;
+    }
     // v47：姿勢を直したあとは、疲れの丸まりをいったん浅くして、ゆっくり戻す（悪い姿勢を固定しない）
     M.moodSm.fix = Math.min(1, (M.moodSm.fix == null ? 1 : M.moodSm.fix) + dt / 90);
     if (md.on) postureFrom(base, md, M.moodSm, dt);   // v46 段階2：姿勢（背筋・頭・傾き）
@@ -1682,7 +1742,7 @@ export function createMotion(env) {
       if (a.u >= dur) {
         M.act = null;
         if (a.name === 'start') { M.timerReady = true; play('nod'); }   // v43：はじいたら、こちらを見てうなずく
-        if (phase === 'free') M.freeNext = t + FREE_GAP[0] + Math.random() * (FREE_GAP[1] - FREE_GAP[0]);
+        if (phase === 'free') M.freeNext = t + RELAX.freeGap[0] + Math.random() * (RELAX.freeGap[1] - RELAX.freeGap[0]);   // v48：休む間をとる
         M.puzzle.group.visible = false;
       }
     }

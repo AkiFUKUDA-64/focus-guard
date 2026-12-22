@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v47.1';
+  const APP_BUILD = 'v48';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -2050,7 +2050,7 @@
   // v46 段階3：ひとりごと（memory.js から。集中中は memory.js が呼ばない）。言えたら true
   window.FGApp_say = function (tpl, vars, opt) {
     if (state.activeTab !== 'now' || document.visibilityState === 'hidden' || !roomOn()) return false;
-    if (!$('menu-modal').classList.contains('hidden')) return false;
+    if (!$('menu-modal').classList.contains('hidden') || !$('mood-modal').classList.contains('hidden')) return false;
     const now = Date.now();
     const limit = (window.FG_LINES && window.FG_LINES.LIMIT_PER_HOUR) || 8;
     speech.times = speech.times.filter((t) => now - t < 3600e3);
@@ -3541,9 +3541,7 @@
   function bindRoomButtons() {
     $('room-btn-main').addEventListener('click', () => { if (homeMainAction) homeMainAction(); });
     $('room-btn-pause').addEventListener('click', () => $('home-btn-pause').click());
-    $('room-btn-lab').addEventListener('click', () => $('tab-lab').click());
     $('room-btn-plan').addEventListener('click', () => $('tab-timeline').click());
-    $('room-btn-photo').addEventListener('click', () => openPhoto());
     $('room-btn-settings').addEventListener('click', openMenuModal);
     $('room-sound').addEventListener('click', toggleRoomSound);
     $('room-place').addEventListener('click', openPlaceModal);
@@ -5350,7 +5348,8 @@
     $('voice-kind').textContent = K ? (cb.now ? 'いまのブロック' : '次のブロック') + '「' + cb.b.title + '」の種類：' + K.label + '（' + K.how + 'で判定）' : 'いまのブロックはありません';
     // 気持ち（段階2で地図に替わる。FGMood があればそちらが描く）
     const E = window.FGEmotion;
-    if (window.FGMood && window.FGMood.renderSettings) window.FGMood.renderSettings($('voice-emotion'), $('voice-stage-extra'));
+    // v48：気持ちの地図は「気持ち」の画面へ移した（openMoodModal）。FGMood がないときだけ、ここで文字を出す
+    if (window.FGMood && window.FGMood.renderSettings) { /* 気持ちの画面で描く */ }
     else if (E) {
       const e = E.now();
       const f = (v) => (v >= 0 ? '+' : '') + v.toFixed(2);
@@ -5423,6 +5422,26 @@
 
   function closeMenuModal() {
     $('menu-modal').classList.add('hidden');
+  }
+
+  // v48：気持ちの画面（設定から独立。3D の地図は mood3d.js を開いたときに読む。読めなければ前の平らな地図のまま）
+  const moodView = { mod: null };
+  function renderMoodText() {
+    if (window.FGMood && window.FGMood.renderSettings) window.FGMood.renderSettings($('voice-emotion'), $('voice-stage-extra'));
+  }
+  function openMoodModal() {
+    renderMoodText();
+    $('mood-modal').classList.remove('hidden');
+    if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);
+    import('./mood3d.js?v=48').then((m) => {
+      if ($('mood-modal').classList.contains('hidden')) return;
+      moodView.mod = m;
+      if (m.open($('mood-3d'))) $('mood-modal').classList.add('has-3d');
+    }).catch((err) => { console.warn('[mood3d]', err); $('mood-modal').classList.remove('has-3d'); });
+  }
+  function closeMoodModal() {
+    $('mood-modal').classList.add('hidden');
+    if (moodView.mod) moodView.mod.close();
   }
 
   // ---------- Event Wiring & Boot ----------
@@ -5530,6 +5549,15 @@
     $('btn-auth-settings').addEventListener('click', openMenuModal);
     $('btn-close-menu').addEventListener('click', closeMenuModal);
     $('menu-modal').addEventListener('click', (e) => { if (e.target === $('menu-modal')) closeMenuModal(); });
+    // v48：気持ちの画面
+    $('room-mood').addEventListener('click', openMoodModal);
+    $('btn-close-mood').addEventListener('click', closeMoodModal);
+    $('mood-modal').addEventListener('click', (e) => {
+      if (e.target === $('mood-modal')) { closeMoodModal(); return; }
+      const v = e.target.closest && e.target.closest('[data-view]');
+      if (v && moodView.mod) moodView.mod.view(v.getAttribute('data-view'));
+    });
+    setInterval(() => { if (!$('mood-modal').classList.contains('hidden')) renderMoodText(); }, 5000);
 
     $('settings-form').addEventListener('submit', (e) => {
       e.preventDefault();
