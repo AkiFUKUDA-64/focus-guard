@@ -13,7 +13,7 @@
   const CACHE = 'fg-voice-v1';
   const CACHE_MAX_BYTES = 8 * 1024 * 1024;   // 声を取っておく上限（約 8MB。16bit で 1文 2秒ほど → 100KB 前後）
   const CACHE_MAX_ITEMS = 400;
-  const VOICE_SCALE = 0.9;                    // 音量（設定の 音量）に掛ける
+  const VOICE_SCALE = 0.6;                    // v52：控えめに（前は 0.9）。音量（設定の 音量）に掛ける
   const DUCK = 0.45;                          // 喋るあいだ、曲と環境音をこの倍にする
   const FILE_ID = 'voice_model:1';            // 取り込んだ声のファイル（FGAssets）
   const READY_WAIT_MS = 6000;                 // 最初の一言で準備を待つ長さ（間に合わなければ吹き出しだけ）

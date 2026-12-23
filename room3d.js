@@ -161,7 +161,8 @@ const WINDOW_KEYS = { morning: 'win_morning', day: 'win_day', evening: 'win_even
 
 const FPS = 30;
 const FPS_MOVE = 60;             // v45：キャラ・カメラ・板が動いているあいだだけ（電池のため。止まっているときは 30）
-const MAX_DPR = 2;               // 細かすぎる描画をしない（電池のため）。v45：1.5 → 2（iPhone で縁がギザギザだった）
+const MAX_DPR = 1.5;             // v52：2 → 1.5（発熱と電池。本人の指示「DPR上限1.5」）。
+                                 // 前の記録： 細かすぎる描画をしない（電池のため）。v45：1.5 → 2（iPhone で縁がギザギザだった）
 
 // ---------- v43：端末の力に合わせた重さ（high：ふちのギザギザを消す・ほこりと雨粒を多めに／low：少なめ・解像度も少し下げる） ----------
 // 手で決めるときは localStorage の fg_room_quality に 'high' か 'low'。重いと分かったら（1コマの描画が続けて遅い）その場で low へ下げる
@@ -1003,7 +1004,13 @@ function applyLight45(force) {
   // v52：消えているときは石とガラスを光らせず、石の色も暗く（本人「ランプ下の六角形が謎の光球に見える」）
   const st = R.parts.lampStone.material;
   if (!st.userData.c0 && st.color) st.userData.c0 = st.color.clone();
-  if (st.userData.c0) st.color.copy(st.userData.c0).multiplyScalar(0.25 + 0.75 * lampOn);
+  // 点いているときは、すぐ横のランプの光を受けて白く飛ぶので、受ける色は 0 に寄せて自分の琥珀色だけで光らせる
+  const dim = 0.25 * (1 - lampOn);
+  if (st.userData.c0) st.color.copy(st.userData.c0).multiplyScalar(dim);
+  if (st.shadeColorFactor) {
+    if (!st.userData.sh0) st.userData.sh0 = st.shadeColorFactor.clone();
+    st.shadeColorFactor.copy(st.userData.sh0).multiplyScalar(dim);
+  }
   st.emissiveIntensity = 0.9 * lampOn;
   R.parts.lampGlass.material.opacity = 0.3 * lampOn;
   R.parts.lampGlass.visible = lampOn > 0.02;
@@ -2378,6 +2385,25 @@ function workSounds(t) {
   const a = R.motion.activity();
   const W = R.wsnd || (R.wsnd = { next: 0, burst: 0, page: t + 20, swiped: false });
   const rnd = Math.random;
+  // v52：動きに合わせた生活音。カップを机に置く・椅子がきしむ（もたれる／起きる・伸び）・眠っているドラゴンの寝息
+  if (a.mug) {
+    if (a.sip > 0.4) W.up = true;
+    else if (W.up && a.sip < 0.04) { W.up = false; S.work('cup'); }
+  } else W.up = false;
+  if (W.lean == null) W.lean = a.lean;
+  const creak = a.lean !== W.lean || (a.act !== W.act && (a.act === 'stretch' || a.act === 'straighten'));
+  W.lean = a.lean; W.act = a.act;
+  if (creak && t >= (W.creakAt || 0)) { S.work('chair'); W.creakAt = t + 20; }
+  const D = R.parts.dragon;
+  if (D && D.life && D.life.mode === 'sleep') {
+    // 吸う・吐くの 1 回 3 秒（毎分20回）。5 回ほど聞こえたら、しばらく静かに
+    if (W.breath == null) { W.breath = t + 8; W.breathN = 0; }
+    if (t >= W.breath) {
+      S.work('breath');
+      W.breathN++;
+      W.breath = t + (W.breathN % 5 === 0 ? 50 + rnd() * 70 : 60 / DRAGON_BIO.breathPerMin.sleep);
+    }
+  } else W.breath = null;
   if (a.phase === 'work' && a.kind === 'pc' && a.pc && !a.act && !a.gest) {
     if (t >= W.next) {
       if (W.burst <= 0) W.burst = 4 + Math.floor(rnd() * 14);
@@ -4194,9 +4220,17 @@ async function start(el) {
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       if (moved < 12 && performance.now() - down.t < 600) {
-        event('glance');
-        // v36：app.js へ知らせる（集中中でなければ一言しゃべる）
-        window.dispatchEvent(new CustomEvent('fgroom-tap', { detail: { phase: phaseNow().phase } }));
+        // v52：反応は人の反応の速さ（0.2〜0.6 秒）でばらつかせ、たまに遅れる。集中中は反応しない
+        const ph = phaseNow().phase;
+        down = null;
+        if (ph === 'work' || R.tapWait) return;
+        R.tapWait = true;
+        setTimeout(() => {
+          R.tapWait = false;
+          event('glance');
+          // v36：app.js へ知らせる（集中中でなければ一言しゃべる）
+          window.dispatchEvent(new CustomEvent('fgroom-tap', { detail: { phase: phaseNow().phase } }));
+        }, (Math.random() < 0.12 ? 900 + Math.random() * 700 : 200 + Math.random() * 400));
       }
       down = null;
     });

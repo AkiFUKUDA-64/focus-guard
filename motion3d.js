@@ -94,6 +94,7 @@ const FREE_GAP = [6, 12];   // 空き時間の動きと動きの間（秒）
 
 // ---------- v43：一緒に作業している感じ ----------
 export const LONG_WORK_MIN = 45;      // 集中がこの分数続いたら、穏やかな顔で伸びをする
+const TIRED_CHIN = { f: 0.5, first: 40, gap: [240, 480] };   // v52：頬杖をつく疲れ（f）・最初まで・間隔（秒）
 export const EYE_GAP = [150, 360];    // ときどき目が合う間隔（秒。毎回この間でばらつく）
 // 目が合うときの見方（長さ・首の向きの深さ・かしげ・うなずき・笑顔の強さ）
 const GLANCE_KINDS = {
@@ -710,7 +711,7 @@ export const TEA = {
 const CUP_LEFT = { at: [-0.2, 0.42], yaw: Math.PI + 0.5, min: 40 };   // v52：取っ手は右手で持つ向き（キャラの右・少し手前）
 // v52：右手で取っ手を持つ。side：持っているときにカップを右へ寄せる分（m）・wrist：カップのまん中から手首まで（右へ・上へ・前へ）・
 //   handle：手のひらのまん中からカップのまん中まで（取っ手の長さ＋カップの半径。カップは scale 倍）・roll：手のひらを内へ・bend：手首の曲げ・curl：指
-const MUG_HOLD = { side: -0.08, wrist: [0.11, -0.002, -0.062], handle: 0.06, fwd: 0.02, roll: 1.35, bend: 0.0, curl: 1.3, scale: 1.12 };
+const MUG_HOLD = { side: -0.08, wrist: [0.11, -0.006, -0.04], handle: 0.06, fwd: 0.02, roll: 1.35, bend: 0.0, curl: 1.3, scale: 1.12 };
 const M_TEA = { s: 0, center: null };
 // v52：本人「飲み物を口に運んでいる時に横向くのは現実であり得ない」。カップを持ち上げているあいだ（s）は、ちらっと見る・視線の逸れを始めず、始まっていても消す
 function sipW() { return Math.max(0, Math.min(1, (M_TEA.s - 0.05) / 0.25)); }
@@ -1804,6 +1805,7 @@ export function createMotion(env) {
     const att = Math.max(0, Math.min(1, M.mood.att || 0));
     const gap = (d.eyeGap || (att > 0 ? [EYE_GAP[0] * (1 - 0.35 * att), EYE_GAP[1] * (1 - 0.35 * att)] : EYE_GAP)).map((x) => x * deep);
     if (M.eyeNext < 0) M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
+    if (phase === 'work') M.eyeNext = Math.max(M.eyeNext, t + 20);   // v52：作業中は自分からこちらを見ない（視線は手元・窓・ドラゴンへ）
     if (atDesk && t >= M.eyeNext) {
       if (!M.act && !M.overlay && !M.gest && !sipping()) play('glance', { random: true });
       M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
@@ -1883,6 +1885,11 @@ export function createMotion(env) {
       if (M.fixNext == null) M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]);
       if (t >= M.fixNext) { play('straighten'); M.moodSm.fix = 0.3; M.breathKick = 1; M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]); }
     }
+    // v52：疲れているときは、ときどき机に肘をついて頬杖（姿勢で気持ちを見せる。ドラゴンは寄り添って丸まる＝DRAGON_BIO.tiredF）
+    if (atDesk && phase === 'work' && !life && (md.f || 0) > TIRED_CHIN.f) {
+      if (M.chinNext == null) M.chinNext = t + TIRED_CHIN.first;
+      if (t >= M.chinNext && !M.act && !M.gest && !M.overlay && !M.gaze) { play('chin', { forced: true, calm: true }); M.chinNext = t + TIRED_CHIN.gap[0] + Math.random() * (TIRED_CHIN.gap[1] - TIRED_CHIN.gap[0]); }
+    } else M.chinNext = null;
     // v47：20分ごとに遠く（窓の外）を見る（20-20-20 の目安。作業中だけ）
     if (phase === 'work') {
       if (M.farNext == null) M.farNext = t + BIO.farEveryMin * 60;
@@ -1948,7 +1955,8 @@ export function createMotion(env) {
     // v46：視線の逸れ（窓・腕の計器とタイマー・ドラゴン・こちら）。おどおどしている（c が低い）・疲れていると多く、作業中は少なく短い
     if (M.gazeNext == null) M.gazeNext = t + 12 + Math.random() * 20;
     if (!M.gaze && !M.act && !M.overlay && !M.gest && atDesk && t >= M.gazeNext && !sipping()) {
-      const opts = [['window', ctx.windowYaw, 0.04], ['timer', ctx.timerYaw, 0.18], ['dragon', ctx.dragonAt ? ctx.dragonAt.yaw : null, ctx.dragonAt ? Math.max(-0.2, Math.min(0.45, ctx.dragonAt.pitch)) : 0], ['cam', ctx.camYaw, 0]]
+      const opts = [['window', ctx.windowYaw, 0.04], ['timer', ctx.timerYaw, 0.18], ['dragon', ctx.dragonAt ? ctx.dragonAt.yaw : null, ctx.dragonAt ? Math.max(-0.2, Math.min(0.45, ctx.dragonAt.pitch)) : 0], ['cam', ctx.camYaw, 0], ['hand', 0, 0.3]]
+        .filter((o) => (phase === 'work' ? o[0] !== 'cam' && o[0] !== 'timer' : o[0] !== 'hand'))   // v52
         .filter((o) => typeof o[1] === 'number' && isFinite(o[1]));
       if (opts.length) {
         const o = opts[Math.floor(Math.random() * opts.length)];
@@ -2040,7 +2048,7 @@ export function createMotion(env) {
     } else if (P.group.visible) {
       hidePc(true);
     }
-    const wantWrite = phase === 'work' && !life && kind === 'write' && !startBusy && !doneBusy;
+    const wantWrite = phase === 'work' && !life && kind === 'write' && !startBusy && !doneBusy && !(M.act && M.act.name === 'chin');
     // v46：生活の道具（カップ・布）
     M.props.mug.visible = life === 'tea' && !startBusy && !doneBusy;
     if (life !== 'tea') M_TEA.s = 0;   // v52：お茶でないときは「飲んでいる」を残さない
@@ -2385,7 +2393,7 @@ export function createMotion(env) {
     book: () => (M.props.book.group.visible && M.bookOpen > 0.5 ? M.props.book.group : null),
     // v43：いま何をしているか（作業の小さな音を鳴らす room3d.js の workSounds 用。軽い）
     breathRate: () => M.bpm || 15,   // v51：キャラの息（回/分）
-    activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
+    activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null, sip: M_TEA.s, mug: M.props.mug.visible, lean: (M.relaxW || 0) > 0.5 }),
     // v47 段階D：机に置いたり持ったりする小物（接地の影を付ける。k は影の濃さ）
     groundProps: () => [
       { o: M.props.mug, k: 0.6 }, { o: M.props.cupLeft, k: 0.6 }, { o: M.props.book.group, k: 0.6 }, { o: M.props.write.well, k: 0.75 },
