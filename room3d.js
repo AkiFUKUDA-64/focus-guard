@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v51';
+const BUILD = 'v52';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -2265,72 +2265,12 @@ function watchCost(ms) {
   R.costN = (R.costN || 0) + 1;
   if (R.costN > 90 && R.costAvg > 45) {
     R.lowAuto = true;
-    updateShadows(0, true);   // v51：重いときは本物の影もやめる
     R.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY.low.dpr));
     resize();
   }
 }
 
-// ---------- v51：本物の影（指示文の残り 12） ----------
-// 窓からの光（R.parts.sun・平行な光）1つだけで影を描く（灯りの点の光で描くと 6 回描くので重い）。端末の力が high のときだけ。
-// 重いと分かって low へ下げたとき（watchCost）と、localStorage の fg_room_shadow が 'off' のときは描かない。
-// 影を落とす：キャラ・ドラゴン・机の小物（大きさ 1 m 未満の物）。受ける：机・床・壁・ベッド・小物（キャラは受けない＝顔に影のぶつぶつを出さない）。
-// 光るもの・透けるもの（ホロ・空・接地の影の板）はどちらもしない。接地のやわらかい影（placeBlobs）は、ふれている所の暗さとして残す
-const SHADOW = { map: 1024, half: 1.5, near: 0.3, far: 7, bias: -0.0006, normalBias: 0.02, radius: 3, every: 3, big: 1.0,
-  center: { desk: [0.1, 0.74, -0.7], bed: [2.9, 0.5, -0.9] } };
-function shadowWanted() {
-  let off = false;
-  try { off = localStorage.getItem('fg_room_shadow') === 'off'; } catch (e) {}
-  return R.quality === 'high' && !R.lowAuto && !off;
-}
-function updateShadows(t, force) {
-  const T = R.T, sun = R.parts.sun, rd = R.renderer;
-  if (!sun || !rd || !T) return;
-  const on = shadowWanted();
-  const changed = rd.shadowMap.enabled !== on;
-  if (changed) {
-    rd.shadowMap.enabled = on;
-    rd.shadowMap.type = T.PCFShadowMap;   // three r0.186 は PCFSoft をやめて PCF（radius でぼかす）
-    sun.castShadow = on;
-    if (on) {
-      sun.shadow.mapSize.set(SHADOW.map, SHADOW.map);
-      const c = sun.shadow.camera;
-      c.left = -SHADOW.half; c.right = SHADOW.half; c.top = SHADOW.half; c.bottom = -SHADOW.half;
-      c.near = SHADOW.near; c.far = SHADOW.far;
-      c.updateProjectionMatrix();
-      sun.shadow.bias = SHADOW.bias;
-      sun.shadow.normalBias = SHADOW.normalBias;
-      sun.shadow.radius = SHADOW.radius;
-      if (!sun.target.parent) R.scene.add(sun.target);
-    }
-    R.scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
-  }
-  if (!on) return;
-  // 影を描く範囲は、いま見ている場面のまわり
-  const cc = SHADOW.center[R.view === 'bed' ? 'bed' : 'desk'];
-  sun.target.position.set(cc[0], cc[1], cc[2]);
-  // 新しく読み込んだ物（.vrm・.glb）にも付けるため、ときどき見直す
-  if (!changed && !force && t - (R.shadowAt || -99) < SHADOW.every) return;
-  R.shadowAt = t;
-  const vrmRoot = R.vrm ? R.vrm.scene : null;
-  const sph = new T.Sphere(), sc = new T.Vector3();
-  R.scene.traverse((o) => {
-    if (!o.isMesh || o.userData.shadowSet) return;
-    const ms = Array.isArray(o.material) ? o.material : [o.material];
-    const lit = ms.every((m) => m && !m.transparent && m.blending === T.NormalBlending && !m.isMeshBasicMaterial && !m.isSpriteMaterial);
-    o.userData.shadowSet = true;
-    if (!lit) return;
-    let inVrm = false;
-    for (let p = o; p; p = p.parent) if (p === vrmRoot) { inVrm = true; break; }
-    if (inVrm || o.isSkinnedMesh) { o.castShadow = true; o.receiveShadow = false; return; }
-    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-    sph.copy(o.geometry.boundingSphere);
-    o.getWorldScale(sc);
-    const r = sph.radius * Math.max(sc.x, sc.y, sc.z);
-    o.castShadow = r < SHADOW.big;
-    o.receiveShadow = true;
-  });
-}
+// v52：本物の影（v51 の窓の光の影）はやめた（本人「本物の影はなし」）。影は接地のやわらかい影（placeBlobs）だけ
 
 // ---------- v43：作業の小さな音（キーを打つ・ペンで書く・ページをめくる。鳴らす決まりは roomsound.js） ----------
 function workSounds(t) {
@@ -4002,7 +3942,6 @@ function frame(now, force) {
       tm.panel.material.opacity = 0.88 + Math.sin(t * 2.2 + i * 1.3) * 0.06;
     }
   });
-  updateShadows(t);   // v51：本物の影（high のときだけ）
   updateScene(t, dt);
   if (R.motion) {
     let d = phaseNow();
