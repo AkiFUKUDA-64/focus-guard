@@ -385,6 +385,15 @@ function poseWake(u) {
 
 
 // ---------- できごとの形（u：始まってからの秒） ----------
+const FLICK = { out: [-0.35, 1.15], lift: [-0.15, 0.55], upDrop: 0.55, bend: 0.35 };   // 的の向きの範囲（ラジアン。外へ・上へ）・上腕は的より下へ・肘は前へ少し曲げたまま
+// 右利きの形（右＝-X）で、的の方向から上腕と前腕の向きを決める
+function flickAim(dir) {
+  const h = Math.hypot(dir[0], dir[2]) || 1e-6;
+  const out = Math.max(FLICK.out[0], Math.min(FLICK.out[1], Math.atan2(-dir[0], dir[2])));
+  const lift = Math.max(FLICK.lift[0], Math.min(FLICK.lift[1], Math.atan2(dir[1], h)));
+  const at = (o, l) => V(-Math.sin(o) * Math.cos(l), Math.sin(l), Math.cos(o) * Math.cos(l));
+  return { up: at(out * 0.8, lift - FLICK.upDrop), low: at(out - FLICK.bend * Math.max(0, out), lift) };
+}
 function poseStart(u, ctx) {
   const p = poseRest();
   // 左の前腕を胸の前に（腕の計器時計を見る）
@@ -397,9 +406,11 @@ function poseStart(u, ctx) {
   p.R.low = V(0.72, 0.3 + tap, 0.62);
   if (u > 1.2) {
     const f = smooth01((u - 1.2) / 0.4);
-    const toward = ctx.timerDir;   // 右肩から見たタイマー装置の方向（キャラの向きで）
-    p.R.up = lerpArr(p.R.up, V(0.1, -0.45, 0.75), f);
-    p.R.low = lerpArr(p.R.low, toward, f);
+    // v53：本人「リングを飛ばす時にあり得ない方向に腕が曲がる」。上腕は前のまま、前腕だけを真横・後ろの的へ向けていた
+    //   （肩の外へのひねりは 約90°まで）。手の甲で払うように、上腕ごと的の方へ開き、向きは肩の動く範囲に収める
+    const aim = flickAim(ctx.timerDir);
+    p.R.up = lerpArr(p.R.up, aim.up, f);
+    p.R.low = lerpArr(p.R.low, aim.low, f);
     p.head = lerpArr(p.head, [0.3, ctx.timerYaw * 0.6, 0], f);
   }
   p.curlR = 0.5;

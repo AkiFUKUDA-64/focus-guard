@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v52';
+const BUILD = 'v53';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -676,11 +676,7 @@ function glbSurfaces(root) {
       const S = GLB_SURFACE.find((x) => x.re.test(nm));
       if (!S) return;
       m.userData.surface = true;
-      if (/chair_cloth/.test(nm) && m.color) {   // v52：椅子の布は落ち着いた色へ
-        const hsl = {};
-        m.color.getHSL(hsl);
-        m.color.setHSL(hsl.h, hsl.s * CHAIR_TONE.s, hsl.l * CHAIR_TONE.l);
-      }
+      if (/chair_cloth/.test(nm) && m.color) m.color.setHex(CHAIR_COLOR);   // v53
       if (m.parametricRimColorFactor) m.parametricRimColorFactor.setRGB(S.rim[0], S.rim[1], S.rim[2]);
       m.parametricRimFresnelPowerFactor = S.power;
       m.parametricRimLiftFactor = S.lift;
@@ -1195,13 +1191,15 @@ function buildDesk() {
 // v45：丸みのあるゆったりした椅子（仮の形。Blender の chair_round.glb があれば入れ替える）。
 // まとまりの原点は椅子の足もとの床の真ん中、正面は +Z（座る人の前）
 // v52：本人「前景の赤い椅子が画面の約3分の1をのっぺり占め、顔より目立つ」。形と大きさ（キャラが座る高さ）は変えず、
-// 布の色の鮮やかさ（s）と明るさ（l）を落とし、深いワイン色にする（.glb の chair_cloth も同じ割合で）。窓の光で椅子の手前は影になる
-const CHAIR_TONE = { s: 0.5, l: 0.48, placeholder: 0x5c2a2b };
+// 布の色だけを変える（.glb の chair_cloth も同じ色に）。窓の光で椅子の手前は影になる
+// v53：部屋の配色を 60-30-10 に。60＝木の茶と暗い壁・30＝青（服・窓の外）・10＝赤（クッションと毛布）と真鍮。
+// 前は椅子の赤が画面の約 3 割で、青より多く目を取っていた。椅子は木と同じ仲間のこげ茶にする
+const CHAIR_COLOR = 0x3e322c;
 function buildChair() {
   const T = R.T;
   const C = LAYOUT.chair;
   const g = new T.Group();
-  const cloth = std(CHAIR_TONE.placeholder, { roughness: 0.85 });
+  const cloth = std(CHAIR_COLOR, { roughness: 0.85 });
   const dark = std(0x2b2420, { roughness: 0.5, metalness: 0.3 });
   const blob = (rx, ry, rz, x, y, z, rotX) => {
     const s = mesh(new T.SphereGeometry(1, 40, 28), cloth, x, y, z);
@@ -1892,12 +1890,55 @@ function drawSky(tod, wt) {
   g.fillRect(0, 0, c.width, c.height);
   if (night && !grey) {
     g.fillStyle = 'rgba(255,255,240,0.85)';
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 260; i++) {
       const x = (i * 97.3) % c.width, y = (i * 53.7) % (c.height * 0.7);
       g.fillRect(x, y, i % 7 === 0 ? 2 : 1, i % 7 === 0 ? 2 : 1);
     }
   }
   R.parts.skyTex.needsUpdate = true;
+}
+
+// v53：窓の外の点が、どれかのカメラ（机・ベッド・そのあいだを移る途中）から窓を通して見えるか。
+// 画角は、いちばん横長の画面（2.4:1）と、いちばん縦に広がる画面（PC の 4:3）でも足りるように取る
+function outsideEyes() {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return a.map((v) => v / l); };
+  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  const tan = (fov) => Math.tan(fov * Math.PI / 360);
+  const P = BEDCAM.portrait, pt = P.width / 2 / Math.hypot(...sub(P.look, P.pos));
+  const C = VIEW45.cam, desk = { pos: C.pos, look: C.look, t: [tan(C.fov) * 2.4, tan(C.fov) * VIEW45.phoneAspect / 1.3] };
+  const beds = [BEDCAM.landscape, BEDCAM.landscapeUp].map((b) => ({ pos: b.pos, look: b.look, t: [tan(b.fov) * 2.4, tan(b.fov)] }));
+  beds.push({ pos: P.pos, look: P.look, t: [pt, pt / 0.45] });
+  const eyes = [];
+  beds.forEach((B) => {
+    for (let i = 0; i <= 8; i++) {   // applyCamera と同じ道すじ
+      const k = i / 8, back = Math.sin(k * Math.PI) * 0.35, pos = mix(desk.pos, B.pos, k);
+      pos[1] += back * 0.2; pos[2] += back;
+      const f = unit(sub(mix(desk.look, B.look, k), pos)), r = unit(cross(f, [0, 1, 0]));
+      eyes.push({ pos: pos, f: f, r: r, u: cross(r, f), t: mix(desk.t, B.t, k) });
+    }
+  });
+  const w = LAYOUT.window, wz = LAYOUT.wallZ, M = 0.1;   // M：余裕（m。キャラの背の高さでカメラが上下する分も）
+  const seen = (e, p) => {
+    const d = sub(p, e.pos), z = dot(d, e.f);
+    if (z <= 0 || Math.abs(dot(d, e.r)) > z * e.t[0] * 1.08 || Math.abs(dot(d, e.u)) > z * e.t[1] * 1.08) return false;
+    const k = (wz - e.pos[2]) / d[2];
+    return Math.abs(e.pos[0] + d[0] * k - w.x) < w.w / 2 + M && Math.abs(e.pos[1] + d[1] * k - w.y) < w.h / 2 + M;
+  };
+  // e から p までのあいだに箱（[x0,x1,y0,y1,z0,z1]）があるか
+  const blocked = (e, p, b) => {
+    let t0 = 0, t1 = 0.999;
+    for (let a = 0; a < 3; a++) {
+      const o = e.pos[a], d = p[a] - o;
+      if (Math.abs(d) < 1e-9) { if (o < b[a * 2] || o > b[a * 2 + 1]) return false; continue; }
+      const u = (b[a * 2] - o) / d, v = (b[a * 2 + 1] - o) / d;
+      t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+      if (t0 >= t1) return false;
+    }
+    return true;
+  };
+  return (p, boxes) => eyes.some((e) => seen(e, p) && !boxes.some((b) => blocked(e, p, b)));
 }
 
 function buildOutside() {
@@ -1915,14 +1956,17 @@ function buildOutside() {
     return m;
   };
   const glowMat = (color, op) => new T.MeshBasicMaterial({ color: color, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false });
-  // 空：奥の大きな板
+  // v53：机・ベッド・起きるときのカメラから、窓を通して見える横の範囲（いちばん奥の空の板の所、ワールドの x）。
+  //   これより外には何も置かない（本人「見えない範囲なら削除していい」）
+  const SEEN = { x0: -9, x1: 54, y0: -17, y1: 34 };
+  // 空：奥の板
   const cv = document.createElement('canvas');
-  cv.width = 64; cv.height = 256;
+  cv.width = 512; cv.height = 256;   // v53：横を細かく（星が横にのびて線に見えていた）
   R.parts.skyCanvas = cv;
   R.parts.skyTex = new T.CanvasTexture(cv);
   R.parts.skyTex.colorSpace = T.SRGBColorSpace;
   const skyMat = new T.MeshBasicMaterial({ map: R.parts.skyTex, depthWrite: false });
-  const sky = mesh(new T.PlaneGeometry(70, 46), skyMat, w.x, w.y + 4, wz - 24);
+  const sky = mesh(new T.PlaneGeometry(SEEN.x1 - SEEN.x0, SEEN.y1 - SEEN.y0), skyMat, (SEEN.x0 + SEEN.x1) / 2, (SEEN.y0 + SEEN.y1) / 2, wz - 24);
   O.group.add(sky);
   O.sky = sky;
   // 太陽と月（時間帯で出し分け）
@@ -1985,7 +2029,13 @@ function buildOutside() {
       { D: 11, n: 12, span: [-0.1, 0.62], top: [0.06, 0.08], depth: 0.38 },
       { D: 14, n: 14, span: [-0.08, 0.62], top: [0.09, 0.11], depth: 0.5 },
       { D: 17.5, n: 16, span: [-0.08, 0.62], top: [0.115, 0.14], depth: 0.6 },
-      { D: 20.5, n: 18, span: [-0.08, 0.62], top: [0.145, 0.17], depth: 0.7 }
+      { D: 20.5, n: 18, span: [-0.08, 0.62], top: [0.145, 0.17], depth: 0.7 },
+      // v53：窓の右の方（f 0.62 より右）にも町を続ける（前はここで町も空も切れていた）
+      { D: 8, n: 6, span: [0.62, 1.06], top: [0.025, 0.05], depth: 0.25 },
+      { D: 11, n: 8, span: [0.62, 1.06], top: [0.06, 0.08], depth: 0.38 },
+      { D: 14, n: 9, span: [0.62, 1.06], top: [0.09, 0.11], depth: 0.5 },
+      { D: 17.5, n: 11, span: [0.62, 1.06], top: [0.115, 0.14], depth: 0.6 },
+      { D: 20.5, n: 12, span: [0.62, 1.06], top: [0.145, 0.17], depth: 0.7 }
     ],
     wd: [1.0, 1.35],   // 家の幅（m。どの列も同じ）
     base: -8,        // 建物の下の端（バルコニーの下で見えない）
@@ -1993,39 +2043,64 @@ function buildOutside() {
   };
   const winLit = [], winDark = [], chimneys = [];
   const snowParts = [];
+  const houses = [];   // v53：先に全部の家を決めてから、見える物だけを作る
   TOWN.rows.forEach((row) => {
-    const wallParts = TOWN.walls.map(() => []), roofParts = TOWN.roofs.map(() => []);
     for (let i = 0; i < row.n; i++) {
       const f = row.at ? row.at[i] : row.span[0] + (i + rnd() * 0.6) / row.n * (row.span[1] - row.span[0]);
       const top = through(f, row.top[0] + rnd() * (row.top[1] - row.top[0]), row.D);
       const bw = TOWN.wd[0] + rnd() * (TOWN.wd[1] - TOWN.wd[0]), bd = bw * (0.8 + rnd() * 0.3);
       const h = top[1] - TOWN.base, ry = 0;
       const x = top[0], z = top[2] - rnd() * 0.6;
-      wallParts[i % 4].push({ geo: new T.BoxGeometry(1, 1, 1), m: M4(x, TOWN.base + h / 2, z, bw, h, bd, ry) });
+      const H = { i: i, depth: row.depth, box: [x - bw / 2, x + bw / 2, TOWN.base, top[1], z - bd / 2, z + bd / 2], wins: [] };
+      houses.push(H);
+      H.wall = { m: M4(x, TOWN.base + h / 2, z, bw, h, bd, ry) };
       // 屋根（切妻）と雪。棟は部屋の壁と平行（4軒に1つは手前向き）。軒を少し出す
       const rh = bw * (0.36 + rnd() * 0.16), side = i % 4 === 2;
       const roofM = (up, k) => side ? M4(x, top[1] + up, z, bd * 1.14 * k, rh, bw * 1.14 * k, Math.PI / 2) : M4(x, top[1] + up, z, bw * 1.14 * k, rh, bd * 1.14 * k, 0);
-      roofParts[(i + 1) % 4].push({ geo: gable(), m: roofM(0, 1) });
-      snowParts.push({ geo: gable(), m: roofM(rh * 0.07, 0.97) });
+      H.roof = roofM(0, 1); H.snow = roofM(rh * 0.07, 0.97);
+      H.ridge = side ? [[x, top[1] + rh, z + bw * 0.5], [x, top[1] + rh, z], [x, top[1] + rh, z - bw * 0.5]] : [[x - bw * 0.5, top[1] + rh, z], [x, top[1] + rh, z], [x + bw * 0.5, top[1] + rh, z]];
       // 煙突（3軒に1つ）
       if (rnd() < 0.4) {
         const cx = x + bw * 0.22, cy = top[1] + rh * 0.55, ch = bw * 0.35;
-        wallParts[(i + 2) % 4].push({ geo: new T.BoxGeometry(1, 1, 1), m: M4(cx, cy, z, bw * 0.12, ch, bw * 0.12, ry) });
-        chimneys.push({ p: new T.Vector3(cx, cy + ch / 2, z), s: bw * 0.35 });
+        H.chimney = { m: M4(cx, cy, z, bw * 0.12, ch, bw * 0.12, ry), p: new T.Vector3(cx, cy + ch / 2, z), s: bw * 0.35 };
       }
       // 窓（手前の面。上から4段・横に何列か）
       const cols = Math.max(2, Math.round(bw / 1.4)), ww = bw * 0.14, wh = bw * 0.18;
       for (let r = 0; r < 4; r++) for (let c = 0; c < cols; c++) {
         const wx = x + (c - (cols - 1) / 2) * (bw / (cols + 0.5)), wy = top[1] - wh * 1.3 - r * wh * 2.1;
-        (rnd() < TOWN.lit ? winLit : winDark).push(M4(wx, wy, z + bd / 2 + 0.02, ww, wh, 1, 0));
+        H.wins.push({ lit: rnd() < TOWN.lit, p: [wx, wy, z + bd / 2 + 0.02], half: [ww / 2, wh / 2, 0], m: M4(wx, wy, z + bd / 2 + 0.02, ww, wh, 1, 0) });
       }
       // v52：カメラの側に見える横の面（-X）にも窓
       for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
-        (rnd() < TOWN.lit ? winLit : winDark).push(M4(x - bw / 2 - 0.02, top[1] - wh * 1.3 - r * wh * 2.1, z + (c - 0.5) * bd * 0.42, ww, wh, 1, -Math.PI / 2));
+        const at = [x - bw / 2 - 0.02, top[1] - wh * 1.3 - r * wh * 2.1, z + (c - 0.5) * bd * 0.42];
+        H.wins.push({ lit: rnd() < TOWN.lit, p: at, half: [0, wh / 2, ww / 2], m: M4(at[0], at[1], at[2], ww, wh, 1, -Math.PI / 2) });
       }
     }
-    wallParts.forEach((ps, i) => { if (ps.length) O.group.add(new T.Mesh(merged(ps), lam(TOWN.walls[i], row.depth))); });
-    roofParts.forEach((ps, i) => { if (ps.length) O.group.add(new T.Mesh(merged(ps), lam(TOWN.roofs[i], row.depth))); });
+  });
+  // v53：窓を通して見えない家・窓・煙突（手前の家に隠れる物も）は作らない
+  const canSee = outsideEyes(), boxes = houses.map((H) => H.box);
+  const geoOf = {};   // かすみ（奥行き）ごとに、壁と屋根をまとめる
+  houses.forEach((H) => {
+    const b = H.box, my = (b[3] * 3 + b[2]) / 4, zf = b[5] + 0.03, xl = b[0] - 0.03;
+    const pts = H.ridge.concat([[b[0], b[3] + 0.02, b[5]], [(b[0] + b[1]) / 2, b[3] + 0.02, b[5]], [b[1], b[3] + 0.02, b[5]], [b[0], b[3] + 0.02, b[4]], [b[1], b[3] + 0.02, b[4]],
+      [b[0], my, zf], [b[1], my, zf], [xl, b[3] - 0.3, b[4]], [xl, b[3] - 0.3, b[5]]]);
+    H.wins = H.wins.filter((n) => [-1, 1].some((u) => [-1, 1].some((v) => canSee([n.p[0] + n.half[0] * u, n.p[1] + n.half[1] * v, n.p[2] + n.half[2] * u], boxes))));
+    if (!H.wins.length && !pts.some((p) => canSee(p, boxes))) return;
+    const G = geoOf[H.depth] || (geoOf[H.depth] = { walls: TOWN.walls.map(() => []), roofs: TOWN.roofs.map(() => []) });
+    G.walls[H.i % 4].push({ geo: new T.BoxGeometry(1, 1, 1), m: H.wall.m });
+    G.roofs[(H.i + 1) % 4].push({ geo: gable(), m: H.roof });
+    snowParts.push({ geo: gable(), m: H.snow });
+    if (H.chimney && canSee(H.chimney.p.toArray(), boxes)) {
+      G.walls[(H.i + 2) % 4].push({ geo: new T.BoxGeometry(1, 1, 1), m: H.chimney.m });
+      chimneys.push(H.chimney);
+    }
+    H.wins.forEach((n) => (n.lit ? winLit : winDark).push(n.m));
+    H.made = true;
+  });
+  O.count = { houses: [houses.filter((H) => H.made).length, houses.length], windows: winLit.length + winDark.length, chimneys: chimneys.length };
+  Object.keys(geoOf).forEach((d) => {
+    geoOf[d].walls.forEach((ps, i) => { if (ps.length) O.group.add(new T.Mesh(merged(ps), lam(TOWN.walls[i], Number(d)))); });
+    geoOf[d].roofs.forEach((ps, i) => { if (ps.length) O.group.add(new T.Mesh(merged(ps), lam(TOWN.roofs[i], Number(d)))); });
   });
   const snowRoofs = new T.Mesh(merged(snowParts), snowMat);
   O.group.add(snowRoofs);
@@ -2041,7 +2116,7 @@ function buildOutside() {
   };
   O.townWin = { lit: mkWin(winLit, 0xffc070), dark: mkWin(winDark, 0x3a4250) };
   // 遠くの山並み（いちばん奥。空の色にかすむ）
-  [[0.0, 0.2, 7], [0.2, 0.24, 8], [0.45, 0.21, 6], [0.75, 0.3, 7]].forEach(([f, g, r]) => {
+  [[0.0, 0.2, 7], [0.2, 0.24, 8], [0.45, 0.21, 6], [0.75, 0.3, 7], [0.98, 0.22, 8]].forEach(([f, g, r]) => {
     const p = through(f, g, 22.5);
     const h = p[1] - TOWN.base;
     O.group.add(mesh(new T.ConeGeometry(r, h, 6, 1), lam(0x6d7f9c, 0.92), p[0], TOWN.base + h / 2, p[2]));
@@ -2130,20 +2205,25 @@ function buildOutside() {
   ship.scale.setScalar(0.9);
   O.group.add(ship);
   O.ship = ship;
-  O.shipPath = { x0: w.x + 7, x1: w.x - 8, y: w.y + 0.55, z: wz - 8.5, sec: 240 };
+  O.shipPath = { x0: 22, x1: -3, y: w.y + 0.55, z: wz - 8.5, sec: 400 };   // v53：窓の右の外から左の外まで（前は窓の途中で急に現れた）
   // 雲（白い玉を寄せたもの。ゆっくり流れる。くもり・雨では増えて灰色に）
   const cloudMat = new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
   cloudMat.userData.base = new T.Color(0xffffff);
   cloudMat.userData.depth = 0.5;
   O.mats.push(cloudMat);
   O.cloudMat = cloudMat;
-  for (let i = 0; i < 9; i++) {
-    const c = new T.Group();
-    const k = 3 + (i % 3);
-    for (let j = 0; j < k; j++) c.add(mesh(new T.SphereGeometry(0.6 + ((i + j) % 3) * 0.25, 8, 6), cloudMat, j * 0.7 - k * 0.35, ((j * 37) % 5) * 0.06, ((j * 13) % 3) * 0.2));
-    c.scale.set(1.2, 0.55, 0.8);
-    c.userData = { x: (i / 9) * 22 - 11, y: w.y + 3 + (i % 4) * 0.9, z: wz - 20 - (i % 3),   // v52：時計塔より奥
-      v: 0.05 + (i % 4) * 0.02, extra: i >= 5 };
+  // v53：見える範囲（SEEN）だけを流れる。1つの雲は1つの形にまとめる（描く回数を減らす）
+  O.cloudX = [SEEN.x0 - 1, SEEN.x1 + 1];
+  for (let i = 0; i < 16; i++) {
+    const k = 3 + (i % 3), ps = [];
+    for (let j = 0; j < k; j++) {
+      const r = 0.6 + ((i + j) % 3) * 0.25;
+      ps.push({ geo: new T.SphereGeometry(r, 8, 6), m: M4(j * 0.7 - k * 0.35, ((j * 37) % 5) * 0.06, ((j * 13) % 3) * 0.2, 1, 1, 1, 0) });
+    }
+    const c = new T.Mesh(merged(ps), cloudMat);
+    const big = 1 + (i % 4) * 0.25;
+    c.scale.set(1.2 * big, 0.55 * big, 0.8);
+    c.userData = { x: (i / 16) * (O.cloudX[1] - O.cloudX[0]), y: w.y + 3 + ((i * 7) % 5) * 1.3, z: wz - 20 - (i % 3), v: 0.05 + (i % 4) * 0.02, extra: i % 2 === 1 };   // 時計塔より奥
     O.group.add(c);
     O.clouds.push(c);
   }
@@ -2205,15 +2285,15 @@ function animateOutside(t, dt, wt) {
   if (key !== O.key) { O.key = key; outsideShade(R.tod, wt); }
   // 飛行船
   const P = O.shipPath;
-  const u = ((t / P.sec + 0.42) % 1 + 1) % 1;   // 開いてすぐ窓の中ほどを通るように
+  const u = ((t / P.sec + 0.6) % 1 + 1) % 1;   // 開いてすぐ窓の中ほどを通るように
   O.ship.position.set(P.x0 + (P.x1 - P.x0) * u, P.y + Math.sin(t * 0.4) * 0.08, P.z);
   O.ship.rotation.z = Math.sin(t * 0.3) * 0.03;
   // 雲（強風のときは速く）
   const speed = wt === 'wind' ? 6 : 1;
   O.clouds.forEach((c) => {
     const d = c.userData;
-    const x = ((d.x - t * d.v * speed + 11) % 22 + 22) % 22 - 11;
-    c.position.set(LAYOUT.window.x + x, d.y, d.z);
+    const L = O.cloudX[1] - O.cloudX[0];
+    c.position.set(O.cloudX[0] + ((d.x - t * d.v * speed) % L + L) % L, d.y, d.z);
   });
   // v50：煙突の煙（昇りながら広がって消える。強風なら横へ）
   (O.smoke || []).forEach((q) => {
@@ -4185,7 +4265,7 @@ async function start(el) {
     R.renderer = renderer;
     el.appendChild(renderer.domElement);
     R.scene = new T.Scene();
-    R.camera = new T.PerspectiveCamera(50, 1, 0.05, 30);
+    R.camera = new T.PerspectiveCamera(50, 1, 0.05, 80);   // v53：奥は 30→80 m。窓の右の方の空（斜めに見るので 30 m より遠い）が切れて、黒い板に見えていた
     buildRoom();
     // 動き（段階2）と仮のキャラ（人型の骨で組んだもの）
     R.Mo = await import('./motion3d.js?v=' + BUILD.replace(/^v/, ''));
