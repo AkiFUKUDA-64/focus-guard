@@ -574,7 +574,7 @@ html.fg-dial-on .room-actions {
     gap: 1px;
   }
   .room-label {
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 
@@ -591,7 +591,7 @@ html.fg-rot .room-side-item {
   gap: 1px;
 }
 html.fg-rot .room-label {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 /* v45.2：上下が狭い横の部屋では、丸いタイマーを少し小さくして、右端の列はタイマーの下から並べる */
@@ -815,6 +815,18 @@ html.fg-rot body.fg-room.tab-timeline.home-live .room-3d {
 
 html.fg-rot .room-actions {
   max-width: calc(var(--rot-w) - 150px);
+}
+
+/* v52：本人「縦画面ロックで、ブロックの情報を編集する時に全部見れない」。.modal-panel の 86dvh は回す前（縦）の高さなので、
+   回した画面（高さ --rot-h）では下がはみ出して切れていた。回した高さに収め、中をスクロールさせる。板は上下まん中に */
+html.fg-rot .modal-backdrop:not(.modal-backdrop-menu) {
+  align-items: center;
+  padding: 8px calc(var(--safe-r) + 8px) 8px calc(var(--safe-l) + 8px);
+}
+html.fg-rot .modal-panel {
+  max-height: calc(var(--rot-h) - 16px);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* 回した画面で文字を打つための縦の欄（app.js の openPortraitInput が、もう一度逆に回して本体にまっすぐにする） */
@@ -1121,3 +1133,68 @@ body.fg-room.tab-timeline.home-live #room-info {
 .mood-legend { margin: 4px 0 10px; }
 .mood-settings { border: 0; padding: 0; }
 #mood-modal.has-3d .voice-map { display: none; }
+
+/* ---------- v52：画面の部品を1つの見た目に（半透明の暗いガラス＋控えめな暖色のふち） ----------
+   前は SF 風の時計・金のボタン・平らなタイマーの3つがばらばらだった。作業中の主役はタイマー */
+:root {
+  --ui-glass: rgba(24, 18, 16, 0.62);
+  --ui-line: rgba(232, 196, 138, 0.38);
+  --ui-text: #f7ecd9;
+  --ui-warm: #f0c078;
+}
+.room-info.pinned {
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+  background: var(--ui-glass);
+  color: var(--ui-text);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.room-info.pinned .room-date { font-weight: 500; opacity: 0.85; }
+.room-act,
+.room-act-main {
+  border: 1px solid var(--ui-line);
+  background: var(--ui-glass);
+  color: var(--ui-text);
+  text-shadow: none;
+}
+.room-act-main { border-color: rgba(240, 192, 120, 0.75); color: var(--ui-warm); }
+/* 作業中（タイマーが出ているあいだ）は、右上のボタンを小さく・控えめに。押せる大きさ（高さ 40px）はそのまま */
+html.fg-dial-on .room-act { font-size: 13px; font-weight: 500; padding: 0 12px; opacity: 0.72; box-shadow: none; }
+html.fg-dial-on .room-act-icon { padding: 0; }
+html.fg-dial-on .room-act-main { border-color: var(--ui-line); color: var(--ui-text); }
+html.fg-dial-on .room-act:active,
+html.fg-dial-on .room-act:focus-visible { opacity: 1; }
+.room-cards > .room-dial {
+  color: #fffaf0;
+  background: radial-gradient(circle at 50% 45%, rgba(34, 25, 21, 0.74), rgba(20, 15, 13, 0.84));
+  box-shadow: 0 3px 16px rgba(0, 0, 0, 0.45), inset 0 0 0 1px var(--ui-line);
+}
+.room-dial-bar { stroke: var(--ui-warm); filter: none; }
+.room-dial.over .room-dial-bar { stroke: #ff9a6a; filter: none; }
+.room-dial-body { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+.room-dial-time { font-size: 28px; font-weight: 700; }
+/* 1時間をこえる長い表示（+1:23:45 など）は輪の中に収める */
+.room-dial-time.long { font-size: 19px; letter-spacing: 0; }
+.room-dial-time.xlong { font-size: 16px; }
+.room-btn {
+  color: var(--ui-warm);
+  background: var(--ui-glass);
+  box-shadow: inset 0 0 0 1px var(--ui-line), 0 2px 10px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.room-btn svg { filter: none; }
+.room-label {
+  font-size: 12px;
+  line-height: 1.2;
+  padding: 1px 7px;
+  border-radius: 8px;
+  color: #fff;
+  background: rgba(20, 15, 13, 0.66);
+  text-shadow: none;
+}
+.sound-kinds { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0; }
+.sound-kinds label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }

@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v51';
+  const APP_BUILD = 'v52';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -2990,6 +2990,8 @@
     $('room-dial-count').textContent = n > 1 ? (cards.idx + 1) + '/' + n : '';
     $('room-dial-title').textContent = b.title || '';
     $('room-dial-time').textContent = fmtDial(rem);
+    $('room-dial-time').classList.toggle('long', fmtDial(rem).length > 6);
+    $('room-dial-time').classList.toggle('xlong', fmtDial(rem).length > 8);   // v52：長い表示も輪の中に収める
     $('room-dial-state').textContent = cards.paused ? '一時停止中' : '';
     el.setAttribute('aria-label', (b.title || 'この作業') + '（残り ' + fmtDial(rem) + '・〜' + fmtMin(b.startMinutes + b.durationMinutes) + '。長押しでこの作業を終わる' + (n > 1 ? '・タップで次の作業' : '') + '）');
   }
@@ -3294,6 +3296,8 @@
     const st = S.get();
     $('room-vol').value = String(Math.round(st.vol * 100));
     $('room-vol-text').textContent = Math.round(st.vol * 100) + '%';
+    const KS = window.FGSound && window.FGSound.kinds ? window.FGSound.kinds() : {};
+    document.querySelectorAll('#room-sound-kinds input').forEach((el) => { el.checked = KS[el.dataset.kind] !== false; });   // v52
     const names = { photo: '写真の画面' };
     const q = (window.FGStage.quietReasons ? window.FGStage.quietReasons() : []).map((r) => names[r] || r);
     const base = '曲は「素材の取り込み」で入れたものを小さく流します。場所や授業に関係なく鳴らします。スマホの消音モードのあいだは鳴りません（イヤホンのときと消音モードを切ったときは鳴ります）。';
@@ -3361,6 +3365,7 @@
 
   function bindRoomSettings() {
     bindWardrobe();
+    $('room-sound-kinds').addEventListener('change', (e) => { if (window.FGSound && window.FGSound.setKind) window.FGSound.setKind(e.target.dataset.kind, e.target.checked); });   // v52
     $('room-vol').addEventListener('input', (e) => {
       const S = window.FGStage && window.FGStage.sound;
       if (!S) return;
@@ -5400,7 +5405,7 @@
     renderMoodText();
     $('mood-modal').classList.remove('hidden');
     if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);
-    import('./mood3d.js?v=51').then((m) => {
+    import('./mood3d.js?v=52').then((m) => {
       if ($('mood-modal').classList.contains('hidden')) return;
       moodView.mod = m;
       if (m.open($('mood-3d'))) $('mood-modal').classList.add('has-3d');

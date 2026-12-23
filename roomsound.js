@@ -210,13 +210,34 @@
   const WORK_SHAPES = {
     key: { type: 'bandpass', f0: 3200, f1: 2600, q: 1.4, dur: 0.035, amp: 0.9 },
     pen: { type: 'bandpass', f0: 5200, f1: 4200, q: 0.9, dur: 0.22, amp: 0.35 },
-    page: { type: 'lowpass', f0: 900, f1: 3800, q: 0.7, dur: 0.38, amp: 0.55 }
+    page: { type: 'lowpass', f0: 900, f1: 3800, q: 0.7, dur: 0.38, amp: 0.55 },
+    // v52：cup（カップを木の机に置く、コト）・chair（椅子の革と木のきしみ）・breath（ドラゴンの寝息）
+    cup: { type: 'bandpass', f0: 620, f1: 420, q: 5, dur: 0.11, amp: 1.6 },
+    chair: { type: 'bandpass', f0: 260, f1: 420, q: 9, dur: 0.42, amp: 1.1, soft: 0.12 },
+    breath: { type: 'lowpass', f0: 380, f1: 620, q: 0.6, dur: 1.5, amp: 0.3, soft: 0.6 }
   };
+  // v52：音の種類ごとのオンオフ（この端末に保存。音全体のオンオフ・音量とは別の箱）
+  const KINDS_KEY = 'fg_sound_kinds_v1';
+  const KINDS = ['key', 'pen', 'page', 'cup', 'chair', 'breath'];
+  let kindsNow = null;
+  function kinds() {
+    if (kindsNow) return kindsNow;
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem(KINDS_KEY) || 'null'); } catch (e) {}
+    kindsNow = {};
+    KINDS.forEach((k) => { kindsNow[k] = !(v && v[k] === false); });
+    return kindsNow;
+  }
+  function setKind(k, on) {
+    if (KINDS.indexOf(k) < 0) return;
+    kinds()[k] = Boolean(on);
+    try { localStorage.setItem(KINDS_KEY, JSON.stringify(kindsNow)); } catch (e) {}
+  }
   function work(kind) {
     if (!allowed() || !snd.wantBgm) return false;
     const S = WORK_SHAPES[kind];
     const ctx = snd.ctx;
-    if (!S || !ctx || ctx.state !== 'running') return false;
+    if (!S || !kinds()[kind] || !ctx || ctx.state !== 'running') return false;
     const vol = settings().vol * WORK_SCALE * S.amp * (0.75 + Math.random() * 0.5);
     const t = ctx.currentTime + 0.01;
     const src = ctx.createBufferSource();
@@ -228,7 +249,7 @@
     f.frequency.linearRampToValueAtTime(S.f1, t + S.dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.006, S.dur / 4) + (kind === 'page' ? 0.08 : 0));
+    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.006, S.dur / 4) + (kind === 'page' ? 0.08 : S.soft || 0));
     g.gain.exponentialRampToValueAtTime(0.0001, t + S.dur);
     src.connect(f);
     f.connect(g);
@@ -583,6 +604,8 @@
       }, 900);
       return ok;
     },
+    kinds: () => Object.assign({}, kinds()),   // v52
+    setKind: setKind,
     // 確認用（テスト・設定の「音の状態」）
     state: () => ({
       session: (navigator.audioSession && navigator.audioSession.type) || null,

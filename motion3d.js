@@ -18,10 +18,13 @@ export function workKind(key) {
 
 // ---------- v34：PC の作業のホログラムのキーボード（仮の値。メートル・ラジアン） ----------
 export const KEYBOARD = {
-  handAboveDesk: 0.07,  // v47：肘の高さの近くへ下げる（座った肩 約 0.97 m・上腕 0.27 m で肘 約 0.73 m。机 0.74 m の上 7 cm は前腕がほぼ水平）。v45.4：キーボードを少し浮かせる（本人「キーボードは少し浮かして」。前は 0.075）。v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
+  // v52：本人「キーボードと手の位置関係がおかしい」。手（机の上 7cm）よりキー（9cm 以上）が高く、手がキーの下にもぐっていた。手 11cm・キー 6cm にする
+  handAboveDesk: 0.11,  // v47：肘の高さの近くへ下げる（座った肩 約 0.97 m・上腕 0.27 m で肘 約 0.73 m。机 0.74 m の上 7 cm は前腕がほぼ水平）。v45.4：キーボードを少し浮かせる（本人「キーボードは少し浮かして」。前は 0.075）。v45.3：0.05 だとキーが机に当たって手と合わなかった。v45.2：Chill with you のように、机の上に近い高さで打つ（前は 0.13）。 打つ手（手のひらの真ん中）の机からの高さ。キーの面はこれより below だけ下
   palmAhead: 0.06,     // 手首から指の方へ、手のひらの真ん中まで
   below: 0.04,         // v45.3：前は 0.035。 手のひらの真ん中から、キーの面まで下へ（指先が乗る高さ）
-  ahead: 0.02,         // 手のひらより少し奥へ
+  minAboveDesk: 0.055, // v52：キーの面は机からこれより下げない（浮いて見える高さ）
+  ahead: 0.04,         // 手のひらより奥へ（指先がキーのまん中に来る。前は 0.02）
+  handRoll: 0.45,      // v52：手のひらを下（キーの方）へ向ける
   tilt: 0.3,           // v45.4.1：キャラの方へもっと傾ける（本人「キーボードキャラ側に傾けて欲しい」。前は 0.08）。v45.2：ほぼ机に寝かせる（前は 0.3）。 奥を上げて手前（キャラの方）へ傾ける
   fallbackLift: 0.12,  // 手の位置がまだ分からないときの、机からの高さ
   screenBehind: 0.25,  // v45.2：画面はずっと奥へ（画面の端にほんの少しだけ映る。前は 0.12）。 ホロ画面をキーボードの何メートル奥に立てるか
@@ -91,6 +94,7 @@ const FREE_GAP = [6, 12];   // 空き時間の動きと動きの間（秒）
 
 // ---------- v43：一緒に作業している感じ ----------
 export const LONG_WORK_MIN = 45;      // 集中がこの分数続いたら、穏やかな顔で伸びをする
+const TIRED_CHIN = { f: 0.5, first: 40, gap: [240, 480] };   // v52：頬杖をつく疲れ（f）・最初まで・間隔（秒）
 export const EYE_GAP = [150, 360];    // ときどき目が合う間隔（秒。毎回この間でばらつく）
 // 目が合うときの見方（長さ・首の向きの深さ・かしげ・うなずき・笑顔の強さ）
 const GLANCE_KINDS = {
@@ -253,6 +257,7 @@ function poseTyping(t, lift) {
   p.R.up = V(-BIO.typeUpper[0], BIO.typeUpper[1], BIO.typeUpper[2]);
   p.L.low = V(-0.2, -0.3 + lift + tapL, 1);
   p.R.low = V(0.2, -0.3 + lift + tapR, 1);
+  p.L.hand = [KEYBOARD.handRoll, 0, 0]; p.R.hand = [KEYBOARD.handRoll, 0, 0];
   p.curlL = 0.45; p.curlR = 0.45;
   return p;
 }
@@ -703,9 +708,14 @@ export const TEA = {
   tilt: 0.55           // 飲むときにカップを傾ける角度（rad。約 30°。縁が口に当たる）
 };
 // v50：飲みかけのカップを置く所（キャラの枠：+X が左・+Z が前。m）。右手の側の、紙とクッションのあいだ。取っ手は右へ
-const CUP_LEFT = { at: [-0.2, 0.42], yaw: -0.6, min: 40 };
-const TEA_ROLL = 1.35;   // 手のひらを内へ向けるひねり（rad。約 77°）
+const CUP_LEFT = { at: [-0.2, 0.42], yaw: Math.PI + 0.5, min: 40 };   // v52：取っ手は右手で持つ向き（キャラの右・少し手前）
+// v52：右手で取っ手を持つ。side：持っているときにカップを右へ寄せる分（m）・wrist：カップのまん中から手首まで（右へ・上へ・前へ）・
+//   handle：手のひらのまん中からカップのまん中まで（取っ手の長さ＋カップの半径。カップは scale 倍）・roll：手のひらを内へ・bend：手首の曲げ・curl：指
+const MUG_HOLD = { side: -0.08, wrist: [0.11, -0.006, -0.04], handle: 0.06, fwd: 0.02, roll: 1.35, bend: 0.0, curl: 1.3, scale: 1.12 };
 const M_TEA = { s: 0, center: null };
+// v52：本人「飲み物を口に運んでいる時に横向くのは現実であり得ない」。カップを持ち上げているあいだ（s）は、ちらっと見る・視線の逸れを始めず、始まっていても消す
+function sipW() { return Math.max(0, Math.min(1, (M_TEA.s - 0.05) / 0.25)); }
+function sipping() { return M_TEA.s > 0.05; }
 const MOUTH_FROM_HEAD = [0, 0, 0.08];   // 頭の骨から口へ（前へ m）。下へは bodyNow の 0.035
 function teaPhase(t) {
   const c = t % TEA.cycle;
@@ -733,6 +743,28 @@ function writeOnPaper(p, t, ctx) {
   return o;
 }
 
+// v52：マグの釉薬の絵（細かい斑点と縁の少し濃い帯）。色を掛け合わせるので白に近い色で描く
+function mugGlaze() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 64);
+  let r = 7;
+  const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+  for (let i = 0; i < 150; i++) {
+    const v = 150 + Math.floor(rnd() * 70);
+    g.fillStyle = 'rgba(' + v + ',' + (v - 12) + ',' + (v - 28) + ',' + (0.2 + rnd() * 0.25) + ')';
+    g.beginPath(); g.arc(rnd() * 128, rnd() * 64, 0.4 + rnd() * 0.9, 0, Math.PI * 2); g.fill();
+  }
+  const band = g.createLinearGradient(0, 0, 0, 10);
+  band.addColorStop(0, 'rgba(150,120,90,0.55)'); band.addColorStop(1, 'rgba(150,120,90,0)');
+  g.fillStyle = band; g.fillRect(0, 0, 128, 10);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
 function poseTea(t, ctx) {
   const p = poseRest();
   const s = teaPhase(t);
@@ -750,19 +782,21 @@ function poseTea(t, ctx) {
   const rest = [mid[0] + TEA.rest[0], mid[1] + TEA.rest[1] - TEA.sink, mid[2] + TEA.rest[2]];
   const mouth = [B.mouth[0] + TEA.mouth[0], B.mouth[1] + TEA.mouth[1], B.mouth[2] + TEA.mouth[2]];
   const c = lerpArr(rest, mouth, s);
+  c[0] += MUG_HOLD.side * (1 - s);   // 持っているあいだは右手の側に。口へ運ぶと まん中へ
   M_TEA.center = c;
-  // 手首は、カップの左右（手のひらが向き合う）。少し手前・下（指がカップを包む）
-  const lw = [c[0] + TEA.grip, c[1] - 0.02, c[2] - 0.035];
-  const rw = [c[0] - TEA.grip, c[1] - 0.02, c[2] - 0.035];
-  // 肘は体の横・下へ（肩をすくめない）
-  const L = ctx.ik('left', lw, [0.35, -1, 0.05]);
-  const R = ctx.ik('right', rw, [-0.35, -1, 0.05]);
-  if (L) { p.L.up = L.up; p.L.low = L.low; }
+  // v52：本人「コップの持ち方がおかしい」。両手で包んで取っ手をつまむ形をやめ、右手（書かない方）の指を取っ手に通して持つ。
+  //   取っ手は右（キャラの右＝-X）を向く。手首は取っ手の外・少し下。左手は机の上に置いたまま
+  const rw = [c[0] - MUG_HOLD.wrist[0], c[1] + MUG_HOLD.wrist[1], c[2] + MUG_HOLD.wrist[2]];
+  const R = ctx.ik('right', rw, [-0.45, -1, -0.1]);
   if (R) { p.R.up = R.up; p.R.low = R.low; }
-  // 手のひらを内へ向ける（腕の軸まわりにひねる）。重さで手首は少し下へ
-  p.L.hand = [TEA_ROLL, 0, -0.15];
-  p.R.hand = [TEA_ROLL, 0, 0.15];
-  p.curlL = 0.55; p.curlR = 0.55;
+  // 手のひらを内（カップの方）へ向け、指を取っ手に通して曲げる。親指は取っ手の上
+  p.R.hand = [MUG_HOLD.roll, 0, MUG_HOLD.bend];
+  p.curlR = MUG_HOLD.curl;
+  // 左手は机の上にふせて置く（浮かせない）
+  const L = ctx.ik('left', [0.2, ctx.deskTop + WRITE.hold[1], 0.38], [0.45, -1, -0.1]);
+  if (L) { p.L.up = L.up; p.L.low = L.low; }
+  p.L.hand = [0.9, 0, 0];
+  p.curlL = 0.3;
   // 飲むときは、頭を少しうしろへ（あごを上げて）。目線はカップ
   p.head = [0.16 - 0.26 * s, 0.0, 0];
   p.neck = [0.06 - 0.06 * s, 0, 0];
@@ -1183,7 +1217,9 @@ export function createMotion(env) {
   M.props.write = { group: write, quill: quill };
   // v46：生活の道具。カップ（利き手の骨に付ける）と、机の上の布（家事でたたむ）
   const mug = new T.Group();
-  mug.add(mesh(new T.CylinderGeometry(0.03, 0.026, 0.075, 20), std(0xf2ece0, { roughness: 0.45 }), 0, 0, 0));
+  // v52：本人の指示「マグの無彩色グレーに質感」。色はそのまま、釉薬の細かい斑点と、縁の焼け（少し濃い帯）を絵で付ける。つやを少し上げる
+  const glaze = mugGlaze();
+  mug.add(mesh(new T.CylinderGeometry(0.03, 0.026, 0.075, 20), std(0xf2ece0, { roughness: 0.32, map: glaze }), 0, 0, 0));
   const tea = mesh(new T.CircleGeometry(0.027, 18), std(0x8a5a2b, { roughness: 0.2 }), 0, 0.033, 0);
   tea.rotation.x = -Math.PI / 2;
   mug.add(tea);
@@ -1195,8 +1231,8 @@ export function createMotion(env) {
   // v50：飲みかけのカップ（使用痕跡。指示文 8節 物語・環境ストーリーテリング）。お茶のあと CUP_LEFT.min 分、机に置いたまま。お茶は半分
   const cupLeft = mug.clone(true);
   cupLeft.children[1].position.y = 0.0;   // お茶の面を下げる（半分飲んだ）
-  cupLeft.scale.setScalar(1.3);
-  cupLeft.position.set(CUP_LEFT.at[0] * (LEFT_HANDED ? 1 : -1), LAYOUT.deskTop + 0.0375 * 1.3, CUP_LEFT.at[1]);
+  cupLeft.scale.setScalar(MUG_HOLD.scale);
+  cupLeft.position.set(CUP_LEFT.at[0] * (LEFT_HANDED ? 1 : -1), LAYOUT.deskTop + 0.0375 * MUG_HOLD.scale, CUP_LEFT.at[1]);
   cupLeft.rotation.y = CUP_LEFT.yaw;
   cupLeft.visible = false;
   frame.add(cupLeft);
@@ -1349,11 +1385,12 @@ export function createMotion(env) {
   function placeMug() {
     const mug = M.props.mug;
     if (mug.parent !== frame) frame.add(mug);
-    const pl = palmLocal('left', new T.Vector3()), pr = palmLocal('right', new T.Vector3());
-    if (pl && pr) mug.position.copy(pl).add(pr).multiplyScalar(0.5).add(tmpV.set(0, 0.01, 0.0));
+    // v52：右の手のひらから左へ（取っ手の長さ）カップのまん中。取っ手は右の手のひらの方（-X）を向く
+    const pr = palmLocal('right', new T.Vector3());
+    if (pr) mug.position.copy(pr).add(tmpV.set(MUG_HOLD.handle, -0.005, MUG_HOLD.fwd));
     else if (M_TEA.center) mug.position.set(M_TEA.center[0], M_TEA.center[1], M_TEA.center[2]);
-    mug.rotation.set(-TEA.tilt * M_TEA.s, 0, 0);   // 口の方（キャラの後ろ＝-Z 側の縁が上がる）へ傾ける
-    mug.scale.setScalar(1.3);
+    mug.rotation.set(-TEA.tilt * M_TEA.s, Math.PI, 0);   // 口の方（キャラの後ろ＝-Z 側の縁が上がる）へ傾ける。取っ手は右へ
+    mug.scale.setScalar(MUG_HOLD.scale);
   }
 
   // キャラから見た向き・位置（ワールド → キャラの枠）
@@ -1392,7 +1429,7 @@ export function createMotion(env) {
     if (!l || !r) return;
     kbTarget.set((l.x + r.x) / 2, Math.min(l.y, r.y) - KEYBOARD.below, (l.z + r.z) / 2 + KEYBOARD.ahead);
     // 机にめり込ませない
-    kbTarget.y = Math.max(LAYOUT.deskTop + 0.09, kbTarget.y);   // v45.4：机から少し浮かせる（前は +0.012）。v45.3：机のすぐ上まで下ろせる（前は +0.03。手のひらとキーが同じ高さになっていた）
+    kbTarget.y = Math.max(LAYOUT.deskTop + KEYBOARD.minAboveDesk, kbTarget.y);   // v45.4：机から少し浮かせる（前は +0.012）。v45.3：机のすぐ上まで下ろせる（前は +0.03。手のひらとキーが同じ高さになっていた）
     if (snap) kb.position.copy(kbTarget);
     else kb.position.lerp(kbTarget, 1 - Math.exp(-dt * 4));
     const pool = kb.userData.pool;
@@ -1768,8 +1805,9 @@ export function createMotion(env) {
     const att = Math.max(0, Math.min(1, M.mood.att || 0));
     const gap = (d.eyeGap || (att > 0 ? [EYE_GAP[0] * (1 - 0.35 * att), EYE_GAP[1] * (1 - 0.35 * att)] : EYE_GAP)).map((x) => x * deep);
     if (M.eyeNext < 0) M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
+    if (phase === 'work') M.eyeNext = Math.max(M.eyeNext, t + 20);   // v52：作業中は自分からこちらを見ない（視線は手元・窓・ドラゴンへ）
     if (atDesk && t >= M.eyeNext) {
-      if (!M.act && !M.overlay && !M.gest) play('glance', { random: true });
+      if (!M.act && !M.overlay && !M.gest && !sipping()) play('glance', { random: true });
       M.eyeNext = t + gap[0] + Math.random() * (gap[1] - gap[0]);
     }
 
@@ -1847,6 +1885,11 @@ export function createMotion(env) {
       if (M.fixNext == null) M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]);
       if (t >= M.fixNext) { play('straighten'); M.moodSm.fix = 0.3; M.breathKick = 1; M.fixNext = t + BIO.straightenGap[0] + Math.random() * (BIO.straightenGap[1] - BIO.straightenGap[0]); }
     }
+    // v52：疲れているときは、ときどき机に肘をついて頬杖（姿勢で気持ちを見せる。ドラゴンは寄り添って丸まる＝DRAGON_BIO.tiredF）
+    if (atDesk && phase === 'work' && !life && (md.f || 0) > TIRED_CHIN.f) {
+      if (M.chinNext == null) M.chinNext = t + TIRED_CHIN.first;
+      if (t >= M.chinNext && !M.act && !M.gest && !M.overlay && !M.gaze) { play('chin', { forced: true, calm: true }); M.chinNext = t + TIRED_CHIN.gap[0] + Math.random() * (TIRED_CHIN.gap[1] - TIRED_CHIN.gap[0]); }
+    } else M.chinNext = null;
     // v47：20分ごとに遠く（窓の外）を見る（20-20-20 の目安。作業中だけ）
     if (phase === 'work') {
       if (M.farNext == null) M.farNext = t + BIO.farEveryMin * 60;
@@ -1901,7 +1944,7 @@ export function createMotion(env) {
     if (M.overlay) {
       const O = M.overlay, k = O.k || GLANCE_KINDS.look, dur = O.dur || ACTIONS.glance;
       O.u += dt;
-      const w = envelope(O.u, dur, 0.25, 0.5) * k.depth;
+      const w = envelope(O.u, dur, 0.25, 0.5) * k.depth * (1 - sipW());   // v52：飲んでいるあいだは横を向かない
       const nod = k.nod ? Math.max(0, Math.sin((O.u - 0.45) * 2 * Math.PI / 0.55)) * 0.2 * (O.u > 0.45 && O.u < 1.55 ? 1 : 0) : 0;
       pose = clonePose(pose);
       pose.head = lerpArr(pose.head, [0.02 + nod, ctx.camYaw * 0.55, k.tilt], w);
@@ -1911,8 +1954,9 @@ export function createMotion(env) {
     }
     // v46：視線の逸れ（窓・腕の計器とタイマー・ドラゴン・こちら）。おどおどしている（c が低い）・疲れていると多く、作業中は少なく短い
     if (M.gazeNext == null) M.gazeNext = t + 12 + Math.random() * 20;
-    if (!M.gaze && !M.act && !M.overlay && !M.gest && atDesk && t >= M.gazeNext) {
-      const opts = [['window', ctx.windowYaw, 0.04], ['timer', ctx.timerYaw, 0.18], ['dragon', ctx.dragonAt ? ctx.dragonAt.yaw : null, ctx.dragonAt ? Math.max(-0.2, Math.min(0.45, ctx.dragonAt.pitch)) : 0], ['cam', ctx.camYaw, 0]]
+    if (!M.gaze && !M.act && !M.overlay && !M.gest && atDesk && t >= M.gazeNext && !sipping()) {
+      const opts = [['window', ctx.windowYaw, 0.04], ['timer', ctx.timerYaw, 0.18], ['dragon', ctx.dragonAt ? ctx.dragonAt.yaw : null, ctx.dragonAt ? Math.max(-0.2, Math.min(0.45, ctx.dragonAt.pitch)) : 0], ['cam', ctx.camYaw, 0], ['hand', 0, 0.3]]
+        .filter((o) => (phase === 'work' ? o[0] !== 'cam' && o[0] !== 'timer' : o[0] !== 'hand'))   // v52
         .filter((o) => typeof o[1] === 'number' && isFinite(o[1]));
       if (opts.length) {
         const o = opts[Math.floor(Math.random() * opts.length)];
@@ -1924,7 +1968,7 @@ export function createMotion(env) {
     if (M.gaze) {
       const G = M.gaze;
       G.u += dt * (0.8 + 0.4 * (md.a + 1) / 2);
-      const w = envelope(G.u, G.dur, 0.35, 0.5);
+      const w = envelope(G.u, G.dur, 0.35, 0.5) * (1 - sipW());
       pose = clonePose(pose);
       pose.head = lerpArr(pose.head, [pose.head[0] * 0.5 + G.pitch, G.yaw * 0.55, pose.head[2]], w);
       pose.neck = lerpArr(pose.neck, [pose.neck[0], G.yaw * 0.25, 0], w);
@@ -2004,9 +2048,10 @@ export function createMotion(env) {
     } else if (P.group.visible) {
       hidePc(true);
     }
-    const wantWrite = phase === 'work' && !life && kind === 'write' && !startBusy && !doneBusy;
+    const wantWrite = phase === 'work' && !life && kind === 'write' && !startBusy && !doneBusy && !(M.act && M.act.name === 'chin');
     // v46：生活の道具（カップ・布）
     M.props.mug.visible = life === 'tea' && !startBusy && !doneBusy;
+    if (life !== 'tea') M_TEA.s = 0;   // v52：お茶でないときは「飲んでいる」を残さない
     // v50：お茶が終わったら、カップを机に残す（CUP_LEFT.min 分。机にいるときだけ見える）
     if (M.lastLife === 'tea' && life !== 'tea') M.cupUntil = t + CUP_LEFT.min * 60;
     M.lastLife = life;
@@ -2220,7 +2265,7 @@ export function createMotion(env) {
       pb.add(M.props.mug);
       M.props.mug.position.set(-0.055 * s, -0.075, 0);
       M.props.mug.rotation.set(Math.PI / 2, 0, 0);
-      M.props.mug.scale.setScalar(1.3);
+      M.props.mug.scale.setScalar(MUG_HOLD.scale);
     }
   }
 
@@ -2348,7 +2393,7 @@ export function createMotion(env) {
     book: () => (M.props.book.group.visible && M.bookOpen > 0.5 ? M.props.book.group : null),
     // v43：いま何をしているか（作業の小さな音を鳴らす room3d.js の workSounds 用。軽い）
     breathRate: () => M.bpm || 15,   // v51：キャラの息（回/分）
-    activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null }),
+    activity: () => ({ phase: M.phase, kind: M.kind, pc: M.props.pc.group.visible, act: M.act ? M.act.name : null, gest: M.gest ? M.gest.type : null, sip: M_TEA.s, mug: M.props.mug.visible, lean: (M.relaxW || 0) > 0.5 }),
     // v47 段階D：机に置いたり持ったりする小物（接地の影を付ける。k は影の濃さ）
     groundProps: () => [
       { o: M.props.mug, k: 0.6 }, { o: M.props.cupLeft, k: 0.6 }, { o: M.props.book.group, k: 0.6 }, { o: M.props.write.well, k: 0.75 },
