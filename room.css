@@ -817,6 +817,18 @@ html.fg-rot .room-actions {
   max-width: calc(var(--rot-w) - 150px);
 }
 
+/* v52：本人「縦画面ロックで、ブロックの情報を編集する時に全部見れない」。.modal-panel の 86dvh は回す前（縦）の高さなので、
+   回した画面（高さ --rot-h）では下がはみ出して切れていた。回した高さに収め、中をスクロールさせる。板は上下まん中に */
+html.fg-rot .modal-backdrop:not(.modal-backdrop-menu) {
+  align-items: center;
+  padding: 8px calc(var(--safe-r) + 8px) 8px calc(var(--safe-l) + 8px);
+}
+html.fg-rot .modal-panel {
+  max-height: calc(var(--rot-h) - 16px);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* 回した画面で文字を打つための縦の欄（app.js の openPortraitInput が、もう一度逆に回して本体にまっすぐにする） */
 .portrait-input {
   position: fixed;

@@ -208,18 +208,36 @@ const LIFT = {
 const LIGHT45 = {
   // v50：色温度（指示文 8節 時間生物学＋照明）。朝〜昼は 4000〜5000K（朝 約4000K＝[1, 0.9, 0.78]・昼 約5000K＝[1, 0.95, 0.89]。前は朝 約3500K・昼 約6000K）、
   //   夕方は暖色、22時より後は窓の光をほぼ落としてランプだけ（late）。時間帯が変わるときは LIGHT_FADE 秒かけて混ぜる（二つの明るさをぱっと切り替えない）
-  morning: { sun: [1, 0.9, 0.78], sunI: 2.4, sunY: 1.4, sky: [0.95, 0.92, 1.0], bounce: [0.72, 0.6, 0.72], ambI: 1.2, fillI: 0.35, lampI: 0, rim: [1, 0.8, 0.62], exp: 1.08, lift: [24, 19, 28], tint: [1.05, 0.96, 0.86], tintK: 0.12, bloom: 0.4, patch: 0.6 },
-  day:     { sun: [1, 0.95, 0.89], sunI: 2.8, sunY: 3.2, sky: [0.82, 0.9, 1.0], bounce: [0.5, 0.52, 0.8], ambI: 1.3, fillI: 0.4, lampI: 0, rim: [0.85, 0.95, 1.0], exp: 1.08, lift: [20, 22, 43], tint: [1, 1, 1], tintK: 0, bloom: 0.35, patch: 1 },
+  morning: { sun: [1, 0.9, 0.78], sunI: 2.4, sunY: 1.4, sky: [0.95, 0.92, 1.0], bounce: [0.72, 0.6, 0.72], ambI: 1.2, fillI: 0.35, lampI: 0, rim: [1, 0.8, 0.62], exp: 1.08, lift: [24, 19, 28], tint: [1.05, 0.96, 0.86], tintK: 0.12, bloom: 0.4, patch: 0.6, winK: 5200, winI: 1.7 },
+  day:     { sun: [1, 0.95, 0.89], sunI: 2.8, sunY: 3.2, sky: [0.82, 0.9, 1.0], bounce: [0.5, 0.52, 0.8], ambI: 1.3, fillI: 0.4, lampI: 0, rim: [0.85, 0.95, 1.0], exp: 1.08, lift: [20, 22, 43], tint: [1, 1, 1], tintK: 0, bloom: 0.35, patch: 1, winK: 6500, winI: 1.8 },
   // v45：夕方は見本に寄せて、窓からの光（sunI 2.6→3.3）・部屋の明るさ（ambI 1.0→1.2・exp 1.04→1.12）・にじみ（bloom 0.45→0.6）を上げた
-  evening: { sun: [1, 0.52, 0.32], sunI: 3.3, sunY: 1.2, sky: [0.95, 0.55, 0.5], bounce: [0.75, 0.4, 0.45], ambI: 1.2, fillI: 0.35, lampI: 1.0, rim: [1, 0.55, 0.35], exp: 1.12, lift: [30, 11, 24], tint: [1.12, 0.72, 0.62], tintK: 0.175, bloom: 0.6, patch: 0 },
-  rain:    { sun: [0.7, 0.78, 0.9], sunI: 0.9, sunY: 3.0, sky: [0.72, 0.78, 0.88], bounce: [0.45, 0.5, 0.62], ambI: 1.15, fillI: 0.3, lampI: 0.9, rim: [0.7, 0.8, 0.95], exp: 1.0, lift: [18, 20, 29], tint: [0.88, 0.93, 1.02], tintK: 0.15, bloom: 0.2, patch: 0 },
-  night:   { sun: [0.5, 0.6, 1.0], sunI: 0.7, sunY: 2.4, sky: [0.38, 0.45, 0.8], bounce: [0.28, 0.28, 0.55], ambI: 0.9, fillI: 0.15, lampI: 1.4, rim: [0.55, 0.7, 1.0], exp: 1.0, lift: [11, 13, 31], tint: [0.62, 0.72, 1.08], tintK: 0.2, bloom: 0.2, patch: 0 },
+  evening: { sun: [1, 0.52, 0.32], sunI: 3.3, sunY: 1.2, sky: [0.95, 0.55, 0.5], bounce: [0.75, 0.4, 0.45], ambI: 1.2, fillI: 0.35, lampI: 1.0, rim: [1, 0.55, 0.35], exp: 1.12, lift: [30, 11, 24], tint: [1.12, 0.72, 0.62], tintK: 0.175, bloom: 0.6, patch: 0, winK: 5000, winI: 0.9 },
+  rain:    { sun: [0.7, 0.78, 0.9], sunI: 0.9, sunY: 3.0, sky: [0.72, 0.78, 0.88], bounce: [0.45, 0.5, 0.62], ambI: 1.15, fillI: 0.3, lampI: 0.9, rim: [0.7, 0.8, 0.95], exp: 1.0, lift: [18, 20, 29], tint: [0.88, 0.93, 1.02], tintK: 0.15, bloom: 0.2, patch: 0, winK: 6800, winI: 1.3 },
+  night:   { sun: [0.5, 0.6, 1.0], sunI: 0.7, sunY: 2.4, sky: [0.38, 0.45, 0.8], bounce: [0.28, 0.28, 0.55], ambI: 0.9, fillI: 0.15, lampI: 1.4, rim: [0.55, 0.7, 1.0], exp: 1.0, lift: [11, 13, 31], tint: [0.62, 0.72, 1.08], tintK: 0.2, bloom: 0.2, patch: 0, winK: 8000, winI: 0.3 },
   // v50：22時より後（5時まで）。月の光と空の光を落とし、ランプを少し強く（部屋の明かりはランプだけ）
-  late:    { sun: [0.45, 0.55, 0.95], sunI: 0.35, sunY: 2.4, sky: [0.34, 0.38, 0.66], bounce: [0.3, 0.24, 0.4], ambI: 0.6, fillI: 0.06, lampI: 1.6, rim: [0.85, 0.62, 0.5], exp: 0.97, lift: [12, 9, 20], tint: [0.8, 0.7, 0.92], tintK: 0.2, bloom: 0.15, patch: 0 }
+  late:    { sun: [0.45, 0.55, 0.95], sunI: 0.35, sunY: 2.4, sky: [0.34, 0.38, 0.66], bounce: [0.3, 0.24, 0.4], ambI: 0.6, fillI: 0.06, lampI: 1.6, rim: [0.85, 0.62, 0.5], exp: 0.97, lift: [12, 9, 20], tint: [0.8, 0.7, 0.92], tintK: 0.2, bloom: 0.15, patch: 0, winK: 8000, winI: 0.1 }
 };
-const LIGHT_FADE = 120;   // v50：時間帯の光を混ぜる秒
+const LIGHT_FADE = 120;   // v50：時間帯の光を混ぜる秒（v52：確認用・天気の切り替えのときだけ）
+// v52：本人「朝8時でも室内が夜のように暗く、窓の外だけ明るい」。調べた結果：窓からの光は窓の向こうから差す平行な光（sun）だけで、
+//   部屋の中の手前を向いた面（壁・机の前・キャラの前・椅子）には届かず、空の光（HemisphereLight 1.2）と補助光（0.68）だけだった。
+//   窓のすぐ内側に、窓の色の点の光（winLight）を足して、窓が部屋を照らす光のもとに見えるようにする。色は色温度（K）で決める：
+//   ランプ LAMP_K（2800K）・窓 winK（朝 5200K・昼 6500K・夕 5000K・夜は月の 8000K）。時間帯は時計の時刻で少しずつ混ぜる（LIGHT_DAY）
+const LAMP_K = 2800;
+// v52：キャラの材質の影（MToon）。dark：影の色の暗さ（×）・toony：境目のくっきり（もと × toony）・shift：影の広さ（もと ＋ shift。下げると影が広い）
+const CLOTH_LIGHT = { dark: 0.85, toony: 0.85, shift: -0.08 };
+const WIN_LIGHT = { pos: [1.0, 1.75, -1.15], distance: 6, decay: 1.1 };
+// 時刻（時）→ 光の表。あいだは なめらかに混ぜる。FGStage.timeOfDay（窓の絵）の区切り（8・16・18時）にだいたい合わせる
+const LIGHT_DAY = [[0, 'late'], [5, 'late'], [6, 'morning'], [7.5, 'morning'], [9, 'day'], [15.5, 'day'], [16.5, 'evening'], [17.5, 'evening'], [18.5, 'night'], [21.5, 'night'], [22, 'late'], [24, 'late']];
+const LIGHT_TAU = 20;     // v52：時刻で変わる光に追いつく速さ（秒）
+// 色温度（K）→ 色（0〜1）。黒体の色の近似（Tanner Helland の式）
+function kelvin(K) {
+  const t = K / 100;
+  const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return [r, g, b].map((v) => Math.max(0, Math.min(255, v)) / 255);
+}
 const LATE_HOUR = 22;     // v50：この時より後は late（ランプだけ）
-const LAMP_WARM = [1.0, 0.72, 0.42];
 
 // ---------- 取り込んだ .vrm の保存（IndexedDB。stage.js の素材とは別の箱） ----------
 const DB_NAME = 'fg-room';
@@ -657,6 +675,11 @@ function glbSurfaces(root) {
       const S = GLB_SURFACE.find((x) => x.re.test(nm));
       if (!S) return;
       m.userData.surface = true;
+      if (/chair_cloth/.test(nm) && m.color) {   // v52：椅子の布は落ち着いた色へ
+        const hsl = {};
+        m.color.getHSL(hsl);
+        m.color.setHSL(hsl.h, hsl.s * CHAIR_TONE.s, hsl.l * CHAIR_TONE.l);
+      }
       if (m.parametricRimColorFactor) m.parametricRimColorFactor.setRGB(S.rim[0], S.rim[1], S.rim[2]);
       m.parametricRimFresnelPowerFactor = S.power;
       m.parametricRimLiftFactor = S.lift;
@@ -731,18 +754,33 @@ function dragonModelOn(g) {
   });
   g.scene.position.y = (D.body.getWorldPosition(new T.Vector3()).y - b.min.y) / (D.group.getWorldScale(new T.Vector3()).y || 1);
   D.glb = { holder: holder, mixer: new T.AnimationMixer(g.scene), clips: g.animations || [], clip: '' };
-  // v47 段階D：黒いドラゴンが暗い部屋に沈まないよう、ふちを灯りの色（暖かい橙）でうっすら光らせる（アニメ風の材質のふちの光）
+  // v47 段階D：黒いドラゴンが暗い部屋に沈まないよう、ふちを光らせる（アニメ風の材質のふちの光）。
+  // v52：本人「暗部に潰れて黒い塊」。背中・角・翼にも当て、色は時間帯の光に合わせる（applyLight45 → dragonRim）
+  D.glb.rimMats = [];
   g.scene.traverse((o) => {
     if (!o.isMesh) return;
     (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
-      if (!m || !m.isMToonMaterial || !/skin/.test(m.name || '')) return;
-      m.parametricRimColorFactor.setRGB(DRAGON_RIM.color[0], DRAGON_RIM.color[1], DRAGON_RIM.color[2]);
-      m.parametricRimFresnelPowerFactor = DRAGON_RIM.power;
-      m.parametricRimLiftFactor = DRAGON_RIM.lift;
+      if (!m || !m.isMToonMaterial || !DRAGON_RIM.re.test(m.name || '')) return;
+      D.glb.rimMats.push(m);
     });
   });
+  dragonRim();
 }
-const DRAGON_RIM = { color: [0.26, 0.14, 0.06], power: 4.5, lift: 0 };   // 色はランプの橙を暗くしたもの・power が大きいほど ふちだけ
+// 窓の光の色（P.rim）とランプの色を、ランプの点き具合で混ぜる。power が小さいほど ふちの光が広い（シルエットが読める太さ）
+const DRAGON_RIM = { re: /skin|horn|wing|belly/, gain: 0.75, lampGain: 0.6, power: 2.6, lift: 0.03, mix: 1.0 };
+function dragonRim() {
+  const D = R.parts.dragon, P = R.light45;
+  if (!D || !D.glb || !D.glb.rimMats || !P) return;
+  const lampOn = Math.max(0, Math.min(1, P.lampI / 0.9));
+  const lk = kelvin(LAMP_K), B = DRAGON_RIM;
+  const c = P.rim.map((v, i) => v * B.gain * (1 - lampOn * 0.5) + lk[i] * B.lampGain * lampOn * 0.5);
+  D.glb.rimMats.forEach((m) => {
+    if (m.parametricRimColorFactor) m.parametricRimColorFactor.setRGB(c[0], c[1], c[2]);
+    m.parametricRimFresnelPowerFactor = B.power;
+    m.parametricRimLiftFactor = B.lift;
+    m.rimLightingMixFactor = B.mix;
+  });
+}
 function dragonModelOff() {
   const D = R.parts.dragon;
   if (!D || !D.glb) return;
@@ -905,22 +943,39 @@ function mixLight(a, b, u) {
   });
   return o;
 }
+// v52：いまの時刻の光の表（時刻であいだを混ぜる）。確認用の時間帯（preview.tod）と雨・雪・曇りは前のとおり表をそのまま
+function lightTarget(key) {
+  if ((R.preview && R.preview.tod) || key === 'rain') return LIGHT45[key];
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+  for (let i = 0; i < LIGHT_DAY.length - 1; i++) {
+    const [h0, a] = LIGHT_DAY[i], [h1, b] = LIGHT_DAY[i + 1];
+    if (h >= h0 && h < h1) {
+      if (a === b) return LIGHT45[a];
+      const u = (h - h0) / (h1 - h0);
+      return mixLight(LIGHT45[a], LIGHT45[b], u * u * (3 - 2 * u));
+    }
+  }
+  return LIGHT45[key];
+}
 function applyLight45(force) {
   const key = lightKey();
   const now = performance.now() / 1000;
-  const F = R.lightFade;
-  if (!force && key === R.lightKey && R.lightVrm === R.vrm && !F) return;
-  let P = LIGHT45[key];
+  // 確認用の時間帯・天気が変わったときは LIGHT_FADE で混ぜる（force はすぐ）。ふだんは 1 秒ごとに、時刻の光へ LIGHT_TAU で寄せる
+  const sig = key + '|' + ((R.preview && R.preview.tod) || '');
+  if (!force && sig === R.lightSig && R.lightVrm === R.vrm && !R.lightFade && now - (R.lightAt || 0) < 1) return;
+  const dtL = Math.min(5, now - (R.lightAt || now));
+  R.lightAt = now;
+  let P = lightTarget(key);
   if (force || !R.light45) R.lightFade = null;
-  else if (key !== R.lightKey) R.lightFade = { from: R.light45, to: P, t0: now };   // 混ぜ始め（いまの光から）
+  else if (sig !== R.lightSig) R.lightFade = { from: R.light45, t0: now };
   if (R.lightFade) {
     const G = R.lightFade, u = Math.min(1, (now - G.t0) / LIGHT_FADE);
-    if (G.to !== P) { R.lightFade = { from: R.light45, to: P, t0: now }; }
-    P = u >= 1 ? P : mixLight(G.from, G.to, u * u * (3 - 2 * u));
+    P = u >= 1 ? P : mixLight(G.from, P, u * u * (3 - 2 * u));
     if (u >= 1) R.lightFade = null;
-  }
+  } else if (!force && R.light45) P = mixLight(R.light45, P, Math.min(1, dtL / LIGHT_TAU));
+  R.lightSig = sig;
   const C = (a) => new R.T.Color(a[0], a[1], a[2]);
-  const fading = Boolean(R.lightFade);
+  const fading = true;   // v52：光は少しずつ変わり続けるので、キャラの材質は 2 秒ごとに合わせる
   R.lightKey = key;
   R.light45 = P;
   R.parts.sun.color.copy(C(P.sun));
@@ -929,18 +984,36 @@ function applyLight45(force) {
   R.parts.amb.color.copy(C(P.sky));
   R.parts.amb.groundColor.copy(C(P.bounce));
   R.parts.fill.color.copy(C(P.sky));
-  R.parts.lampLight.color.copy(C(LAMP_WARM));   // ランプはいつも暖色
-  // ランプは夕方・夜・雨の日に点く（暖かいオレンジ。台座のルーン模様は点けたときだけかすかに紫）
-  const on = P.lampI > 0;
+  R.parts.lampLight.color.copy(C(kelvin(LAMP_K)));   // ランプはいつも暖色（v52：2800K）
+  // v52：窓の内側の光（窓が部屋を照らす）
+  if (!R.parts.winLight) {
+    const W = WIN_LIGHT;
+    R.parts.winLight = new R.T.PointLight(0xffffff, 0, W.distance, W.decay);
+    R.parts.winLight.position.set(W.pos[0], W.pos[1], W.pos[2]);
+    R.scene.add(R.parts.winLight);
+  }
+  R.parts.winLight.color.copy(C(kelvin(P.winK)));
+  R.parts.winLight.intensity = P.winI * (R.charAt === 'bed' && R.lift === 0 ? 0.3 : 1);
+  // ランプは夕方・夜・雨の日に点く（暖かいオレンジ。台座のルーン模様は点けたときだけかすかに紫）。v52：朝・昼は消す（点き具合 lampOn 0〜1）
+  const lampOn = Math.max(0, Math.min(1, P.lampI / 0.9));
+  const on = lampOn > 0.02;
   R.lampBase = on ? P.lampI - LIFT.lamp : 0;   // 部屋の明るさを足した後（applyLift）で lampI になる
   applyLift();
-  // v45：石が強すぎて白い玉に見えた（1.6・ガラス 0.35）。橙の石が琥珀色のガラス越しに見える強さへ
-  R.parts.lampStone.material.emissiveIntensity = on ? 0.9 : 0.05;
-  R.parts.lampGlass.material.opacity = on ? 0.3 : 0.05;
-  R.parts.lampRune.material.emissiveIntensity = on ? 0.55 : 0;
+  // v45：石が強すぎて白い玉に見えた（1.6・ガラス 0.35）。橙の石が琥珀色のガラス越しに見える強さへ。
+  // v52：消えているときは石とガラスを光らせず、石の色も暗く（本人「ランプ下の六角形が謎の光球に見える」）
+  const st = R.parts.lampStone.material;
+  if (!st.userData.c0 && st.color) st.userData.c0 = st.color.clone();
+  if (st.userData.c0) st.color.copy(st.userData.c0).multiplyScalar(0.25 + 0.75 * lampOn);
+  st.emissiveIntensity = 0.9 * lampOn;
+  R.parts.lampGlass.material.opacity = 0.3 * lampOn;
+  R.parts.lampGlass.visible = lampOn > 0.02;
+  R.parts.lampRune.material.emissiveIntensity = 0.55 * lampOn;
   if (R.renderer) R.renderer.toneMappingExposure = 1.05 * P.exp;
   // キャラの縁の光は窓の光の色。影の色は照り返しの色へ少し寄せる（.vrm の MToon だけ）
   R.lightVrm = R.vrm;
+  const lampOnV = Math.max(0, Math.min(1, P.lampI / 0.9));
+  const wk = kelvin(P.winK), lkV = kelvin(LAMP_K);
+  const shadeTint = wk.map((v, i) => (v * (1 - lampOnV) + lkV[i] * lampOnV) * CLOTH_LIGHT.dark);
   if (R.vrm && (!fading || !R.lightVrmAt || now - R.lightVrmAt > 2)) {   // v50：混ぜている間は 2 秒ごと
     R.lightVrmAt = now;
     R.vrm.scene.traverse((o) => {
@@ -953,11 +1026,17 @@ function applyLight45(force) {
         m.rimLightingMixFactor = 0.8;
         if (m.shadeColorFactor) {
           if (!m.userData.sh0) m.userData.sh0 = m.shadeColorFactor.clone();
-          m.shadeColorFactor.copy(m.userData.sh0).lerp(C(P.bounce), 0.35);
+          // v52：本人「紫の衣装と白袖だけ光を受けずステッカーのように浮く」。影の色を部屋の光の色（窓の色⇔ランプの色）で染め、少し暗く
+          m.shadeColorFactor.copy(m.userData.sh0).multiply(C(shadeTint)).lerp(C(P.bounce), 0.2);
         }
+        // 光と影の境目を少しやわらかく・影の側を少し広く（光を浴びて回り込む感じ）。もとの値から相対で
+        if (m.userData.toony0 == null) { m.userData.toony0 = m.shadingToonyFactor; m.userData.shift0 = m.shadingShiftFactor; }
+        if (m.userData.toony0 != null) m.shadingToonyFactor = m.userData.toony0 * CLOTH_LIGHT.toony;
+        if (m.userData.shift0 != null) m.shadingShiftFactor = m.userData.shift0 + CLOTH_LIGHT.shift;
       });
     });
   }
+  dragonRim();   // v52
   applyGrade(P);
 }
 
@@ -1108,11 +1187,14 @@ function buildDesk() {
 
 // v45：丸みのあるゆったりした椅子（仮の形。Blender の chair_round.glb があれば入れ替える）。
 // まとまりの原点は椅子の足もとの床の真ん中、正面は +Z（座る人の前）
+// v52：本人「前景の赤い椅子が画面の約3分の1をのっぺり占め、顔より目立つ」。形と大きさ（キャラが座る高さ）は変えず、
+// 布の色の鮮やかさ（s）と明るさ（l）を落とし、深いワイン色にする（.glb の chair_cloth も同じ割合で）。窓の光で椅子の手前は影になる
+const CHAIR_TONE = { s: 0.5, l: 0.48, placeholder: 0x5c2a2b };
 function buildChair() {
   const T = R.T;
   const C = LAYOUT.chair;
   const g = new T.Group();
-  const cloth = std(0x8e3a34, { roughness: 0.85 });
+  const cloth = std(CHAIR_TONE.placeholder, { roughness: 0.85 });
   const dark = std(0x2b2420, { roughness: 0.5, metalness: 0.3 });
   const blob = (rx, ry, rz, x, y, z, rotX) => {
     const s = mesh(new T.SphereGeometry(1, 40, 28), cloth, x, y, z);
@@ -1878,15 +1960,27 @@ function buildOutside() {
   const M4 = (x, y, z, sx, sy, sz, ry) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry || 0), new T.Vector3(sx, sy, sz));
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  // 切妻屋根の形（幅 1・高さ 1・奥行き 1。下の端が y 0、棟は X の向き）
+  const gable = () => {
+    const a = [-0.5, 0, 0.5], b = [0.5, 0, 0.5], c = [0.5, 0, -0.5], d = [-0.5, 0, -0.5], e = [-0.5, 1, 0], f = [0.5, 1, 0];
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute([a, b, f, a, f, e, c, d, e, c, e, f, b, c, f, d, a, e, a, d, c, a, c, b].flat(), 3));
+    g.computeVertexNormals();
+    return g;
+  };
   const TOWN = {
     walls: [0xd9cbb0, 0xc4b296, 0xb7a58c, 0xe4d8c2], roofs: [0x8a4a3a, 0x56697a, 0x6b4f3a, 0x7d4440],
-    // 斜め9 のカメラから窓が見えるのは、左のおよそ 4 分の 1（f 0〜0.3）・下の 4 分の 1（g 0.05〜0.27。下の端は手すり）。
-    // 右はキャラと椅子で隠れるので、町はそこへ寄せる（f の範囲 span）
-    rows: [   // 奥から。D 奥行き・n 軒数・f の範囲・屋根の高さ（窓の縦 g の範囲）・幅（m）・かすみ
-      // カメラの見える奥行きは 約 30 m（空の板は壁から 24 m）。町は 22 m より手前に、小さめの模型の大きさで置く
-      { D: 20, n: 16, span: [-0.06, 0.6], top: [0.08, 0.13], wd: [1.3, 2.2], depth: 0.7 },
-      { D: 13, n: 11, span: [-0.06, 0.55], top: [0.085, 0.16], wd: [1.0, 1.6], depth: 0.5 }
+    // 斜め9 のカメラから窓が見えるのは、左のおよそ 4 分の 1（f 0〜0.3）・下の 4 分の 1（下の端は手すり）。目の高さ（地平線）は g 0.06
+    // v52：本人「窓の外からの風景を、部屋の角度にあった風景に」。前は遠い家ほど大きく、向きもばらばらで、目の高さより上に壁のように並んでいた。
+    //   家の大きさは奥行きによらず同じ（遠近は本物のカメラに任せる）・向きは部屋の壁とそろえる・手前の屋根は目の高さより下、奥へ丘を登っていく
+    rows: [   // 手前から。D 奥行き・n 軒数・f の範囲・軒の高さ（窓の縦 g の範囲）・かすみ
+      { D: 8, n: 9, span: [-0.12, 0.62], top: [0.025, 0.05], depth: 0.25 },
+      { D: 11, n: 12, span: [-0.1, 0.62], top: [0.06, 0.08], depth: 0.38 },
+      { D: 14, n: 14, span: [-0.08, 0.62], top: [0.09, 0.11], depth: 0.5 },
+      { D: 17.5, n: 16, span: [-0.08, 0.62], top: [0.115, 0.14], depth: 0.6 },
+      { D: 20.5, n: 18, span: [-0.08, 0.62], top: [0.145, 0.17], depth: 0.7 }
     ],
+    wd: [1.0, 1.35],   // 家の幅（m。どの列も同じ）
     base: -8,        // 建物の下の端（バルコニーの下で見えない）
     lit: 0.45        // 夜に灯りの点く窓の割合
   };
@@ -1897,15 +1991,15 @@ function buildOutside() {
     for (let i = 0; i < row.n; i++) {
       const f = row.at ? row.at[i] : row.span[0] + (i + rnd() * 0.6) / row.n * (row.span[1] - row.span[0]);
       const top = through(f, row.top[0] + rnd() * (row.top[1] - row.top[0]), row.D);
-      const bw = row.wd[0] + rnd() * (row.wd[1] - row.wd[0]), bd = bw * (0.7 + rnd() * 0.4);
-      const h = top[1] - TOWN.base, ry = (rnd() - 0.5) * 0.3;
-      const x = top[0], z = top[2] - rnd() * 3;
+      const bw = TOWN.wd[0] + rnd() * (TOWN.wd[1] - TOWN.wd[0]), bd = bw * (0.8 + rnd() * 0.3);
+      const h = top[1] - TOWN.base, ry = 0;
+      const x = top[0], z = top[2] - rnd() * 0.6;
       wallParts[i % 4].push({ geo: new T.BoxGeometry(1, 1, 1), m: M4(x, TOWN.base + h / 2, z, bw, h, bd, ry) });
-      // 屋根（四角すい）と雪
-      const rh = bw * (0.35 + rnd() * 0.25);
-      const roofM = M4(x, top[1] + rh / 2, z, bw * 0.78, rh, bd * 0.78, ry + Math.PI / 4);
-      roofParts[(i + 1) % 4].push({ geo: new T.CylinderGeometry(0, 1, 1, 4, 1), m: roofM });
-      snowParts.push({ geo: new T.CylinderGeometry(0, 1, 1, 4, 1), m: M4(x, top[1] + rh / 2 + rh * 0.08, z, bw * 0.74, rh * 0.9, bd * 0.74, ry + Math.PI / 4) });
+      // 屋根（切妻）と雪。棟は部屋の壁と平行（4軒に1つは手前向き）。軒を少し出す
+      const rh = bw * (0.36 + rnd() * 0.16), side = i % 4 === 2;
+      const roofM = (up, k) => side ? M4(x, top[1] + up, z, bd * 1.14 * k, rh, bw * 1.14 * k, Math.PI / 2) : M4(x, top[1] + up, z, bw * 1.14 * k, rh, bd * 1.14 * k, 0);
+      roofParts[(i + 1) % 4].push({ geo: gable(), m: roofM(0, 1) });
+      snowParts.push({ geo: gable(), m: roofM(rh * 0.07, 0.97) });
       // 煙突（3軒に1つ）
       if (rnd() < 0.4) {
         const cx = x + bw * 0.22, cy = top[1] + rh * 0.55, ch = bw * 0.35;
@@ -1917,6 +2011,10 @@ function buildOutside() {
       for (let r = 0; r < 4; r++) for (let c = 0; c < cols; c++) {
         const wx = x + (c - (cols - 1) / 2) * (bw / (cols + 0.5)), wy = top[1] - wh * 1.3 - r * wh * 2.1;
         (rnd() < TOWN.lit ? winLit : winDark).push(M4(wx, wy, z + bd / 2 + 0.02, ww, wh, 1, 0));
+      }
+      // v52：カメラの側に見える横の面（-X）にも窓
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
+        (rnd() < TOWN.lit ? winLit : winDark).push(M4(x - bw / 2 - 0.02, top[1] - wh * 1.3 - r * wh * 2.1, z + (c - 0.5) * bd * 0.42, ww, wh, 1, -Math.PI / 2));
       }
     }
     wallParts.forEach((ps, i) => { if (ps.length) O.group.add(new T.Mesh(merged(ps), lam(TOWN.walls[i], row.depth))); });
@@ -1943,7 +2041,7 @@ function buildOutside() {
   });
   // 時計塔（中ほど・左寄り）：石の塔・真鍮の文字盤・とがった屋根・てっぺんに水色の灯り
   {
-    const p = through(0.13, 0.25, 17), g = new T.Group();   // 2列の町のあいだ
+    const p = through(0.13, 0.25, 15.8), g = new T.Group();   // 3列目と4列目のあいだ
     const k = 0.38, bw = 2.2, h = (p[1] - TOWN.base) / k;   // 形は 2.2 m 幅で作って k 倍に縮める
     g.scale.setScalar(k);
     g.add(mesh(new T.BoxGeometry(bw, h, bw), lam(0xcbbd9f, 0.35), 0, h / 2, 0));
@@ -1967,7 +2065,7 @@ function buildOutside() {
   }
   // 飛行船の係留塔（中ほど・右寄り）：真鍮の格子の塔・てっぺんの灯台の光（夜にゆっくり回る＝O.beam）
   {
-    const p = through(0.27, 0.24, 18), g = new T.Group();
+    const p = through(0.27, 0.24, 19), g = new T.Group();
     const k = 0.35, h = (p[1] - TOWN.base) / k;
     g.scale.setScalar(k);
     g.add(mesh(new T.CylinderGeometry(0.35, 1.3, h, 6, 1, true), lam(0x8a6a3a, 0.45), 0, h / 2, 0));
@@ -2037,7 +2135,8 @@ function buildOutside() {
     const k = 3 + (i % 3);
     for (let j = 0; j < k; j++) c.add(mesh(new T.SphereGeometry(0.6 + ((i + j) % 3) * 0.25, 8, 6), cloudMat, j * 0.7 - k * 0.35, ((j * 37) % 5) * 0.06, ((j * 13) % 3) * 0.2));
     c.scale.set(1.2, 0.55, 0.8);
-    c.userData = { x: (i / 9) * 22 - 11, y: w.y + 3 + (i % 4) * 0.9, z: wz - 16 - (i % 3) * 2, v: 0.05 + (i % 4) * 0.02, extra: i >= 5 };
+    c.userData = { x: (i / 9) * 22 - 11, y: w.y + 3 + (i % 4) * 0.9, z: wz - 20 - (i % 3),   // v52：時計塔より奥
+      v: 0.05 + (i % 4) * 0.02, extra: i >= 5 };
     O.group.add(c);
     O.clouds.push(c);
   }
