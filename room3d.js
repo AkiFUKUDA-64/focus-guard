@@ -1761,7 +1761,7 @@ function buildLook45() {
 }
 
 // v54：窓から差す日の向き（下へ 1 m 進むあいだに、左へ・部屋の中へ何 m 進むか）。接地の影のずれと、差し込む光で同じ向きを使う
-const SUNBEAM = { dir: [-1.35, -1, 0.9], gain: 0.62 };
+const SUNBEAM = { dir: [-1.35, -1, 0.9], gain: 0.42 };
 // 場所 → その光が通った窓の上の位置（0〜1。窓の外なら 0〜1 の外＝絵のふちの黒＝光なし）
 function sunUv(x, y, z) {
   const w = LAYOUT.window, d = SUNBEAM.dir, k = (z - LAYOUT.wallZ) / d[2];
@@ -1926,7 +1926,7 @@ function updateLook45(t) {
   const deskView = R.camBlend < 0.98;
   L.glow.material.opacity = P.bloom * (0.92 + Math.sin(t * 0.4) * 0.08);
   L.glow.visible = P.bloom > 0.01;
-  // v54：差し込む光の強さと色（窓の光の色）。暗い所ほど目立つので、もとの色の 6 割増しまで
+  // v54：差し込む光の強さと色（窓の光の色）。暗い所ほど目立つので、もとの色の 4 割増しまで
   const bk = P.patch * SUNBEAM.gain;
   L.beamMat.color.setRGB(P.sun[0] * bk, P.sun[1] * bk, P.sun[2] * bk, R.T.SRGBColorSpace);
   L.patch.visible = P.patch > 0.01 && deskView;
