@@ -1706,22 +1706,37 @@ function buildLook45() {
   const glow = new T.Mesh(new T.PlaneGeometry(w.w * 1.25, w.h * 1.15), new T.MeshBasicMaterial({ map: softDotTex('rgba(255,255,255,0.9)', 'rgba(255,255,255,0.35)'), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
   glow.position.set(w.x, w.y, wz + 0.08);
   R.scene.add(glow);
-  // 机の日だまり：窓の3枚のガラスの形の光を、窓ぎわの机に斜めに落とす（昼と朝だけ）
+  // v54：窓から差し込む光。窓の3枚のガラスの形を、日の向き（SUNBEAM）に沿って机・床・ベッドへ写す。影の計算はせず、
+  // 「この場所へ届く光は、窓のどこを通ったか」を絵の座標（uv）にして1枚の窓の絵を貼るだけ。もとの色に掛け算で明るくする（白くかぶらない）
   const cv = document.createElement('canvas');
   cv.width = 256; cv.height = 128;
   const c = cv.getContext('2d');
-  c.filter = 'blur(5px)';
-  c.fillStyle = 'rgba(255,236,200,1)';
-  for (let i = 0; i < 3; i++) {
-    const x0 = 18 + i * 78;
-    c.beginPath(); c.moveTo(x0 + 22, 12); c.lineTo(x0 + 86, 12); c.lineTo(x0 + 64, 116); c.lineTo(x0, 116); c.closePath(); c.fill();
-  }
+  c.fillStyle = '#000'; c.fillRect(0, 0, 256, 128);
+  const fall = c.createLinearGradient(0, 0, 0, 128);   // 窓の上の方を通った光（部屋の奥まで届く）ほど弱く
+  fall.addColorStop(0, '#4a4a4a'); fall.addColorStop(1, '#fff');
+  c.filter = 'blur(2.5px)';
+  c.fillStyle = fall;
+  for (let i = 0; i < 3; i++) c.fillRect(256 * i / 3 + 7, 6, 256 / 3 - 14, 114);
   const ptex = new T.CanvasTexture(cv);
-  ptex.colorSpace = T.SRGBColorSpace;
-  const patch = new T.Mesh(new T.PlaneGeometry(1.5, 0.62), new T.MeshBasicMaterial({ map: ptex, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-  patch.rotation.x = -Math.PI / 2;
-  patch.position.set(0.3, LAYOUT.deskTop + 0.003, -1.02);   // 窓の左の端から右へ（キャラの右うしろ・ドラゴンのまわり）
+  const beamMat = new T.MeshBasicMaterial({ map: ptex, color: 0x000000, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, side: T.DoubleSide });
+  beamMat.blending = T.CustomBlending;
+  beamMat.blendSrc = T.DstColorFactor; beamMat.blendDst = T.OneFactor;
+  beamMat.blendSrcAlpha = T.ZeroFactor; beamMat.blendDstAlpha = T.OneFactor;
+  const patch = new T.Group();
   R.scene.add(patch);
+  const flat = ([x0, x1, z0, z1], y) => {
+    const g = new T.BufferGeometry(), p = [], uv = [];
+    [[x0, z0], [x0, z1], [x1, z0], [x1, z1]].forEach(([x, z]) => { p.push(x, y, z); uv.push.apply(uv, sunUv(x, y, z)); });
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setIndex([0, 1, 2, 2, 1, 3]);
+    const m = new T.Mesh(g, beamMat);
+    m.renderOrder = -1;   // 接地の影より先に描く（影が光で消えない）
+    patch.add(m);
+  };
+  flat(LAYOUT.ldesk.long, LAYOUT.deskTop + 0.002);
+  flat(LAYOUT.ldesk.narrow, LAYOUT.deskTop + 0.002);
+  flat([-0.3, 3.4, -0.06, 1.6], 0.004);   // 床（長い机の影になる所は除く）
   // 接地の影：物の下のやわらかい暗がり（放射グラデーションの板）
   const sc = document.createElement('canvas');
   sc.width = sc.height = 128;
@@ -1742,11 +1757,27 @@ function buildLook45() {
     R.scene.add(m);
     return m;
   });
-  R.parts.look = { glow: glow, patch: patch, blobs: blobs, blobMat: blobMat, hands: hands, at: -99 };
+  R.parts.look = { glow: glow, patch: patch, beamMat: beamMat, blobs: blobs, blobMat: blobMat, hands: hands, at: -99 };
 }
 
 // v54：窓から差す日の向き（下へ 1 m 進むあいだに、左へ・部屋の中へ何 m 進むか）。接地の影のずれと、差し込む光で同じ向きを使う
-const SUNBEAM = { dir: [-0.9, -1, 0.9] };
+const SUNBEAM = { dir: [-1.35, -1, 0.9], gain: 0.62 };
+// 場所 → その光が通った窓の上の位置（0〜1。窓の外なら 0〜1 の外＝絵のふちの黒＝光なし）
+function sunUv(x, y, z) {
+  const w = LAYOUT.window, d = SUNBEAM.dir, k = (z - LAYOUT.wallZ) / d[2];
+  return [(x - d[0] * k - (w.x - w.w / 2)) / w.w, (y - d[1] * k - (w.y - w.h / 2)) / w.h];
+}
+// ベッドの上に落ちる光。毛布の形にそわせ、毛布が替わったときだけ作り直す
+function bedBeam() {
+  const L = R.parts.look, B = R.parts.bedding;
+  const bl = R.blankets && R.blanketId && R.blankets[R.blanketId];
+  const key = [R.blanketId || '-', Boolean(bl), Boolean(R.models && R.models.bed)].join();
+  if (L.bedKey === key) return;
+  L.bedKey = key;
+  if (!L.bed) { L.bed = new R.T.Mesh(new R.T.BufferGeometry(), L.beamMat); L.bed.renderOrder = -1; L.patch.add(L.bed); }
+  L.bed.geometry.dispose();
+  L.bed.geometry = drapeOver([BED.x0 + 0.02, 3.1, LAYOUT.wallZ + 0.05, LAYOUT.wallZ + BED.depth - 0.03], 18, [R.parts.bedFrame, B.base, B.drape, B.legs, B.torso, bl], 0.006, sunUv);
+}
 
 // v47 段階D：接地の影の決まり。影は灯り（机のランプ）と反対の側へ少しずれる（光の向きと影の向きをそろえる）。
 // 床や机から浮くほど薄くなり、fade の高さで消える（物が置いてあるのか、持ち上げているのかが分かる）
@@ -1792,7 +1823,7 @@ function shownInWorld(o) {
 }
 // 灯りと反対の向き（xz）。灯りが見つからないときはずらさない。v54：ランプが消えている朝・昼は、窓と反対（部屋の側）へ
 function awayFromLamp(x, z) {
-  if (!(R.lampBase > 0)) return [SUNBEAM.dir[0] * 0.7, SUNBEAM.dir[2] * 0.7];
+  if (!(R.lampBase > 0)) return [-0.45, 0.85];
   const lg = R.parts.lampGroup;
   if (!lg) return [0, 0];
   const lp = lg.getWorldPosition(R.lampW || (R.lampW = new R.T.Vector3()));
@@ -1895,9 +1926,11 @@ function updateLook45(t) {
   const deskView = R.camBlend < 0.98;
   L.glow.material.opacity = P.bloom * (0.92 + Math.sin(t * 0.4) * 0.08);
   L.glow.visible = P.bloom > 0.01;
-  L.patch.material.opacity = P.patch * 0.55;
+  // v54：差し込む光の強さと色（窓の光の色）。暗い所ほど目立つので、もとの色の 6 割増しまで
+  const bk = P.patch * SUNBEAM.gain;
+  L.beamMat.color.setRGB(P.sun[0] * bk, P.sun[1] * bk, P.sun[2] * bk, R.T.SRGBColorSpace);
   L.patch.visible = P.patch > 0.01 && deskView;
-  if (t - L.at > 3) { L.at = t; placeBlobs(); }
+  if (t - L.at > 3) { L.at = t; placeBlobs(); if (L.patch.visible) bedBeam(); }
   L.blobs.visible = deskView;
   moveBlobs(deskView);
   // 腕と手が机に乗っているときだけ、その下に影
