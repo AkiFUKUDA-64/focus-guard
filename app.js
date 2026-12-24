@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v53';
+  const APP_BUILD = 'v54';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -257,6 +257,16 @@
     );
     return hasTask && b.tasks_synced !== true;
   }
+
+  // v54：GAS が「完了」にしたが、やったと確かめられていない予定（本人「院試タスクが完了扱いになっていた」）
+  // 'none'＝入る場所がなく取りやめ（実績0分）、'auto'＝授業の開始で自動終了した勉強。'' はふつうの完了・まだの予定
+  function unconfirmedKind(b) {
+    if (!b || b.status !== 'done') return '';
+    if (b.end_reason === 'squeezed' || blockActualMinutes(b) === 0) return 'none';
+    const study = b.mode === 'focus' || b.mode === 'search' || b.mode === 'paper';
+    return study && !b.fixed && b.end_reason === 'fixed_start' && b.tasks_synced !== true ? 'auto' : '';
+  }
+  const UNCONFIRMED_LABEL = { none: '未実施', auto: '自動終了（未確認）' };
 
   function captureStateSnapshot() {
     return {
@@ -1967,7 +1977,7 @@
     if (!prev.dayEnded && cur.dayEnded) return { kind: 'sleep' };
     if (!prev.dayStarted && cur.dayStarted) return { kind: 'morning' };
     if (!cur.dayStarted || cur.dayEnded) return null;
-    const doneNow = state.blocks.filter((b) => b.status === 'done' && prev.status.has(b.id) && prev.status.get(b.id) !== 'done');
+    const doneNow = state.blocks.filter((b) => b.status === 'done' && prev.status.has(b.id) && prev.status.get(b.id) !== 'done' && !unconfirmedKind(b));   // v54：自動終了では「できた」と言わない
     if (doneNow.length) return { kind: 'done', block: doneNow[0].title, b: doneNow[0] };
     const started = cur.running.filter((b) => !prev.runIds.has(b.id));
     if (started.length) return { kind: started[0].mode === 'break' ? 'break' : 'start', block: started[0].title, b: started[0] };
@@ -2888,7 +2898,7 @@
     // v33：作業が始まった・終わったときの動き（開いた直後と、ほかの日を見ているときは出さない）
     const runIds = model.isToday ? running.map((b) => b.id) : null;
     if (runIds && room.prevRunIds && room.prevDate === state.date) {
-      const ended = room.prevRunIds.filter((id) => runIds.indexOf(id) < 0 && (state.blocks.find((b) => b.id === id) || {}).status === 'done');
+      const ended = room.prevRunIds.filter((id) => { const b = state.blocks.find((x) => x.id === id); return runIds.indexOf(id) < 0 && b && b.status === 'done' && !unconfirmedKind(b); });
       const started = runIds.filter((id) => room.prevRunIds.indexOf(id) < 0);
       if (ended.length) {
         // v47 段階E：喜び方の大きさは、終えた作業の長さで（短い＝うなずき・ふつう・長い＝伸びてからガッツポーズ）
@@ -3666,7 +3676,7 @@
       const isHeld = Boolean(b.status === 'scheduled' && b.held_by_location);
       const isUnsyncedFixedStart = isFixedStartUnsyncedTask(b);
       const statusBadge = b.status === 'done'
-        ? (actualMin === 0 ? '未実施' : '完了' + (actualMin != null ? ' ' + actualMin + '分' : ''))
+        ? (UNCONFIRMED_LABEL[unconfirmedKind(b)] || '完了' + (actualMin != null ? ' ' + actualMin + '分' : ''))
         : (b.status === 'active'
           ? '実行中'
           : (isHeld ? 'ホールド中' : b.durationMinutes + '分'));
@@ -3910,7 +3920,7 @@
         return;
       }
       const sky = skyFor(list.length);
-      const lit = list.map((b) => b.status === 'done');
+      const lit = list.map((b) => b.status === 'done' && !unconfirmedKind(b));   // v54：未確認・未実施の星は灯さない
       const complete = lit.every(Boolean);
       const ck = state.date + ':' + part.key;
       let completing = complete && !seenDone.has(part.key);
@@ -3933,7 +3943,7 @@
         if (done) nowSeen.ids.push(b.id);
         const here = b.id === hereId;
         const end = blockEndMin(b);
-        const stateText = done ? '灯った' : (runIds.has(b.id) ? 'いまここ' : 'これから');
+        const stateText = done ? '灯った' : unconfirmedKind(b) ? UNCONFIRMED_LABEL[unconfirmedKind(b)] : (runIds.has(b.id) ? 'いまここ' : 'これから');
         stars +=
           '<button type="button" class="sky-star' + (done ? ' is-lit' : '') + (arriving ? ' is-arriving' : '') + (here ? ' is-here' : '') + (i >= sky.stars.length - sky.strays ? ' is-stray' : '') + '"' +
             ' data-star-id="' + b.id + '" style="left:' + (p[0] * 100).toFixed(1) + '%;top:' + (p[1] * 100).toFixed(1) + '%;--rise:' + Math.round((1.08 - p[1]) * 190) + 'px;"' +
@@ -3953,6 +3963,7 @@
             '<span class="sky-row-time mono">' + fmtMin(b.startMinutes) + '〜' + fmtMin(blockEndMin(b)) + '</span>' +
             '<span class="sky-row-title">' + escHtml(b.title) + '</span>' +
             (now ? '<span class="walk-now-tag">いまここ</span>' : '') +
+            (unconfirmedKind(b) ? '<span class="sky-row-unsure">' + (unconfirmedKind(b) === 'auto' ? '未確認' : '未実施') + '</span>' : '') +
           '</button></li>';
       });
       html +=
@@ -4343,7 +4354,7 @@
     const isHeld = Boolean(b.status === 'scheduled' && b.held_by_location);
     const isUnsyncedFixedStart = isFixedStartUnsyncedTask(b);
     const statusLabel = b.status === 'done'
-      ? (actualVal === 0 ? '未実施（実績0分）' : '完了（実績 ' + (actualVal != null ? actualVal : '?') + '分）')
+      ? (unconfirmedKind(b) === 'none' ? '未実施（実績0分）' : unconfirmedKind(b) === 'auto' ? UNCONFIRMED_LABEL.auto : '完了（実績 ' + (actualVal != null ? actualVal : '?') + '分）')
       : (b.status === 'active' ? '実行中' : (isHeld ? 'ホールド中' : '予定'));
 
     const tags =
@@ -5405,7 +5416,7 @@
     renderMoodText();
     $('mood-modal').classList.remove('hidden');
     if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);
-    import('./mood3d.js?v=53').then((m) => {
+    import('./mood3d.js?v=54').then((m) => {
       if ($('mood-modal').classList.contains('hidden')) return;
       moodView.mod = m;
       if (m.open($('mood-3d'))) $('mood-modal').classList.add('has-3d');

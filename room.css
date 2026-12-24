@@ -1137,8 +1137,9 @@ body.fg-room.tab-timeline.home-live #room-info {
 /* ---------- v52：画面の部品を1つの見た目に（半透明の暗いガラス＋控えめな暖色のふち） ----------
    前は SF 風の時計・金のボタン・平らなタイマーの3つがばらばらだった。作業中の主役はタイマー */
 :root {
-  --ui-glass: rgba(24, 18, 16, 0.62);
-  --ui-line: rgba(232, 196, 138, 0.38);
+  /* v54：部屋が明るくなったので、明るい壁の前でも同じ濃さに見えるよう少し濃く（前は 0.62・ふち 0.38） */
+  --ui-glass: rgba(26, 19, 16, 0.76);
+  --ui-line: rgba(232, 196, 138, 0.5);
   --ui-text: #f7ecd9;
   --ui-warm: #f0c078;
 }
@@ -1161,12 +1162,13 @@ body.fg-room.tab-timeline.home-live #room-info {
   text-shadow: none;
 }
 .room-act-main { border-color: rgba(240, 192, 120, 0.75); color: var(--ui-warm); }
+/* v54：現在地・更新・一時停止も、時計・タイマー・右の列と同じガラスとふち・暖色の線の絵に（前は絵文字と、全体を 0.72 に薄めた灰色） */
+.room-act svg { color: var(--ui-warm); }
+.room-act-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* 作業中（タイマーが出ているあいだ）は、右上のボタンを小さく・控えめに。押せる大きさ（高さ 40px）はそのまま */
-html.fg-dial-on .room-act { font-size: 13px; font-weight: 500; padding: 0 12px; opacity: 0.72; box-shadow: none; }
+html.fg-dial-on .room-act { font-size: 13px; font-weight: 500; padding: 0 12px; box-shadow: none; }
 html.fg-dial-on .room-act-icon { padding: 0; }
 html.fg-dial-on .room-act-main { border-color: var(--ui-line); color: var(--ui-text); }
-html.fg-dial-on .room-act:active,
-html.fg-dial-on .room-act:focus-visible { opacity: 1; }
 .room-cards > .room-dial {
   color: #fffaf0;
   background: radial-gradient(circle at 50% 45%, rgba(34, 25, 21, 0.74), rgba(20, 15, 13, 0.84));

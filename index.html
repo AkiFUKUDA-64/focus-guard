@@ -14,10 +14,10 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="fg-build" content="v53" />
-    <link rel="stylesheet" href="./style.css?v=53" />
-    <link rel="stylesheet" href="./camp.css?v=53" />
-    <link rel="stylesheet" href="./room.css?v=53" />
+    <meta name="fg-build" content="v54" />
+    <link rel="stylesheet" href="./style.css?v=54" />
+    <link rel="stylesheet" href="./camp.css?v=54" />
+    <link rel="stylesheet" href="./room.css?v=54" />
     <!-- v34：3D の机の場面（room3d.js）が使う three.js 0.186.0 と three-vrm 3.6.1。vendor/ に同梱（電波がなくても出る・MIT・vendor/README.md） -->
     <script type="importmap">
       {
@@ -29,19 +29,19 @@
       }
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="./config.js?v=53"></script>
-    <script src="./lines.js?v=53" defer></script>
-    <script src="./stage.js?v=53" defer></script>
-    <script src="./roomsound.js?v=53" defer></script>
-    <script src="./wardrobe.js?v=53" defer></script>
-    <script src="./yomi.js?v=53" defer></script>
-    <script src="./kind.js?v=53" defer></script>
-    <script src="./emotion.js?v=53" defer></script>
-    <script src="./mood.js?v=53" defer></script>
-    <script src="./memory.js?v=53" defer></script>
-    <script src="./finish.js?v=53" defer></script>
-    <script src="./voice.js?v=53" defer></script>
-    <script src="./app.js?v=53" defer></script>
+    <script src="./config.js?v=54"></script>
+    <script src="./lines.js?v=54" defer></script>
+    <script src="./stage.js?v=54" defer></script>
+    <script src="./roomsound.js?v=54" defer></script>
+    <script src="./wardrobe.js?v=54" defer></script>
+    <script src="./yomi.js?v=54" defer></script>
+    <script src="./kind.js?v=54" defer></script>
+    <script src="./emotion.js?v=54" defer></script>
+    <script src="./mood.js?v=54" defer></script>
+    <script src="./memory.js?v=54" defer></script>
+    <script src="./finish.js?v=54" defer></script>
+    <script src="./voice.js?v=54" defer></script>
+    <script src="./app.js?v=54" defer></script>
   </head>
   <body>
     <!-- ===== Top Bar（さんぽ道・研究所で出す。ホームでは隠して、左上のタイマーに場所と更新を出す） ===== -->
@@ -152,8 +152,8 @@
             <!-- 右上：現在地・更新と、作業中は 一時停止 と この作業終わり（作業がないときは おはよう か おやすみ）。その右に丸いタイマー（v45.2。room-cards） -->
             <div class="room-actions">
               <!-- v45.2：現在地と更新も右上へ（本人。前は左上の額の中） -->
-              <button type="button" id="room-place" class="room-act room-act-icon" aria-label="現在地を切り替え">📍</button>
-              <button type="button" id="room-refresh" class="room-act room-act-icon" aria-label="最新の状態に更新">↻</button>
+              <button type="button" id="room-place" class="room-act room-act-icon" aria-label="現在地を切り替え"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c4-5 6.5-8.4 6.5-11.5a6.5 6.5 0 0 0-13 0C5.5 12.6 8 16 12 21z"/><circle cx="12" cy="9.5" r="2.3"/></svg></button>
+              <button type="button" id="room-refresh" class="room-act room-act-icon" aria-label="最新の状態に更新"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19.5 3.5V8H15"/></svg></button>
               <button type="button" id="room-btn-pause" class="room-act hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-pause-ico"></g></svg><span id="room-pause-label">一時停止</span></button>
               <button type="button" id="room-btn-main" class="room-act room-act-main hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="room-main-ico"></g></svg><span id="room-main-label"></span></button>
             </div>
@@ -570,7 +570,7 @@
 
         <!-- ダッシュボード流用：最下部 バージョン表記 ＋ 青枠丸角「更新」ボタン -->
         <div class="menu-version-footer">
-          <span id="menu-app-version" class="menu-version-label mono">画面 v53</span>
+          <span id="menu-app-version" class="menu-version-label mono">画面 v54</span>
           <button type="button" id="btn-force-update" class="btn-force-update">更新</button>
         </div>
         <p id="menu-update-status" class="menu-update-status" role="status" aria-live="polite"></p>
