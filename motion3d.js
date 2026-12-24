@@ -30,7 +30,10 @@ export const KEYBOARD = {
   minAboveDesk: 0.055, // v52：キーの面は机からこれより下げない（浮いて見える高さ）
   ahead: 0.04,         // 手のひらより奥へ（指先がキーのまん中に来る。前は 0.02）
   handRoll: 0.45,      // v52：手のひらを下（キーの方）へ向ける
-  tilt: 0.3,           // v45.4.1：キャラの方へもっと傾ける（本人「キーボードキャラ側に傾けて欲しい」。前は 0.08）。v45.2：ほぼ机に寝かせる（前は 0.3）。 奥を上げて手前（キャラの方）へ傾ける
+  keyLift: 0.055,      // v54：キーの面（真ん中）の机からの高さ。面は動かさず、指先がここに触れるように腕の高さを合わせる（前は手のひらに合わせていて、指先が面の下へ最大 2.7 cm 突き抜けていた）
+  tip: 0.002,          // いちばん下がった指先と、キーの面のすき間（m）
+  tapLead: 0.03, tapFollow: 0.024,   // v54：打つ手の上下（前は 0.08・0.06 で、指先が 3.5 cm も動いていた）
+  tilt: 0.14,          // v54：0.3 → 0.14（奥の角が上がりすぎて、手の甲の前に三角に重なって見えた。キャラの方への傾きは残す）。 v45.4.1：キャラの方へもっと傾ける（本人「キーボードキャラ側に傾けて欲しい」。前は 0.08）。v45.2：ほぼ机に寝かせる（前は 0.3）。 奥を上げて手前（キャラの方）へ傾ける
   fallbackLift: 0.12,  // 手の位置がまだ分からないときの、机からの高さ
   screenBehind: 0.25,  // v45.2：画面はずっと奥へ（画面の端にほんの少しだけ映る。前は 0.12）。 ホロ画面をキーボードの何メートル奥に立てるか
   screenMaxZ: 1.1      // v45.2：前は 0.56。 ただし体からこれより遠くには出さない（横画面の左下で切れないように）
@@ -255,8 +258,8 @@ function poseTyping(t, lift) {
   p.spine = [0.08, 0, 0];
   // 左右の手を交互に小さく上下（キーをたたく）
   // 利き手（左利きなら左）が先に、少し大きく動く
-  const lead = Math.max(0, Math.sin(t * 11.0)) * 0.08;
-  const follow = Math.max(0, Math.sin(t * 11.0 + 2.1)) * 0.06;
+  const lead = Math.max(0, Math.sin(t * 11.0)) * KEYBOARD.tapLead;
+  const follow = Math.max(0, Math.sin(t * 11.0 + 2.1)) * KEYBOARD.tapFollow;
   const tapL = LEFT_HANDED ? lead : follow;
   const tapR = LEFT_HANDED ? follow : lead;
   // v45.2：腕を前へのばして、体から離れた机の上のキーボードを打つ（Chill with you くらい。本人）
@@ -1503,17 +1506,43 @@ export function createMotion(env) {
   function fitTypingHands(dt) {
     const l = palmLocal('left', kbL), r = palmLocal('right', kbR);
     if (!l || !r) return;
-    const err = LAYOUT.deskTop + KEYBOARD.handAboveDesk - (l.y + r.y) / 2;
+    let err = LAYOUT.deskTop + KEYBOARD.handAboveDesk - (l.y + r.y) / 2;
+    // v54：指の骨があれば指先で合わせる。打つ上下にはつられないよう、少し前までのいちばん低い所を使う
+    const tp = tipPlane();
+    if (tp) {
+      // 打つ上下（約 1 cm）より大きくずれていたら、古い値なので今の高さから（残すと腕が上がり続ける）
+      M.tipLow = M.tipLow == null || tp.y - M.tipLow > 0.02 ? tp.y : Math.min(tp.y, M.tipLow + dt * 0.03);
+      err = LAYOUT.deskTop + KEYBOARD.keyLift + KEYBOARD.tip - M.tipLow;
+    }
     // ゆっくり合わせる（コマが少ない端末でも行き過ぎないよう、1コマで動かす量に上限）
     const step = Math.max(-0.02, Math.min(0.02, err * 2.5 * dt));
     M.typeLift = Math.max(-0.3, Math.min(0.9, (M.typeLift || 0) + step));
   }
 
+  // v54：指先（8本）の場所（キャラの枠）。指の骨がない形では null
+  const TIPS = [];
+  ['left', 'right'].forEach((s) => ['Index', 'Middle', 'Ring', 'Little'].forEach((f) => TIPS.push([s + f + 'Intermediate', s + f + 'Distal'])));
+  const tipA = new T.Vector3(), tipB = new T.Vector3();
+  // いちばん下がった指先に面が触れる高さと、指先の奥行きの真ん中
+  function tipPlane() {
+    const pts = [];
+    for (const [a, b] of TIPS) {
+      if (!bonePos(a, tipA) || !bonePos(b, tipB)) return null;
+      tipB.addScaledVector(tmpV2.copy(tipB).sub(tipA), 0.9);
+      const l = frame.worldToLocal(tipB);
+      pts.push([l.y, l.z]);
+    }
+    const z = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+    return { z: z, y: Math.min(...pts.map((q) => q[0] - (q[1] - z) * Math.tan(KEYBOARD.tilt))) };
+  }
   function placeKeyboard(dt, snap) {
     const kb = M.props.pc.keyboard;
     const l = palmLocal('left', kbL), r = palmLocal('right', kbR);
     if (!l || !r) return;
     kbTarget.set((l.x + r.x) / 2, Math.min(l.y, r.y) - KEYBOARD.below, (l.z + r.z) / 2 + KEYBOARD.ahead);
+    // v54：高さは決まった所（腕の方を合わせる）・奥行きは指先の真ん中
+    const tp = tipPlane();
+    if (tp) { kbTarget.y = LAYOUT.deskTop + KEYBOARD.keyLift; kbTarget.z = tp.z; }
     // 机にめり込ませない
     kbTarget.y = Math.max(LAYOUT.deskTop + KEYBOARD.minAboveDesk, kbTarget.y);   // v45.4：机から少し浮かせる（前は +0.012）。v45.3：机のすぐ上まで下ろせる（前は +0.03。手のひらとキーが同じ高さになっていた）
     if (snap) kb.position.copy(kbTarget);
