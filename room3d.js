@@ -2668,6 +2668,8 @@ const DRAGON_BIO = {
   nightSleepy: 0.3,                         // 夜は眠気に上乗せ（夜は寝る側へ）
   inertia: 0.15,                            // いまの動きを続けたい分
   minSec: { sleep: 90, watch: 20, peek: 6, snuggle: 40 },
+  workSleepy: 0.3,                          // v54：作業中は眠気に上乗せ（静かに寝ている）
+  restWake: { sleepy: 0.15, sec: 25 },      // v54：完了・休憩で起きる（眠気をここまで下げ、sec 秒は起きてキャラを見る）
   decideEvery: 2,                           // 決め直す間（秒）
   lag: [0.6, 1.4],                          // キャラの動きに気づいて動き出すまで（秒）。小動物の反応＋動き出し
   follow: 0.35,                             // 頭で手を追うときの遅れ（秒・なめらかに追いつく時定数）
@@ -2733,6 +2735,10 @@ function dragonLife(t, dt, D) {
   n.bored = cl(n.bored + dt * (L.mode === 'watch' || L.mode === 'peek' ? -N.boredDown : N.boredUp * (sleeping ? 0.5 : 1)));
   n.social = cl(n.social + dt * (L.mode === 'peek' || L.mode === 'snuggle' ? -N.socialDown : N.socialUp));
   const cold = dragonCold();
+  // v54：作業から休憩へ移ったら起きる（完了のときは、下の「キャラの動きへの反応」で起きる）
+  const phNow = phaseNow().phase;
+  if (L.phase === 'work' && phNow === 'free') L.react.push({ at: t + rand(B.lag[0], B.lag[1]), kind: 'rest' });
+  L.phase = phNow;
   const md = R.mood || {};
   const tired = (md.f || 0) > B.tiredF && R.charAt === 'desk';
 
@@ -2753,6 +2759,15 @@ function dragonLife(t, dt, D) {
     const r = L.react.shift();
     if (r.kind === 'mirror') { if (!L.seq.length && L.mode !== 'sleep' && !(D.mv && D.mv.trip)) L.seq.push({ kind: r.what, u: 0 }); continue; }
     L.flick = 0;                                  // しっぽをぴくっと
+    // v54：完了・休憩のときは、寝ていても起きてキャラの方を見る（薄目 → 伸び → 見る）。タスクが終わったごほうび
+    if ((r.kind === 'done' || r.kind === 'rest') && L.mode === 'sleep') {
+      n.sleepy = Math.min(n.sleepy, B.restWake.sleepy);
+      L.mode = 'peek'; L.since = t; L.decideAt = t + B.restWake.sec;
+      L.seq = [{ kind: 'stretch', u: 0 }];
+      L.hop = 0;
+      continue;
+    }
+    if (r.kind === 'rest') { n.sleepy = Math.min(n.sleepy, 0.4); continue; }
     if (r.kind === 'pet') { n.social = 0; if (sleeping) L.peekEye = 1.6; }   // 寝ていても、撫でられると薄目を開ける
     else if (!sleeping) L.hop = 0;                // 起きていれば、頭をひょいと上げる
     // v50：音の方へ向く（光の輪のチャイムは机のタイマー、そのほかはキャラ）。寝ていると薄目だけ
@@ -2788,7 +2803,7 @@ function dragonLife(t, dt, D) {
   if (!want && !L.seq.length && !mv.trip && t >= L.decideAt && t - L.since >= B.minSec[L.mode]) {
     L.decideAt = t + B.decideEvery;
     const u = {
-      sleep: n.sleepy + (R.tod === 'night' ? B.nightSleepy : 0) + cold * 0.1,
+      sleep: n.sleepy + (R.tod === 'night' ? B.nightSleepy : 0) + (phNow === 'work' ? B.workSleepy : 0) + cold * 0.1,
       watch: n.bored * 0.8 + 0.05,
       peek: n.social * 0.9,
       snuggle: tired ? 0.6 + n.social * 0.4 : 0

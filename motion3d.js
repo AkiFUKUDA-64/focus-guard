@@ -109,6 +109,9 @@ export const PSY = {
   // 毎回同じだと慣れて効かなくなる（馴化）ので、ふつうの完了は2つの形を交互に・同じ形を続けない
   doneMin: [15, 45],
   doneDur: { small: 2.6, mid: 3.8, big: 5.0 },
+  // v54：完了のとき、こちらを見る時間（秒。[見始め, 見終わり]。2〜3 秒まで）。そのあとは起きたドラゴンの方を見る
+  doneLook: { small: [0.2, 2.1], mid: [0.2, 2.8], big: [1.8, 4.3] },
+  workGaze: 75,         // v54：作業中に手元から目を離す間（秒。＋0〜25。前は 45）
   doneHappy: { small: 0.45, mid: 0.7, big: 0.85 },
   // 作業に入って deepMin 分を過ぎたら、目が合う・視線が逸れる間隔を deepGain 倍に広げる（集中＝フローの最中は邪魔をしない）
   deepMin: 10, deepGain: 1.8,
@@ -423,7 +426,8 @@ export function poseDone(u, ctx, opt) {
   const size = opt && opt.size ? opt.size : 'mid', dur = PSY.doneDur[size] || ACTIONS.done;
   const p = poseRest();
   const yaw = ctx && typeof ctx.camYaw === 'number' ? Math.max(-1.2, Math.min(1.2, ctx.camYaw)) : 0.3;
-  const turn = smooth01((u - 0.2) / 0.6);
+  const lk = PSY.doneLook[size] || PSY.doneLook.mid;
+  const turn = smooth01((u - lk[0]) / 0.6) * (1 - smooth01((u - lk[1]) / 0.6));   // v54：見終わったら体の向きも戻す
   p.spine = [-0.16, yaw * 0.12 * turn, 0];
   p.chest = [-0.06, yaw * 0.18 * turn, 0];
   p.neck = [0, yaw * 0.22 * turn, 0];
@@ -1749,7 +1753,11 @@ export function createMotion(env) {
     else if (A && A.name === 'pet' && W.dragon) { key = 'dragon'; p = W.dragon.clone(); }
     else if (A && A.name === 'goggles' && W.goggles) { key = 'goggles'; p = W.goggles.clone(); }
     else if (A && A.name === 'puzzle' && M.puzzle.group.visible) { key = 'puzzle'; p = wp(M.puzzle.group); }
-    else if (A && (A.name === 'done' || A.name === 'doubletake' || A.name === 'perk') && W.cam) { key = 'cam'; p = W.cam.clone(); }
+    else if (A && A.name === 'done') {
+      const lk = PSY.doneLook[A.opt.size] || PSY.doneLook.mid;
+      if (A.u >= lk[0] && A.u < lk[1] && W.cam) { key = 'cam'; p = W.cam.clone(); }
+      else if (A.u >= lk[1] && W.dragon) { key = 'dragon'; p = W.dragon.clone(); }
+    } else if (A && (A.name === 'doubletake' || A.name === 'perk') && W.cam) { key = 'cam'; p = W.cam.clone(); }
     else if (A && A.name === 'start' && A.u < 1.4) { key = 'watch'; p = wp(M.props.watch.group); }
     else if (A && A.name === 'start' && ctx.timerPos) { key = 'timer'; p = ctx.timerPos.clone(); }
     else if (A && (A.name === 'window' || A.name === 'stretch') && W.window) { key = 'window'; p = W.window.clone(); }
@@ -1796,6 +1804,15 @@ export function createMotion(env) {
     M.progress = phase === 'work' ? progressOf(d) : null;
     M.portrait = Boolean(ctx.portrait);
     const atDesk = phase === 'work' || phase === 'free';
+    // v54：作業から休憩に入ったとき、一度だけこちらを見る（完了の動きをしたばかりなら、もう見たので しない）
+    if (M.act && M.act.name === 'done') M.doneAt = t;
+    if (M.phaseWas === 'work' && phase === 'free') M.restAt = t + 0.8;
+    if (phase !== 'free') M.restAt = null;
+    M.phaseWas = phase;
+    if (M.restAt != null && t >= M.restAt && !M.act) {
+      M.restAt = null;
+      if (!M.overlay && (M.doneAt == null || t - M.doneAt > 8)) play('glance', { look: 'look' });
+    }
 
     // v43：集中が長く続いたら、穏やかな顔で伸びをする（作業が変わる・空き時間になると数え直し）
     if (phase === 'work' && d.life === 'ready') {
@@ -1974,7 +1991,7 @@ export function createMotion(env) {
         M.gaze = { name: o[0], yaw: Math.max(-0.9, Math.min(0.9, o[1])), pitch: o[2], u: 0, dur: phase === 'work' ? 1.3 : 2.4 };
       }
       const wander = 1 + Math.max(0, -md.c) * 1.5 + md.f * 1.5;
-      M.gazeNext = t + ((phase === 'work' ? 45 : 18) + Math.random() * 25) * deep / wander;
+      M.gazeNext = t + ((phase === 'work' ? PSY.workGaze : 18) + Math.random() * 25) * deep / wander;
     }
     if (M.gaze) {
       const G = M.gaze;
