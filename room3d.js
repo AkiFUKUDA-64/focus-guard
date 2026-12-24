@@ -416,7 +416,7 @@ async function removeVrm() {
 // ・v44：at が 'origin' のものは、Blender で仮の形と同じ原点に作ってあるので、原点どうしを重ねる（keep：隠さない仮の部品、on：動く部品の付け替え）
 const MODEL_SLOTS = {
   dragon: { label: 'ドラゴン' },
-  cushion: { label: 'クッション', floor: () => LAYOUT.deskTop, group: () => R.parts.cushionGroup },
+  cushion: { label: 'クッション', floor: () => LAYOUT.deskTop - CUSHION_FIT.sink, group: () => R.parts.cushionGroup },
   goggles: { label: 'ゴーグル', floor: () => LAYOUT.deskTop, group: () => R.parts.gogglesGroup },
   // v45：椅子は丸みのある形（chair_round.glb）、机はL字（desk_l.glb）に変えた。前の chair.glb・desk.glb は形が合わないので使わない。
   // 窓枠は縦の桟に作り直し、壁掛け時計はなくしたので、window.glb・clock.glb も使わない
@@ -1218,19 +1218,30 @@ const CHAIR_FIT = {
   back: { scale: [0.84, 0.78, 0.7], at: [0, 0.9, -0.13] },
   head: { scale: [0.85, 0.75, 0.75], at: [0, 1.2, -0.085] }
 };
-// ふちのパイピング（細い管）と、その内側の縫い目（点線）。球（半径1）の面の上に作り、部品の大きさに合わせて伸ばす
-function chairTrim(rx, ry, rz) {
-  const T = R.T, g = new T.Group();
-  g.name = 'chair_trim';
-  const mat = std(CHAIR_TRIM, { roughness: 0.75 });
-  g.add(new T.Mesh(new T.TorusGeometry(1.0, 0.014, 6, 64), mat));
-  const z = 0.45, r = Math.sqrt(1 - z * z) * 1.012, pts = [], n = 84;
-  for (let i = 0; i < n; i++) {
-    [i, i + 0.55].forEach((k) => { const a = k / n * Math.PI * 2; pts.push(new T.Vector3(Math.cos(a) * r, Math.sin(a) * r, z * 1.012)); });
+// ふちのパイピング（細い管）と、前の面の縫い目（点線）。部品の本当の表面を測って、その上に付ける。o は部品（大きさは o.scale）
+function chairTrim(o) {
+  const T = R.T, src = o.isMesh ? o : o.getObjectByProperty('isMesh', true);
+  if (!src) return;
+  const geo = src.geometry;
+  geo.computeBoundingBox();
+  const s = geo.boundingBox.getSize(new T.Vector3()).multiplyScalar(0.5);
+  const probe = new T.Mesh(geo, new T.MeshBasicMaterial({ side: T.DoubleSide }));
+  const ray = new T.Raycaster();
+  const hit = (from, dir) => { ray.set(from, dir); const h = ray.intersectObject(probe, false)[0]; return h ? h.point : null; };
+  const rim = [], seam = [], n = 72;
+  for (let i = 0; i < n * 2; i++) {
+    const a = i / (n * 2) * Math.PI * 2, x = Math.cos(a) * s.x, y = Math.sin(a) * s.y;
+    if (i % 2 === 0) {
+      const p = hit(new T.Vector3(x * 3, y * 3, s.z * 0.3), new T.Vector3(-x, -y, 0).normalize());
+      if (p) rim.push(p);
+    }
+    const q = hit(new T.Vector3(x * 0.8, y * 0.8, s.z * 3), new T.Vector3(0, 0, -1));
+    if (q) { q.z += s.z * 0.02; seam.push(q); }
   }
-  g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: CHAIR_TRIM, transparent: true, opacity: 0.8 })));
-  g.scale.set(rx, ry, rz);
-  return g;
+  probe.material.dispose();
+  const mm = 1 / (o.scale.x || 1);   // 部品は伸び縮みしているので、管の太さ（m）をその分もどす
+  if (rim.length > 8) src.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(rim, true), 96, 0.0045 * mm, 6, true), std(CHAIR_TRIM, { roughness: 0.75 })));
+  if (seam.length > 8) src.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(seam.slice(0, seam.length - seam.length % 2)), new T.LineBasicMaterial({ color: CHAIR_TRIM, transparent: true, opacity: 0.7 })));
 }
 function fitChairPart(o, F) {
   o.scale.multiply(new R.T.Vector3(F.scale[0], F.scale[1], F.scale[2]));
@@ -1238,8 +1249,8 @@ function fitChairPart(o, F) {
 }
 function chairGlbOn(s) {
   const back = s.getObjectByName('chair_back'), head = s.getObjectByName('chair_head');
-  if (back) { fitChairPart(back, CHAIR_FIT.back); back.add(chairTrim(0.38, 0.54, 0.17)); }
-  if (head) { fitChairPart(head, CHAIR_FIT.head); head.add(chairTrim(0.2, 0.1, 0.09)); }
+  if (back) { fitChairPart(back, CHAIR_FIT.back); chairTrim(back); }
+  if (head) { fitChairPart(head, CHAIR_FIT.head); chairTrim(head); }
 }
 function buildChair() {
   const T = R.T;
@@ -1257,8 +1268,8 @@ function buildChair() {
   blob(0.34, 0.1, 0.32, 0, 0.47, 0.1);                 // 座面（ふっくら）
   const back = blob(0.38, 0.54, 0.17, 0, 0.98, -0.18, -0.18);   // 背もたれ（丸い）
   const head = blob(0.2, 0.1, 0.09, 0, 1.38, -0.1, -0.18);      // 頭のクッション
-  fitChairPart(back, CHAIR_FIT.back); back.add(chairTrim(1, 1, 1));
-  fitChairPart(head, CHAIR_FIT.head); head.add(chairTrim(1, 1, 1));
+  fitChairPart(back, CHAIR_FIT.back); chairTrim(back);
+  fitChairPart(head, CHAIR_FIT.head); chairTrim(head);
   [-1, 1].forEach((sx) => {
     blob(0.07, 0.07, 0.26, sx * 0.33, 0.66, 0.05);     // ひじかけ
     blob(0.06, 0.12, 0.06, sx * 0.33, 0.55, 0.05);
@@ -1716,10 +1727,11 @@ function buildLook45() {
   sc.width = sc.height = 128;
   const s = sc.getContext('2d');
   const gr = s.createRadialGradient(64, 64, 4, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  // v54：物のふちの所（半径の 約 7 割）まで濃く、そこから外へ薄れる。前は濃い所が物の下に隠れて、ふちの外がほとんど暗くならなかった
+  gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.8)'); gr.addColorStop(0.78, 'rgba(0,0,0,0.36)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   s.fillStyle = gr; s.fillRect(0, 0, 128, 128);
   const stex = new T.CanvasTexture(sc);
-  const blobMat = (k) => new T.MeshBasicMaterial({ map: stex, transparent: true, depthWrite: false, opacity: k, color: 0x1a1430, polygonOffset: true, polygonOffsetFactor: -2 });
+  const blobMat = (k) => new T.MeshBasicMaterial({ map: stex, transparent: true, depthWrite: false, opacity: k, color: 0x1c1016, polygonOffset: true, polygonOffsetFactor: -2 });
   const blobs = new T.Group();
   R.scene.add(blobs);
   const hands = ['leftLowerArm', 'rightLowerArm', 'leftHand', 'rightHand'].map((n) => {
@@ -1733,20 +1745,54 @@ function buildLook45() {
   R.parts.look = { glow: glow, patch: patch, blobs: blobs, blobMat: blobMat, hands: hands, at: -99 };
 }
 
+// v54：窓から差す日の向き（下へ 1 m 進むあいだに、左へ・部屋の中へ何 m 進むか）。接地の影のずれと、差し込む光で同じ向きを使う
+const SUNBEAM = { dir: [-0.9, -1, 0.9] };
+
 // v47 段階D：接地の影の決まり。影は灯り（机のランプ）と反対の側へ少しずれる（光の向きと影の向きをそろえる）。
 // 床や机から浮くほど薄くなり、fade の高さで消える（物が置いてあるのか、持ち上げているのかが分かる）
 const GROUND = {
   shift: 0.15,    // 影のずれ（物の大きさの割合）。灯りが斜め上にあるので少しだけ
   fade: 0.15,     // この高さ（m）まで浮くと影が消える（手の影と同じ）
   sink: 0.05,     // これより下に沈んでいたら影を付けない（隠れている）
-  dragon: [0.15, 0.11, 0.5]   // ドラゴンの下（クッションの上）の影の幅・奥行き・濃さ
+  dragon: [0.23, 0.2, 0.75]   // ドラゴンの下（クッションの上）の影の幅・奥行き・濃さ。v54：クッションのくぼみの形にそわせる（前は平らな板 0.15×0.11 で、くぼみの中に隠れていた）
 };
+// v54：上から見た四角 [x0, x1, z0, z1] を n×n に分け、下にある物の表面にそわせた板を作る（一度作れば、あとは描くだけ）
+function drapeOver(rect, n, targets, lift, uvOf) {
+  const T = R.T, meshes = [];
+  targets.forEach((g) => { if (g) { g.updateWorldMatrix(true, true); g.traverse((o) => { if (o.isMesh && shownInWorld(o)) meshes.push(o); }); } });
+  const ray = new T.Raycaster(), down = new T.Vector3(0, -1, 0), from = new T.Vector3();
+  const pos = [], uv = [], idx = [], ok = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    const x = rect[0] + (rect[1] - rect[0]) * i / n, z = rect[2] + (rect[3] - rect[2]) * j / n;
+    ray.set(from.set(x, 1.5, z), down);
+    const hit = ray.intersectObjects(meshes, false)[0];
+    const y = hit ? hit.point.y + lift : 0;
+    ok.push(Boolean(hit));
+    pos.push(x, y, z);
+    uv.push.apply(uv, uvOf(x, y, z, i / n, j / n));
+  }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+    if (ok[a] && ok[b] && ok[c] && ok[d]) idx.push(a, c, b, b, c, d);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+// 机の板の上か（ふちから 3 cm 内側まで）
+function overDesk(x, z) {
+  const D = LAYOUT.ldesk;
+  return [D.long, D.narrow].some(([x0, x1, z0, z1]) => x > x0 && x < x1 - 0.03 && z > z0 && z < z1);
+}
 function shownInWorld(o) {
   for (let p = o; p; p = p.parent) if (!p.visible) return false;
   return true;
 }
-// 灯りと反対の向き（xz）。灯りが見つからないときはずらさない
+// 灯りと反対の向き（xz）。灯りが見つからないときはずらさない。v54：ランプが消えている朝・昼は、窓と反対（部屋の側）へ
 function awayFromLamp(x, z) {
+  if (!(R.lampBase > 0)) return [SUNBEAM.dir[0] * 0.7, SUNBEAM.dir[2] * 0.7];
   const lg = R.parts.lampGroup;
   if (!lg) return [0, 0];
   const lp = lg.getWorldPosition(R.lampW || (R.lampW = new R.T.Vector3()));
@@ -1819,11 +1865,26 @@ function moveBlobs(deskView) {
   // ドラゴン（クッションの上）。骨つきの形は箱の位置がずれるので、体の原点の位置で置く
   const dm = L.dyn[list.length], D = R.parts.dragon;
   dm.visible = Boolean(deskView && D && D.at === 'desk' && shownInWorld(D.group));
+  if (L.nest) L.nest.visible = false;
   if (dm.visible) {
     const p = D.group.getWorldPosition(R.tmpD || (R.tmpD = new T.Vector3()));
-    b.min.set(p.x - GROUND.dragon[0] / 2, p.y, p.z - GROUND.dragon[1] / 2);
-    b.max.set(p.x + GROUND.dragon[0] / 2, p.y, p.z + GROUND.dragon[1] / 2);
-    blobUnder(dm, b, p.y - 0.004, 1, GROUND.dragon[2]);
+    const home = dragonHome(), nested = p.y < home.y + 0.02 && Math.hypot(p.x - home.x, p.z - home.z) < 0.03;
+    const cg = R.parts.cushionGroup, key = nested ? [p.x.toFixed(3), p.z.toFixed(3), cg.children.length, cg.visible].join() : '';
+    if (nested && L.nestKey !== key) {
+      L.nestKey = key;
+      const w = GROUND.dragon[0] / 2, d = GROUND.dragon[1] / 2;
+      if (!L.nest) { L.nest = new T.Mesh(new T.BufferGeometry(), L.blobMat(GROUND.dragon[2])); L.nest.frustumCulled = false; R.scene.add(L.nest); }
+      L.nest.geometry.dispose();
+      L.nest.geometry = drapeOver([p.x - w, p.x + w, p.z - d, p.z + d], 14, [cg], 0.0015, (x, y, z, u, v) => [u, v]);
+    }
+    if (L.nest) L.nest.visible = nested;
+    dm.visible = !nested;
+    if (!nested) {
+      const h = Math.max(0, p.y - desk - DRAGON_MOVE.standY);   // 跳んでいるあいだは薄く
+      b.min.set(p.x - 0.085, desk, p.z - 0.07);
+      b.max.set(p.x + 0.085, desk, p.z + 0.07);
+      blobUnder(dm, b, desk, 1, GROUND.dragon[2] * Math.max(0.15, 1 - h / GROUND.fade));
+    }
   }
 }
 
@@ -1845,7 +1906,7 @@ function updateLook45(t) {
     const b = R.vrm ? R.vrm.humanoid.getNormalizedBoneNode(m.userData.bone) : (R.phRig ? R.phRig.bone(m.userData.bone) : null);
     if (!b || !deskView || R.charAt !== 'desk') { m.visible = false; return; }
     const p = b.getWorldPosition(R.tmpV || (R.tmpV = new T.Vector3()));
-    m.visible = p.y < desk + 0.2 && p.y > desk - 0.1;
+    m.visible = p.y < desk + 0.2 && p.y > desk - 0.1 && overDesk(p.x, p.z);   // v54：机の外（体の前）には出さない
     if (m.visible) { m.position.set(p.x, desk + 0.003, p.z); m.material.opacity = 0.55 * (1 - Math.max(0, p.y - desk) / 0.2); }
   });
 }
@@ -3105,12 +3166,14 @@ function dragonBones(D, p) {
 // v49：ドラゴンのクッション（猫の丸いベッドと同じ考え）。丸くなったドラゴン（約 20×18 cm）がくぼみに収まる大きさにする。
 // 前の大きさ（外 25×21 cm・くぼみ 約 8 cm）では、ドラゴンがふちに乗り上げていた。取り込んだ .glb も縦横高さを同じ倍率で（形は変えない）。
 // nest：ドラゴンの置き場所（体の原点）の高さ。くぼみの底（机から 約 6 cm）に、ドラゴンの重さで 1 cm 沈む
-const CUSHION_FIT = { scale: 1.3, nest: 0.075 };
+// v54：クッションの底は丸いので、机に sink だけ沈めて置く（ふちの下にすき間が見えて浮いていた）。
+// nest はくぼみの底を測り直した高さ（底は机から 4.5 cm）。前の 0.075 は底から 約 1.8 cm 浮いていた
+const CUSHION_FIT = { scale: 1.3, nest: 0.046, sink: 0.012 };
 function buildCushion() {
   const T = R.T;
   const g = new T.Group();
   const [x, z] = charLocal(place().cushion[0], place().cushion[2]);
-  g.position.set(x, LAYOUT.deskTop, z);
+  g.position.set(x, LAYOUT.deskTop - CUSHION_FIT.sink, z);
   g.scale.setScalar(CUSHION_FIT.scale);
   const body = mesh(new T.CylinderGeometry(0.1, 0.11, 0.045, 28), std(COLORS.cushion, { roughness: 0.95 }), 0, 0.03, 0);
   body.scale.set(1, 1, 0.82);
