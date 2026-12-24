@@ -89,7 +89,9 @@ const LAYOUT = {
   cushion: [-0.43, 0, 0.55],     // v45.3：キーボードの右横（窓ぎわの長い板の上。本人「キーボードの横らへん」）。v45.2 まで [-0.62, 0, -0.06]。 ドラゴンのクッション（キャラの右うしろ・窓ぎわの机）。v45：[-0.735, 0, -0.104] では右手が 15cm 届かなかった
   goggles: [-0.55, 0, 0.14],     // ゴーグル（窓ぎわの机。v45：空き時間にいじるので右手が届く所へ。v44 までは [-1.12, 0, -0.418] の奥）
   // v45：丸みのあるゆったりした椅子（ワールドの位置・向き・大きさ）。キャラの前の細い机に正対
-  chair: { pos: [0.24, -0.317], yawDeg: -(51 + VIEW45.roomDeg), scale: 0.8 }
+  // v54：体の中心の軸と椅子の中心の軸をそろえた。置き場所は「キャラの真後ろへ back（m）」だけで決め、向きは体と同じ（charYaw）。
+  // 前（pos [0.24, -0.317]・51°）は体の左へ 9 cm ずれていて、椅子の横にいるように見えた
+  chair: { back: 0.2, scale: 0.8 }
 };
 
 // v44：机の上の小物の置き場所を、縦画面と横画面で別に持つ（キャラから見た位置。画面を回すとその場で置き直す）。
@@ -418,7 +420,7 @@ const MODEL_SLOTS = {
   goggles: { label: 'ゴーグル', floor: () => LAYOUT.deskTop, group: () => R.parts.gogglesGroup },
   // v45：椅子は丸みのある形（chair_round.glb）、机はL字（desk_l.glb）に変えた。前の chair.glb・desk.glb は形が合わないので使わない。
   // 窓枠は縦の桟に作り直し、壁掛け時計はなくしたので、window.glb・clock.glb も使わない
-  chair_round: { label: '椅子', at: 'origin', group: () => R.parts.chairGroup },
+  chair_round: { label: '椅子', at: 'origin', group: () => R.parts.chairGroup, on: chairGlbOn },
   desk_l: { label: '机（L字）', at: 'origin', group: () => R.parts.deskGroup },
   lamp: { label: '机のランプ', at: 'origin', group: () => R.parts.lampGroup, on: (s) => lampGlbOn(s, 'lamp', R.parts, ['lampStone', 'lampGlass', 'lampRune']) },
   // 小さいランプの .glb は 0.72 倍で作ってある。仮の小さいランプのまとまりも 0.72 倍なので、そのぶん戻す
@@ -678,9 +680,11 @@ function glbSurfaces(root) {
       const S = GLB_SURFACE.find((x) => x.re.test(nm));
       if (!S) return;
       m.userData.surface = true;
-      if (/chair_cloth/.test(nm) && m.color) m.color.setHex(CHAIR_COLOR);   // v53
+      const chair = /chair_cloth/.test(nm);
+      if (chair && m.color) m.color.setHex(CHAIR_COLOR);   // v53
       if (m.parametricRimColorFactor) m.parametricRimColorFactor.setRGB(S.rim[0], S.rim[1], S.rim[2]);
-      m.parametricRimFresnelPowerFactor = S.power;
+      if (chair && m.parametricRimColorFactor) m.parametricRimColorFactor.setRGB(0.12, 0.095, 0.065);   // v54：布のふちのわずかな照り
+      m.parametricRimFresnelPowerFactor = chair ? 3 : S.power;
       m.parametricRimLiftFactor = S.lift;
       m.rimLightingMixFactor = S.mix;
       if (m.shadeColorFactor && m.color) m.shadeColorFactor.copy(m.color).multiplyScalar(S.shade);
@@ -1206,7 +1210,37 @@ function buildDesk() {
 // 布の色だけを変える（.glb の chair_cloth も同じ色に）。窓の光で椅子の手前は影になる
 // v53：部屋の配色を 60-30-10 に。60＝木の茶と暗い壁・30＝青（服・窓の外）・10＝赤（クッションと毛布）と真鍮。
 // 前は椅子の赤が画面の約 3 割で、青より多く目を取っていた。椅子は木と同じ仲間のこげ茶にする
-const CHAIR_COLOR = 0x3e322c;
+// v54：明るい壁の前で暗い塊に見えたので、同じ茶のまま明るく（前は 0x3e322c）。ふちに布のわずかな照り
+const CHAIR_COLOR = 0x68523f;
+const CHAIR_TRIM = 0x3a2618;   // ふちのパイピングと縫い目
+// v54：背もたれと頭のクッションの大きさ（もとの形に対する倍率と位置）。前の面（背中が当たる所）は動かさず、後ろだけ薄くする
+const CHAIR_FIT = {
+  back: { scale: [0.84, 0.78, 0.7], at: [0, 0.9, -0.13] },
+  head: { scale: [0.85, 0.75, 0.75], at: [0, 1.2, -0.085] }
+};
+// ふちのパイピング（細い管）と、その内側の縫い目（点線）。球（半径1）の面の上に作り、部品の大きさに合わせて伸ばす
+function chairTrim(rx, ry, rz) {
+  const T = R.T, g = new T.Group();
+  g.name = 'chair_trim';
+  const mat = std(CHAIR_TRIM, { roughness: 0.75 });
+  g.add(new T.Mesh(new T.TorusGeometry(1.0, 0.014, 6, 64), mat));
+  const z = 0.45, r = Math.sqrt(1 - z * z) * 1.012, pts = [], n = 84;
+  for (let i = 0; i < n; i++) {
+    [i, i + 0.55].forEach((k) => { const a = k / n * Math.PI * 2; pts.push(new T.Vector3(Math.cos(a) * r, Math.sin(a) * r, z * 1.012)); });
+  }
+  g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: CHAIR_TRIM, transparent: true, opacity: 0.8 })));
+  g.scale.set(rx, ry, rz);
+  return g;
+}
+function fitChairPart(o, F) {
+  o.scale.multiply(new R.T.Vector3(F.scale[0], F.scale[1], F.scale[2]));
+  o.position.set(F.at[0], F.at[1], F.at[2]);
+}
+function chairGlbOn(s) {
+  const back = s.getObjectByName('chair_back'), head = s.getObjectByName('chair_head');
+  if (back) { fitChairPart(back, CHAIR_FIT.back); back.add(chairTrim(0.38, 0.54, 0.17)); }
+  if (head) { fitChairPart(head, CHAIR_FIT.head); head.add(chairTrim(0.2, 0.1, 0.09)); }
+}
 function buildChair() {
   const T = R.T;
   const C = LAYOUT.chair;
@@ -1218,18 +1252,22 @@ function buildChair() {
     s.scale.set(rx, ry, rz);
     if (rotX) s.rotation.x = rotX;
     g.add(s);
+    return s;
   };
   blob(0.34, 0.1, 0.32, 0, 0.47, 0.1);                 // 座面（ふっくら）
-  blob(0.38, 0.54, 0.17, 0, 0.98, -0.18, -0.18);       // 背もたれ（高くて丸い）
-  blob(0.2, 0.1, 0.09, 0, 1.38, -0.1, -0.18);          // 頭のクッション
+  const back = blob(0.38, 0.54, 0.17, 0, 0.98, -0.18, -0.18);   // 背もたれ（丸い）
+  const head = blob(0.2, 0.1, 0.09, 0, 1.38, -0.1, -0.18);      // 頭のクッション
+  fitChairPart(back, CHAIR_FIT.back); back.add(chairTrim(1, 1, 1));
+  fitChairPart(head, CHAIR_FIT.head); head.add(chairTrim(1, 1, 1));
   [-1, 1].forEach((sx) => {
     blob(0.07, 0.07, 0.26, sx * 0.33, 0.66, 0.05);     // ひじかけ
     blob(0.06, 0.12, 0.06, sx * 0.33, 0.55, 0.05);
   });
   g.add(mesh(new T.CylinderGeometry(0.03, 0.03, 0.34, 16), dark, 0, 0.22, 0.08));
   g.add(mesh(new T.CylinderGeometry(0.28, 0.3, 0.04, 32), dark, 0, 0.04, 0.08));
-  g.position.set(C.pos[0], 0, C.pos[1]);
-  g.rotation.y = C.yawDeg * Math.PI / 180;
+  const at = charLocal(0, -C.back);
+  g.position.set(at[0], 0, at[1]);
+  g.rotation.y = LAYOUT.charYaw;
   g.scale.setScalar(C.scale);
   R.scene.add(g);
   R.parts.chairGroup = g;
