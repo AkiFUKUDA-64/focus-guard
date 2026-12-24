@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v54';
+const BUILD = 'v55';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -692,11 +692,39 @@ function glbSurfaces(root) {
   });
 }
 
+// v55：毛布の「人がいない形」。体の上に布を落とした形しかなく、誰もいないのに人の形にふくらんでいた。
+// マットレスの上の部分だけを、しわを少し残してつぶした形（flat）を、眠る形からの差として足す。横に垂れた部分はそのまま
+const BLANKET_FLAT = { y: 0.605, keep: 0.14, rate: 2 };   // つぶす高さ（床から m）・ふくらみを残す割合・形が変わる速さ（1/秒）
+function addFlatShape(scene) {
+  const T = R.T;
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.morphTargetDictionary || o.morphTargetDictionary.flat !== undefined) return;
+    const g = o.geometry, MA = g.morphAttributes, pos = g.attributes.position, nor = g.attributes.normal;
+    if (!g.morphTargetsRelative || !MA.position) return;
+    const F = BLANKET_FLAT, dp = new Float32Array(pos.count * 3), dn = new Float32Array(pos.count * 3), n = new T.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y <= F.y) continue;
+      dp[i * 3 + 1] = (y - F.y) * (F.keep - 1);
+      if (!nor) continue;
+      n.set(nor.getX(i), nor.getY(i) / F.keep, nor.getZ(i)).normalize();   // つぶれたぶん、面は上を向く
+      dn[i * 3] = n.x - nor.getX(i); dn[i * 3 + 1] = n.y - nor.getY(i); dn[i * 3 + 2] = n.z - nor.getZ(i);
+    }
+    const was = o.morphTargetDictionary, name = Object.keys(was);
+    MA.position = MA.position.concat([new T.Float32BufferAttribute(dp, 3)]);
+    if (MA.normal) MA.normal = MA.normal.concat([new T.Float32BufferAttribute(dn, 3)]);
+    o.morphTargetDictionary = Object.assign({}, was, { flat: name.length });
+    o.morphTargetInfluences = o.morphTargetInfluences.concat([0]);
+  });
+}
+
 // v44：寝間着ごとの毛布（.glb）。入れたら場面に置き、どれを見せるかは毎コマ fitBlanketGlb で決める
 function blanketGlbOn(id, scene) {
   R.blankets = R.blankets || {};
   if (R.blankets[id]) blanketGlbOff(id);
   scene.visible = false;
+  addFlatShape(scene);
   R.scene.add(scene);
   R.blankets[id] = scene;
 }
@@ -709,7 +737,7 @@ function blanketGlbOff(id) {
 }
 // いまの寝間着（読んでいる寝間着の .vrm → 今晩の寝間着 → 前に見せた毛布）の毛布を出し、仮の掛け布団を隠す。
 // 毛布の .glb がその寝間着の分だけないときは、ほかの寝間着の毛布を使う（どれもなければ仮の掛け布団のまま）
-function fitBlanketGlb() {
+function fitBlanketGlb(dt) {
   const P = R.parts.bedding;
   const bl = R.blankets || {};
   const ids = Object.keys(bl);
@@ -723,7 +751,13 @@ function fitBlanketGlb() {
   R.blanketId = id || R.blanketId || null;
   ids.forEach((k) => { bl[k].visible = k === id; });
   const ph = !id;
-  [P.base, P.drape, P.torso, P.legs].forEach((m) => { if (m) m.visible = ph; });
+  [P.base, P.drape].forEach((m) => { if (m) m.visible = ph; });
+  // v55：人がいないときは平らに（仮の掛け布団は、体と脚のふくらみを出さない）
+  const inBed = R.charAt === 'bed';
+  [P.torso, P.legs].forEach((m) => { if (m) m.visible = ph && inBed; });
+  const flatTo = inBed ? 0 : 1;
+  R.blanketFlat = R.blanketFlat == null ? flatTo : R.blanketFlat + (flatTo - R.blanketFlat) * Math.min(1, (dt || 0) * BLANKET_FLAT.rate);
+  if (Math.abs(flatTo - R.blanketFlat) < 0.005) R.blanketFlat = flatTo;
   if (!id) return;
   // 眠る形（0）〜読書の形（1）。起きるときは読書の形のまま（上半身はその上へ起きる）
   const th = R.charAt === 'bed' ? R.bedRecline : BED.recline.sleep;
@@ -731,7 +765,9 @@ function fitBlanketGlb() {
   bl[id].traverse((o) => {
     if (!o.morphTargetDictionary || !o.morphTargetInfluences) return;
     const i = o.morphTargetDictionary.read;
-    if (i !== undefined) o.morphTargetInfluences[i] = w;
+    if (i !== undefined) o.morphTargetInfluences[i] = w * (1 - R.blanketFlat);
+    const f = o.morphTargetDictionary.flat;
+    if (f !== undefined) o.morphTargetInfluences[f] = R.blanketFlat;
   });
 }
 
@@ -1443,7 +1479,7 @@ function fitBedding(dt) {
     const [dx, dy] = at(B.dragonAlong, B.frontDepth + B.blanketThick);
     D.group.position.set(dx, Math.max(dy, B.legTop) - 0.005, B.hips[2] + 0.05);
   }
-  fitBlanketGlb();
+  fitBlanketGlb(dt);
 }
 
 // ヘッドボードの上の小さな壁棚（浮かぶ結晶のパズル・小さな真鍮の計器・観葉植物）
@@ -1771,7 +1807,7 @@ function sunUv(x, y, z) {
 function bedBeam() {
   const L = R.parts.look, B = R.parts.bedding;
   const bl = R.blankets && R.blanketId && R.blankets[R.blanketId];
-  const key = [R.blanketId || '-', Boolean(bl), Boolean(R.models && R.models.bed)].join();
+  const key = [R.blanketId || '-', Boolean(bl), Boolean(R.models && R.models.bed), Math.round((R.blanketFlat || 0) * 4)].join();
   if (L.bedKey === key) return;
   L.bedKey = key;
   if (!L.bed) { L.bed = new R.T.Mesh(new R.T.BufferGeometry(), L.beamMat); L.bed.renderOrder = -1; L.patch.add(L.bed); }
@@ -3619,6 +3655,35 @@ async function syncOutfit(force, changedKey) {
   return loadVrm(key);
 }
 
+// v55：服の絵の「うすい線」が穴になるのを防ぐ。服06（ルーン編みの大きなニット）は編み目の線が半透明（約 2〜35%）で描いてあり、
+// 切り抜き（半分より薄い所は描かない）で線がぜんぶ穴になって、下の色が見えていた。色は絵に残っているので、切り抜く境目を下げて線も描く。
+// 絵を調べて、同じ薄さが広く並ぶ（平らな半透明の線）ときだけ。なめらかに薄れる絵（わざと透かした服）や髪・顔は変えない
+const THIN_LINES = { from: 3, share: 0.02, flat: 0.5, cut: 0.01 };
+function keepThinLines(vrm) {
+  const seen = new Map();
+  vrm.scene.traverse((o) => {
+    (o.material ? [].concat(o.material) : []).forEach((m) => {
+      if (!m || !m.isMToonMaterial || !(m.alphaTest > 0) || !/CLOTH/.test(m.name || '') || !m.map || !m.map.image) return;
+      if (!seen.has(m.map)) {
+        let thin = false;
+        try {
+          const n = 512, c = document.createElement('canvas');
+          c.width = c.height = n;
+          const g = c.getContext('2d', { willReadFrequently: true });
+          g.imageSmoothingEnabled = false;
+          g.drawImage(m.map.image, 0, 0, n, n);
+          const px = g.getImageData(0, 0, n, n).data, h = new Uint32Array(128);
+          let mid = 0;
+          for (let i = 3; i < px.length; i += 4) if (px[i] >= THIN_LINES.from && px[i] < 128) { h[px[i]]++; mid++; }
+          const top = Array.from(h).sort((a, b) => b - a).slice(0, 4).reduce((s, v) => s + v, 0);
+          thin = mid / (n * n) > THIN_LINES.share && top / mid > THIN_LINES.flat;
+        } catch (e) {}
+        seen.set(m.map, thin);
+      }
+      if (seen.get(m.map)) m.alphaTest = THIN_LINES.cut;
+    });
+  });
+}
 async function loadVrm(key) {
   key = key || VRM_KEY;
   const job = (async () => {
@@ -3643,6 +3708,7 @@ async function loadVrm(key) {
     if (V.VRMUtils.combineSkeletons) V.VRMUtils.combineSkeletons(gltf.scene);
     V.VRMUtils.rotateVRM0(vrm);
     vrm.scene.traverse((o) => { o.frustumCulled = false; });
+    keepThinLines(vrm);   // v55
     const first = !R.vrm;   // v43：何も出ていない所に出すときだけ、ふわっと出す（着替えのときは今まで通り）
     dropVrm();
     poseVrm(vrm);
