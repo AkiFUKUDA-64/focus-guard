@@ -11,7 +11,7 @@ const BUILD = 'v54';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
-  wall: 0x3a322e,        // 暗めの壁（木の板っぽい焦げ茶）
+  wall: 0xdcc9a8,        // v54：明るいクリームの壁（前は焦げ茶 0x3a322e。光を足しても黒いままだった）。時間帯の暗さは LIGHT45 の wall・wallE
   wallTrim: 0x2a221e,
   wood: 0x6b4a32,        // 机
   woodDark: 0x4a3222,
@@ -209,14 +209,16 @@ const LIFT = {
 const LIGHT45 = {
   // v50：色温度（指示文 8節 時間生物学＋照明）。朝〜昼は 4000〜5000K（朝 約4000K＝[1, 0.9, 0.78]・昼 約5000K＝[1, 0.95, 0.89]。前は朝 約3500K・昼 約6000K）、
   //   夕方は暖色、22時より後は窓の光をほぼ落としてランプだけ（late）。時間帯が変わるときは LIGHT_FADE 秒かけて混ぜる（二つの明るさをぱっと切り替えない）
-  morning: { sun: [1, 0.9, 0.78], sunI: 2.4, sunY: 1.4, sky: [0.95, 0.92, 1.0], bounce: [0.72, 0.6, 0.72], ambI: 1.2, fillI: 0.35, lampI: 0, rim: [1, 0.8, 0.62], exp: 1.08, lift: [24, 19, 28], tint: [1.05, 0.96, 0.86], tintK: 0.12, bloom: 0.4, patch: 0.6, winK: 5200, winI: 1.7 },
-  day:     { sun: [1, 0.95, 0.89], sunI: 2.8, sunY: 3.2, sky: [0.82, 0.9, 1.0], bounce: [0.5, 0.52, 0.8], ambI: 1.3, fillI: 0.4, lampI: 0, rim: [0.85, 0.95, 1.0], exp: 1.08, lift: [20, 22, 43], tint: [1, 1, 1], tintK: 0, bloom: 0.35, patch: 1, winK: 6500, winI: 1.8 },
+  morning: { sun: [1, 0.9, 0.78], sunI: 2.4, sunY: 1.4, sky: [0.95, 0.92, 1.0], bounce: [0.72, 0.6, 0.72], ambI: 1.55, fillI: 0.45, wall: [1, 0.96, 0.9], wallE: 0.26, wallC: [1, 0.86, 0.68], lampI: 0, rim: [1, 0.8, 0.62], exp: 1.08, lift: [24, 19, 28], tint: [1.05, 0.96, 0.86], tintK: 0.12, bloom: 0.4, patch: 0.6, winK: 5200, winI: 1.7 },
+  day:     { sun: [1, 0.95, 0.89], sunI: 2.8, sunY: 3.2, sky: [0.82, 0.9, 1.0], bounce: [0.5, 0.52, 0.8], ambI: 1.7, fillI: 0.5, wall: [1, 1, 1], wallE: 0.3, wallC: [1, 0.93, 0.82], lampI: 0, rim: [0.85, 0.95, 1.0], exp: 1.08, lift: [20, 22, 43], tint: [1, 1, 1], tintK: 0, bloom: 0.35, patch: 1, winK: 6500, winI: 1.8 },
+  // v54：wall＝壁の色に掛ける明るさ（夜はランプだけの暗さのまま）・wallE／wallC＝窓から入って床や机で跳ね返り、壁を照らし返す光の強さと色
+  //   （影の計算をせず、壁の材質の発光で表す）。朝・昼は空の光 ambI も上げた（朝 1.2→1.55・昼 1.3→1.7。壁の色と合わせて「スタジオの黒」をなくす）
   // v45：夕方は見本に寄せて、窓からの光（sunI 2.6→3.3）・部屋の明るさ（ambI 1.0→1.2・exp 1.04→1.12）・にじみ（bloom 0.45→0.6）を上げた
-  evening: { sun: [1, 0.52, 0.32], sunI: 3.3, sunY: 1.2, sky: [0.95, 0.55, 0.5], bounce: [0.75, 0.4, 0.45], ambI: 1.2, fillI: 0.35, lampI: 1.0, rim: [1, 0.55, 0.35], exp: 1.12, lift: [30, 11, 24], tint: [1.12, 0.72, 0.62], tintK: 0.175, bloom: 0.6, patch: 0, winK: 5000, winI: 0.9 },
-  rain:    { sun: [0.7, 0.78, 0.9], sunI: 0.9, sunY: 3.0, sky: [0.72, 0.78, 0.88], bounce: [0.45, 0.5, 0.62], ambI: 1.15, fillI: 0.3, lampI: 0.9, rim: [0.7, 0.8, 0.95], exp: 1.0, lift: [18, 20, 29], tint: [0.88, 0.93, 1.02], tintK: 0.15, bloom: 0.2, patch: 0, winK: 6800, winI: 1.3 },
-  night:   { sun: [0.5, 0.6, 1.0], sunI: 0.7, sunY: 2.4, sky: [0.38, 0.45, 0.8], bounce: [0.28, 0.28, 0.55], ambI: 0.9, fillI: 0.15, lampI: 1.4, rim: [0.55, 0.7, 1.0], exp: 1.0, lift: [11, 13, 31], tint: [0.62, 0.72, 1.08], tintK: 0.2, bloom: 0.2, patch: 0, winK: 8000, winI: 0.3 },
+  evening: { sun: [1, 0.52, 0.32], sunI: 3.3, sunY: 1.2, sky: [0.95, 0.55, 0.5], bounce: [0.75, 0.4, 0.45], ambI: 1.2, fillI: 0.35, wall: [0.55, 0.47, 0.42], wallE: 0.07, wallC: [1, 0.55, 0.32], lampI: 1.0, rim: [1, 0.55, 0.35], exp: 1.12, lift: [30, 11, 24], tint: [1.12, 0.72, 0.62], tintK: 0.175, bloom: 0.6, patch: 0, winK: 5000, winI: 0.9 },
+  rain:    { sun: [0.7, 0.78, 0.9], sunI: 0.9, sunY: 3.0, sky: [0.72, 0.78, 0.88], bounce: [0.45, 0.5, 0.62], ambI: 1.35, fillI: 0.35, wall: [0.85, 0.87, 0.9], wallE: 0.14, wallC: [0.86, 0.92, 1], lampI: 0.9, rim: [0.7, 0.8, 0.95], exp: 1.0, lift: [18, 20, 29], tint: [0.88, 0.93, 1.02], tintK: 0.15, bloom: 0.2, patch: 0, winK: 6800, winI: 1.3 },
+  night:   { sun: [0.5, 0.6, 1.0], sunI: 0.7, sunY: 2.4, sky: [0.38, 0.45, 0.8], bounce: [0.28, 0.28, 0.55], ambI: 0.9, fillI: 0.15, wall: [0.24, 0.21, 0.19], wallE: 0, wallC: [0.4, 0.45, 0.8], lampI: 1.4, rim: [0.55, 0.7, 1.0], exp: 1.0, lift: [11, 13, 31], tint: [0.62, 0.72, 1.08], tintK: 0.2, bloom: 0.2, patch: 0, winK: 8000, winI: 0.3 },
   // v50：22時より後（5時まで）。月の光と空の光を落とし、ランプを少し強く（部屋の明かりはランプだけ）
-  late:    { sun: [0.45, 0.55, 0.95], sunI: 0.35, sunY: 2.4, sky: [0.34, 0.38, 0.66], bounce: [0.3, 0.24, 0.4], ambI: 0.6, fillI: 0.06, lampI: 1.6, rim: [0.85, 0.62, 0.5], exp: 0.97, lift: [12, 9, 20], tint: [0.8, 0.7, 0.92], tintK: 0.2, bloom: 0.15, patch: 0, winK: 8000, winI: 0.1 }
+  late:    { sun: [0.45, 0.55, 0.95], sunI: 0.35, sunY: 2.4, sky: [0.34, 0.38, 0.66], bounce: [0.3, 0.24, 0.4], ambI: 0.6, fillI: 0.06, wall: [0.18, 0.15, 0.13], wallE: 0, wallC: [0.4, 0.45, 0.8], lampI: 1.6, rim: [0.85, 0.62, 0.5], exp: 0.97, lift: [12, 9, 20], tint: [0.8, 0.7, 0.92], tintK: 0.2, bloom: 0.15, patch: 0, winK: 8000, winI: 0.1 }
 };
 const LIGHT_FADE = 120;   // v50：時間帯の光を混ぜる秒（v52：確認用・天気の切り替えのときだけ）
 // v52：本人「朝8時でも室内が夜のように暗く、窓の外だけ明るい」。調べた結果：窓からの光は窓の向こうから差す平行な光（sun）だけで、
@@ -1050,6 +1052,15 @@ function applyLift() {
   // v45：おやすみのあと（k が 0）は、空の光を 6 割に落とす
   R.parts.amb.intensity = P.ambI * (0.6 + 0.4 * k);
   R.parts.fill.intensity = P.fillI + k * LIFT.fill * 0.6;
+  // v54：壁の色と照り返し。おやすみのあと（k が 0）は 4 割に落とす
+  const wm = R.parts.wallMat;
+  if (wm && P.wall) {
+    wm.color.set(COLORS.wall);
+    wm.color.r *= P.wall[0]; wm.color.g *= P.wall[1]; wm.color.b *= P.wall[2];
+    wm.emissive.set(COLORS.wall);
+    wm.emissive.r *= P.wallC[0]; wm.emissive.g *= P.wallC[1]; wm.emissive.b *= P.wallC[2];
+    wm.emissiveIntensity = P.wallE * (0.4 + 0.6 * k);
+  }
   const on = R.lampBase > 0 ? 1 : 0;
   R.parts.lampLight.intensity = on * Math.max(0, R.lampBase + k * LIFT.lamp);
   R.parts.lampLight.distance = 3.2 + k * LIFT.lampReach;
@@ -1092,6 +1103,7 @@ function buildRoom() {
   // 壁と窓
   const L = LAYOUT;
   const wallMat = std(COLORS.wall, { roughness: 0.9 });
+  R.parts.wallMat = wallMat;   // v54：時間帯で明るさを変える（applyLift）
   const w = L.window;
   const wallW = 10, wallH = 5;   // v37：右（ベッドの側）まで伸ばした
   const wz = L.wallZ;
@@ -1115,7 +1127,7 @@ function buildRoom() {
   sc.add(outside);
   R.parts.outsidePlane = outside;   // v44：取り込んだ窓の絵があるときだけ使う（ないときは 3D の浮島と飛行船。buildOutside）
   // v45：窓枠は参考の絵と同じ暗い縦の桟（両はしの太い枠と、3つに分ける細い桟2本）と、下の細い枠
-  const frameMat = std(0x2a2630, { roughness: 0.7 });
+  const frameMat = std(0x54402f, { roughness: 0.7 });   // v54：木の茶（前はほぼ黒の 0x2a2630。明るい壁の中で黒い柱に見えないように）
   const win = new T.Group();
   win.position.set(w.x, w.y, wz);
   const wadd = (m) => { m.position.x -= w.x; m.position.y -= w.y; m.position.z -= wz; win.add(m); };
@@ -1126,8 +1138,8 @@ function buildRoom() {
   sc.add(win);
   R.parts.windowGroup = win;
 
-  // 床（暗い木）
-  const floor = mesh(new T.PlaneGeometry(12, 8), std(0x2a1c14, { roughness: 0.85 }), 0.5, 0, 1);
+  // 床（木。v54：明るい壁に合わせて一段明るく。前は 0x2a1c14）
+  const floor = mesh(new T.PlaneGeometry(12, 8), std(0x5e4330, { roughness: 0.85 }), 0.5, 0, 1);
   floor.rotation.x = -Math.PI / 2;
   sc.add(floor);
 
