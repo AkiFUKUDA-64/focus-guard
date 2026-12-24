@@ -2,7 +2,7 @@
 // 画面のファイルは ?v=54 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
 // 絵と音の素材はここに入れません（端末の IndexedDB にだけある）。
-const CACHE_NAME = 'focus-guard-shell-v54';
+const CACHE_NAME = 'focus-guard-shell-v55';
 const SHELL_ASSETS = [
   './',
   './index.html',
