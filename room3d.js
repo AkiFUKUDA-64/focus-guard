@@ -2276,8 +2276,8 @@ function buildOutside() {
     face.rotation.x = Math.PI / 2;
     g.add(face);
     g.add(mesh(new T.TorusGeometry(0.75, 0.09, 6, 24), lam(COLORS.brass, 0.35), 0, h - 1.4, bw / 2 + 0.1));
-    const hand = (len, a) => { const m = mesh(new T.BoxGeometry(0.07, len, 0.04), lam(0x2a2018, 0.35), 0, 0, 0); m.geometry.translate(0, len / 2, 0); m.rotation.z = a; m.position.set(0, h - 1.4, bw / 2 + 0.16); g.add(m); };
-    hand(0.55, -0.6); hand(0.4, 1.9);
+    const hand = (len, a) => { const m = mesh(new T.BoxGeometry(0.07, len, 0.04), lam(0x2a2018, 0.35), 0, 0, 0); m.geometry.translate(0, len / 2, 0); m.rotation.z = a; m.position.set(0, h - 1.4, bw / 2 + 0.16); g.add(m); return m; };
+    O.clock = { min: hand(0.55, -0.6), hour: hand(0.4, 1.9), at: -1 };   // v54：針はいまの時刻（animateOutside）
     g.add(mesh(new T.ConeGeometry(bw * 0.85, 2.6, 4), lam(0x56697a, 0.35), 0, h + 1.3, 0).rotateY(Math.PI / 4));
     const lampTop = mesh(new T.SphereGeometry(0.18, 10, 8), new T.MeshBasicMaterial({ color: COLORS.cyan }), 0, h + 2.75, 0);
     g.add(lampTop);
@@ -2427,6 +2427,11 @@ function animateOutside(t, dt, wt) {
   if (painted) return;
   const key = R.tod + '|' + wt;
   if (key !== O.key) { O.key = key; outsideShade(R.tod, wt); }
+  // v54：時計塔の針（1分ごと）
+  if (O.clock) {
+    const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
+    if (m !== O.clock.at) { O.clock.at = m; O.clock.min.rotation.z = -(m % 60) / 60 * Math.PI * 2; O.clock.hour.rotation.z = -(m % 720) / 720 * Math.PI * 2; }
+  }
   // 飛行船
   const P = O.shipPath;
   const u = ((t / P.sec + 0.6) % 1 + 1) % 1;   // 開いてすぐ窓の中ほどを通るように

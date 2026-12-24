@@ -1311,6 +1311,18 @@ export function createMotion(env) {
   cupLeft.visible = false;
   frame.add(cupLeft);
   M.props.cupLeft = cupLeft;
+  // v54：湯気（飲んでいるカップと、置いてすぐのカップ。うすい3つの丸が昇って消える）
+  const steamTex = canvasTex(64, 64, (g) => {
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  });
+  M.steam = [0, 1, 2].map((i) => {
+    const s = new T.Sprite(new T.SpriteMaterial({ map: steamTex, transparent: true, opacity: 0, depthWrite: false }));
+    s.visible = false; s.userData.ph = i / 3;
+    frame.add(s);
+    return s;
+  });
   const cloth = mesh(new T.PlaneGeometry(FOLD.w, FOLD.d), std(0x9fb8d6, { roughness: 0.95, side: T.DoubleSide }), FOLD.cloth[0], LAYOUT.deskTop + 0.006, FOLD.cloth[1]);   // v50：机の上へ（前は手前の端から半分はみ出していた）
   cloth.rotation.x = -Math.PI / 2;
   cloth.visible = false;
@@ -2146,6 +2158,16 @@ export function createMotion(env) {
     M.props.cupLeft.visible = !M.props.mug.visible && atDesk && M.cupUntil != null && t < M.cupUntil;
     // v47：カップは両手の手のひらのあいだに、まっすぐ立てる（飲むときだけ口の方へ傾ける）。手の骨には付けない
     if (M.props.mug.visible) placeMug();
+    // v54：湯気
+    const hot = M.props.mug.visible ? M.props.mug : M.props.cupLeft.visible && M.cupUntil - t > (CUP_LEFT.min - 4) * 60 ? M.props.cupLeft : null;
+    M.steam.forEach((s) => {
+      s.visible = Boolean(hot);
+      if (!hot) return;
+      const u = (t / 3.6 + s.userData.ph) % 1;
+      s.position.set(hot.position.x + Math.sin(t * 0.7 + s.userData.ph * 9) * 0.006 * u, hot.position.y + 0.045 + u * 0.09, hot.position.z);
+      s.scale.set(0.025 + u * 0.025, 0.04 + u * 0.04, 1);
+      s.material.opacity = 0.22 * Math.sin(u * Math.PI);
+    });
     M.props.cloth.visible = life === 'fold' && !startBusy && !doneBusy;
     if (M.props.cloth.visible) { const c = (t % FOLD.cycle) / FOLD.cycle, f = Math.sin(c * Math.PI); M.props.cloth.scale.set(1 - 0.45 * f, 1, 1); M.props.cloth.position.y = LAYOUT.deskTop + 0.006 + FOLD.lift * f * 0.7; }   // v50：手と一緒に少し持ち上がる
     M.props.write.group.visible = wantWrite;
