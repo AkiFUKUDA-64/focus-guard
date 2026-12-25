@@ -95,6 +95,9 @@ export const BIO = {
 //   tea 食事（お茶を飲む）・ready 朝の支度（窓を見る・ときどき伸び）・relax 入浴（もたれてくつろぐ）・fold 家事（たたむ）・view 移動・自由（景色を見る）
 export const LIFE_POSES = ['tea', 'ready', 'relax', 'fold', 'view'];
 export const IDLE_CYCLE = ['chin', 'penspin', 'pet', 'goggles'];
+// v56：ペン回し（本人「手の中で縦回転している」）。手の甲に垂直な軸で、ペンのまん中を親指の先にのせて1回転→指で受けて止まる、をくり返す。
+//   位置は持つ手の骨から見た値（指の向き・手の甲の上・親指の向き。メートル）。mid は羽根ペンの原点からまん中まで
+const PENSPIN = { cycle: 1.1, turn: 0.35, pivot: [0.075, 0.012, 0.03], mid: 0.055, rest: 0.35 };
 const FREE_ACTS = ['stretch', 'window', 'puzzle'].concat(IDLE_CYCLE);
 // 空き時間：この分数以下なら「伸び・窓」だけ。長いときは「伸び・窓・パズル」（パズルは選ばれやすく、長め）
 export const FREE_SHORT_MIN = 10;
@@ -1893,6 +1896,9 @@ export function createMotion(env) {
   function update(t, dt, d, ctx) {
     M.t = t;
     M.upd = (M.upd || 0) + 1;   // v50：コマの数（ikFix）
+    // v56：開始の光の輪は、開始の動きの途中（はじいて右上に着くまで）だけ出す。
+    //   途中で完了・エラー・次の開始に入れ替わると、消す所（u 2.2）を通らず右上に残っていた（本人の写真。再起動まで消えない）
+    if (!(M.act && M.act.name === 'start' && M.act.u >= 1.0 && M.act.u < 2.2)) M.ring.mesh.visible = false;
     if (!M.rig) return;
     ctx = Object.assign({}, ctx, { ik: ik, ikFix: ikFix, body: bodyNow(), deskTop: LAYOUT.deskTop });   // v47・v50 ikFix
     if (d.phase === 'bedtime') { ctx.ikBody = ikBody; ctx.headBody = headBody(); }   // v51：ベッドで本を両手で持つ
@@ -2213,15 +2219,23 @@ export function createMotion(env) {
       else if (!showQuill && QH.parent === Q) Q.remove(QH);
     }
     if (spin) {
-      if (!Q.userData.baseRot) Q.userData.baseRot = Q.rotation.clone();
+      if (!Q.userData.baseRot) { Q.userData.baseRot = Q.rotation.clone(); Q.userData.basePos = Q.position.clone(); }
+      // v56：前は書く持ち方のまま羽根ペンの Z 軸（親指の向き）で回していて、手のひらを突き抜けて縦に回っていた。
+      //   いまは手の甲の面（持つ手の骨の Y 軸のまわり）で、親指の先を中心に回す。止まったときは指をまたぐ向き（骨の Z 方向から rest だけ指先へ）
       const u = M.act.u, live = u > 0.8 && u < ACTIONS.penspin - 0.8;
-      Q.userData.spin = (Q.userData.spin || 0) + (live ? dt * (9 + Math.sin(u * 1.7) * 3) : 0);
-      Q.rotation.copy(Q.userData.baseRot);
-      Q.rotateZ(Q.userData.spin);
+      const s = Q.userData.hand === 'rightHand' ? 1 : -1;   // 左手は指が +X
+      const c = live ? (u - 0.8) % PENSPIN.cycle : 0;
+      const ang = smooth01(Math.min(1, c / PENSPIN.turn)) * Math.PI * 2 * s;
+      const qBase = new T.Quaternion().setFromAxisAngle(tmpV.set(1, 0, 0), Math.PI / 2);   // ペンの軸（+Y）を骨の +Z へ
+      const qRest = new T.Quaternion().setFromAxisAngle(tmpV.set(0, 1, 0), -PENSPIN.rest * s);
+      const qSpin = new T.Quaternion().setFromAxisAngle(tmpV.set(0, 1, 0), ang);
+      Q.quaternion.copy(qSpin.multiply(qRest).multiply(qBase));
+      Q.position.set(-PENSPIN.pivot[0] * s, PENSPIN.pivot[1], PENSPIN.pivot[2]).sub(tmpV.set(0, PENSPIN.mid, 0).applyQuaternion(Q.quaternion));
     } else if (Q.userData.baseRot) {
       Q.rotation.copy(Q.userData.baseRot);
+      Q.position.copy(Q.userData.basePos);
       Q.userData.baseRot = null;
-      Q.userData.spin = 0;
+      Q.userData.basePos = null;
     }
     if (wantWrite) drawInk(M.progress);   // v43：進むほど羊皮紙の行が増える
 
@@ -2418,7 +2432,10 @@ export function createMotion(env) {
     const rh = wp(M.rig && M.rig.bone('rightHand'));
     const qp = wp(q);
     const near = (p) => (p && lh && rh ? (p.distanceTo(lh) < p.distanceTo(rh) ? 'left' : 'right') : null);
-    return { left: LEFT_HANDED, watch: w ? (w.userData.hand || parentName(w)) : null, quill: q ? (q.userData.hand || parentName(q)) : null, quillNear: near(qp), watchNear: near(wp(w)) };
+    // v56：ペン回しを確かめる用（羽根ペンの軸の向き・持つ手の甲の向き。どちらもワールド）
+    const dirOf = (o, x, y, z) => (o ? new T.Vector3(x, y, z).transformDirection(o.matrixWorld).toArray().map((v) => +v.toFixed(3)) : null);
+    const ph = q ? q.parent : null;
+    return { left: LEFT_HANDED, watch: w ? (w.userData.hand || parentName(w)) : null, quill: q ? (q.userData.hand || parentName(q)) : null, quillNear: near(qp), watchNear: near(wp(w)), quillAxis: q && q.visible ? dirOf(q, 0, 1, 0) : null, quillMid: q && q.visible ? q.localToWorld(new T.Vector3(0, 0.05, 0)).toArray().map((v) => +v.toFixed(3)) : null, handUp: ph ? dirOf(ph, 0, 1, 0) : null };
   }
   // ---------- v44：段階5の Blender の形（.glb）を仮の小物と入れ替える（room3d.js の applyModels から） ----------
   // scene が null なら仮の形に戻す。入れ替えられたら true
