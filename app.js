@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v55';
+  const APP_BUILD = 'v56';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -1534,17 +1534,49 @@
   }
 
   async function fetchLatestVersion() {
+    const t0 = Date.now();
+    let result = 'error';
     try {
       const r = await Promise.race([
         fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }),
         new Promise((res) => setTimeout(() => res(null), 6000))
       ]);
-      if (!r || !r.ok) return null;
+      if (!r) { result = 'timeout'; return null; }
+      if (!r.ok) { result = 'HTTP ' + r.status; return null; }
       const j = await r.json();
-      return (j && typeof j.v === 'string') ? j.v : null;
+      const v = (j && typeof j.v === 'string') ? j.v : null;
+      result = v || 'bad';
+      return v;
     } catch (e) {
       return null;
+    } finally {
+      noteUpdateDiag('check', { result: result, ms: Date.now() - t0, online: navigator.onLine !== false });
     }
+  }
+
+  // ---------- v56：学校の Wi-Fi などで更新が遅い件を、本人が設定の「音と画面の状態」で見られるように ----------
+  // 版の確かめ（version.json）と、切り替え（新しい画面を受け取って読み直すまで）にかかった時間を端末に残す
+  const UPDATE_DIAG_KEY = 'fg_update_diag';
+  function readUpdateDiag() {
+    try { return JSON.parse(localStorage.getItem(UPDATE_DIAG_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function noteUpdateDiag(kind, info) {
+    try {
+      const d = readUpdateDiag();
+      d[kind] = Object.assign({ at: Date.now() }, info);
+      localStorage.setItem(UPDATE_DIAG_KEY, JSON.stringify(d));
+    } catch (e) {}
+  }
+  function updateDiagText() {
+    const d = readUpdateDiag();
+    const ago = (at) => (at ? fmtDateTime(new Date(at).toISOString()) : '');
+    const sec = (ms) => (ms / 1000).toFixed(1) + '秒';
+    const parts = [];
+    if (d.check) parts.push('版の確かめ ' + ago(d.check.at) + '：' + d.check.result + '・' + sec(d.check.ms) + (d.check.online ? '' : '・電波なし'));
+    else parts.push('版の確かめ：まだ');
+    if (d.switch) parts.push('切り替え ' + ago(d.switch.at) + '：' + d.switch.from + '→' + d.switch.to + '・受け取り ' + d.switch.how + '・' + sec(d.switch.ms));
+    if (d.boot) parts.push('最後に開いたとき ' + ago(d.boot.at) + '：' + d.boot.v + '・画面が出るまで ' + sec(d.boot.ms));
+    return parts.join('\n');
   }
 
   function setUpdateStatus(text, kind) {
@@ -1631,6 +1663,13 @@
       }
       setUpdateStatus((latest !== APP_BUILD ? latest + ' に切り替えます…' : 'ファイルをそろえ直します…'), 'busy');
       try { sessionStorage.setItem(UPDATE_TARGET_KEY, latest); } catch (e) {}
+      // v56：新しい版があるときは、消して取り直さずに受け取る（自動の切り替えと同じ）。「入れ直す」は今まで通り取り直す
+      if (latest !== APP_BUILD) {
+        btn.textContent = '更新中…';
+        setUpdateStatus(latest + ' を受け取っています…（ネットが遅いと少しかかります）', 'busy');
+        await switchToVersion(latest);
+        return;
+      }
     } else {
       setUpdateStatus('画面のファイルを取り直しています…', 'busy');
     }
@@ -1665,12 +1704,44 @@
     $('update-bar').classList.add('hidden');
   }
 
-  function switchToVersion(latest) {
+  // v56：版の切り替えは、キャッシュを全部消して取り直すのをやめた（学校の Wi-Fi で「更新できない・とても遅い」件）。
+  //   前は Service Worker を外してキャッシュを全部消していたので、three.js など 約3.4MB を2回取り直し、声のモデルまで消えていた。
+  //   いまは新しい Service Worker に新しい版を受け取らせ（変わらない vendor/ は取り直さない）、受け取り終わってから読み直す
+  async function switchToVersion(latest) {
+    const t0 = Date.now();
     try {
       sessionStorage.setItem(UPDATE_FROM_KEY, APP_BUILD);
       sessionStorage.setItem(UPDATE_TARGET_KEY, latest);
     } catch (e) {}
-    return clearCachesAndReload();
+    if (latest) {
+      $('update-bar-text').textContent = latest + ' を受け取っています…';
+      $('update-bar').classList.remove('hidden');
+    }
+    const how = await receiveNewWorker();
+    noteUpdateDiag('switch', { from: APP_BUILD, to: latest || APP_BUILD, how: how, ms: Date.now() - t0 });
+    const url = new URL(window.location.href);
+    url.searchParams.set('_v', String(Date.now()));   // sw.js は _v のときだけ画面を待って取る（ふだんは4秒で入っている画面）
+    window.location.replace(url.toString());
+  }
+
+  // 新しい sw.js を取りに行き、入れ終わる（activated）まで待つ。'sw'＝受け取った・'same'＝sw.js が変わっていない（公開の直後など）・'none'＝Service Worker なし
+  async function receiveNewWorker() {
+    if (!('serviceWorker' in navigator)) return 'none';
+    let reg = null;
+    try { reg = await navigator.serviceWorker.getRegistration(); } catch (e) {}
+    if (!reg) return 'none';
+    const waitActive = (w) => new Promise((res) => {
+      if (!w) return res(false);
+      if (w.state === 'activated') return res(true);
+      const done = () => { if (w.state === 'activated' || w.state === 'redundant') res(w.state === 'activated'); };
+      w.addEventListener('statechange', done);
+      setTimeout(() => res(false), 90000);
+    });
+    try { await Promise.race([reg.update(), new Promise((res) => setTimeout(res, 20000))]); } catch (e) {}
+    const w = reg.installing || reg.waiting;
+    if (!w) return 'same';
+    if (reg.waiting) { try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {} }
+    return (await waitActive(w)) ? 'sw' : 'timeout';
   }
 
   async function checkForNewVersion(force) {
@@ -1721,7 +1792,8 @@
       }
       if ('caches' in window) {
         const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+        // v56：消すのは画面のファイルだけ。声のモデル（chibi-runtime・数十MB）と取っておいた声（fg-voice-v1）は残す
+        await Promise.all(keys.filter((k) => /^focus-guard-/.test(k)).map((k) => caches.delete(k)));
       }
     } catch (e) {}
 
@@ -3345,6 +3417,7 @@
     const lines = [];
     if (head) lines.push(head);
     lines.push('画面 ' + APP_BUILD);
+    lines.push(updateDiagText());   // v56：版の確かめと切り替えにかかった時間（学校の Wi-Fi で遅い件）
     const st = window.FGSound && window.FGSound.state ? window.FGSound.state() : null;
     if (st) {
       lines.push('音：設定 ' + (st.settings.on ? 'オン' : 'オフ') + '・音量 ' + Math.round(st.settings.vol * 100) + '%・使える ' + (st.unlocked ? 'はい' : 'まだ') + '・鳴らしてよい ' + (st.allowed ? 'はい' : 'いいえ'));
@@ -5416,7 +5489,7 @@
     renderMoodText();
     $('mood-modal').classList.remove('hidden');
     if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);
-    import('./mood3d.js?v=54').then((m) => {
+    import('./mood3d.js?v=56').then((m) => {
       if ($('mood-modal').classList.contains('hidden')) return;
       moodView.mod = m;
       if (m.open($('mood-3d'))) $('mood-modal').classList.add('has-3d');
@@ -5648,6 +5721,7 @@
     bindGlobalEvents();
     updateMenuModalFields();
     afterUpdateCheck();
+    noteUpdateDiag('boot', { v: APP_BUILD, ms: Math.round(performance.now()) });   // v56：開いてから画面のファイルがそろうまで
     // v35：新しい版を自分で確かめる（開いたとき・前面に戻ったとき）
     $('update-bar').addEventListener('click', () => switchToVersion($('update-bar').dataset.target || ''));
     document.addEventListener('visibilitychange', () => {
