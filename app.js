@@ -5,7 +5,7 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v56';
+  const APP_BUILD = 'v58';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -2955,6 +2955,8 @@
       // v49：作業の重さ（認知負荷。kind.js の load）。重いほど目が合う間隔を広げる（motion3d.js）
       if (phase === 'work' && window.FGKind && running[0]) { const K = window.FGKind.of(running[0]); if (K) d.load = K.load; }
     }
+    // v58：学習の種類（kind.js）。種類ごとの動きと小物（motion3d.js の STUDY_KIND。予習などは前のまま）
+    if (phase === 'work' && window.FGKind && running[0]) { const K = window.FGKind.of(running[0]); if (K && K.group === 'study') d.study = K.kind; }
     if (window.FGMemory && model.isToday) window.FGMemory.tick(moodCtx(phase, running, model));   // v46 段階3
     if (window.FGFinish && model.isToday) window.FGFinish.tick(moodCtx(phase, running, model));   // v46 段階4
     // v37：着替え（普段着はその日の1着。寝間着はベッドへ行った晩に1着使う。朝は前の晩の寝間着のまま）
@@ -5489,7 +5491,7 @@
     renderMoodText();
     $('mood-modal').classList.remove('hidden');
     if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);
-    import('./mood3d.js?v=56').then((m) => {
+    import('./mood3d.js?v=58').then((m) => {
       if ($('mood-modal').classList.contains('hidden')) return;
       moodView.mod = m;
       if (m.open($('mood-3d'))) $('mood-modal').classList.add('has-3d');

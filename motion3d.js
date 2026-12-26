@@ -65,7 +65,11 @@ export const ACTIONS = {
   breath: 3.6,    // 深呼吸（集中・ゆったりへ入ったとき）。吸う 1.3 秒・吐く 2.3 秒
   perk: 2.4,      // 背すじがのびて小さくうなずく（うれしいへ入ったとき）
   sigh: 3.2,      // 肩を落として小さくため息（心配へ入ったとき）
-  straighten: 2.6 // 姿勢を直す（疲れて背中が丸まったあと。悪い姿勢のままにしない）
+  straighten: 2.6, // 姿勢を直す（疲れて背中が丸まったあと。悪い姿勢のままにしない）
+  // v58：学習の種類ごとの動き
+  papers: 7,      // 課題：奥の資料の束を手に取って見て、戻す（書かない手）
+  pageturn: 3.2,  // 院試：厚い専門書のページをめくる（書かない手）
+  watch: 2.8      // バイト：腕の計器時計を見る（時計の手）
 };
 
 // ---------- v47：体の理屈の定数表（人。ドラゴンは room3d.js の DRAGON_BIO） ----------
@@ -830,16 +834,44 @@ function poseTea(t, ctx) {
   return p;
 }
 // 入浴（湯上がり）：背もたれに寄りかかって、手はひざの上
-function poseRelax(t) {
+// v58：前は腕の向きを決め打ちしていて、手が机の手前で浮いていた。寄りかかる形は RELAX（空き時間と同じ）、手は IK で太ももの上へ。
+//   首にタオル（M.props.towel）。ときどき書かない方の手でタオルの端を持って、横の髪を拭く（BATH.wipeEvery 秒ごと・BATH.wipeSec 秒）
+const BATH = { wipeEvery: 22, wipeSec: 6, wipeAt: 9, rub: 2.4 };
+function poseRelax(t, ctx) {
   const p = poseRest();
-  p.spine = [-0.14, 0, Math.sin(t * 0.4) * 0.02];
-  p.chest = [-0.06, 0, 0];
-  p.head = [-0.08 + Math.sin(t * 0.3) * 0.03, 0.08, 0.04];
-  p.L.up = V(0.18, -0.95, 0.2); p.L.low = V(-0.3, -0.35, 0.9);
-  p.R.up = V(-0.18, -0.95, 0.2); p.R.low = V(0.3, -0.35, 0.9);
-  p.curlL = 0.35; p.curlR = 0.35;
+  p.spine = [RELAX.spine, 0, Math.sin(t * 0.4) * 0.015];
+  p.chest = [RELAX.chest, 0, 0];
+  p.neck = [RELAX.neck, 0, 0];
+  p.head = [RELAX.head - 0.06 + Math.sin(t * 0.3) * 0.03, 0.06, 0.03];
+  const mv = (v) => [-v[0], v[1], v[2]];
+  p.L.up = RELAX.armUp.slice(); p.L.low = RELAX.armLow.slice();
+  p.R.up = mv(RELAX.armUp); p.R.low = mv(RELAX.armLow);
+  p.curlL = RELAX.curl; p.curlR = RELAX.curl;
+  // 髪を拭く（書かない方の手）
+  const u = (t - BATH.wipeAt) % BATH.wipeEvery;
+  const w = t > BATH.wipeAt ? envelope(u, BATH.wipeSec, 1.0, 1.0) : 0;
+  thighHands(p, ctx, true, true, w > 0 ? (LEFT_HANDED ? 'right' : 'left') : null);
+  const B = ctx && ctx.body;
+  if (w > 0 && B && B.head && ctx.ik) {
+    const side = LEFT_HANDED ? 'right' : 'left', sx = side === 'left' ? 1 : -1;
+    const a = t * BATH.rub * Math.PI * 2 / 2;
+    const h = B.head;
+    const tgt = [h[0] + sx * (0.11 + Math.sin(a) * 0.012), h[1] + 0.02 + Math.cos(a) * 0.025, h[2] + 0.02];
+    const r = ctx.ik(side, tgt, [sx * 1, -0.3, -0.2]);
+    if (r) {
+      const q = blendPose(p, Object.assign(clonePose(p), side === 'left' ? { L: { up: r.up, low: r.low, hand: [0, 0, sx * 0.4] } } : { R: { up: r.up, low: r.low, hand: [0, 0, sx * 0.4] } }), w);
+      q.head = lerpArr(p.head, [p.head[0], -sx * 0.12, -sx * 0.1], w);   // 頭は拭く手の方へ少し傾ける
+      if (side === 'left') q.curlL += (0.7 - q.curlL) * w; else q.curlR += (0.7 - q.curlR) * w;
+      M_BATH.wipe = w;
+      return q;
+    }
+  }
+  M_BATH.wipe = 0;
   return p;
 }
+const M_BATH = { wipe: 0 };
+// タオルの形（胸の骨から見た位置 m。+X がキャラの左・+Z が前）。w：左右の幅の半分、low/mid/top：前の端・胸・肩の高さ、back：首のうしろ、r：太さ、flat：前後のつぶし
+const TOWEL = { bone: 'upperChest', at: [0, 0, 0], w: 0.07, low: -0.1, mid: 0.04, top: 0.13, f: 0.13, back: -0.07, r: 0.022, flat: 0.8 };
 // 家事：机の上で布をたたむ（両手を寄せる・広げる。6秒ごと）
 // v50：家事（たたむ）。両手で布の手前の角を持ち、半分に折る（手が寄る）→ 少し持ち上げて置く。手首は IK で布の角へ
 // （前は腕の向きを決め打ちしていて、手が交差したり宙で垂れたりした。布も机の手前の端から半分はみ出していた）
@@ -870,15 +902,204 @@ function poseFold(t, ctx) {
   p.curlL = 0.5; p.curlR = 0.5;
   return p;
 }
-// 朝の支度・移動・自由：窓の外（景色）を見る
+// v58：手を置く所（IK）。机の上に伏せる・太ももの上に置く。前は腕の向きを決め打ちしていて、手が机の手前で浮いていた
+//   位置はキャラの枠の座標（+X がキャラの左・+Z が机の方・y は床から）。手首の高さは手の厚みの分だけ上
+const REST_HANDS = { desk: [0.17, 0.035, 0.37], thigh: [0.1, 0.1, 0.2], deskPole: 0.45, thighPole: 0.5 };
+function deskHand(p, ctx, side) {
+  if (!ctx || !ctx.ik || typeof ctx.deskTop !== 'number') return false;
+  const sx = side === 'left' ? 1 : -1, D = REST_HANDS.desk;
+  const r = (ctx.ikFix || ctx.ik)(side, [sx * D[0], ctx.deskTop + D[1], D[2]], [sx * REST_HANDS.deskPole, -1, -0.1]);
+  if (!r) return false;
+  const a = side === 'left' ? p.L : p.R;
+  a.up = r.up; a.low = r.low; a.hand = [0.9, 0, 0];   // 手のひらを下へ（伏せる）
+  if (side === 'left') p.curlL = 0.3; else p.curlR = 0.3;
+  return true;
+}
+function thighHands(p, ctx, left, right, plain) {
+  if (!ctx || !ctx.ik) return;
+  const T0 = REST_HANDS.thigh, y = (typeof ctx.seatHip === 'number' ? ctx.seatHip : 0.56) + T0[1];
+  [['left', left], ['right', right]].forEach(([side, on]) => {
+    if (!on) return;
+    const sx = side === 'left' ? 1 : -1;
+    const r = (plain === side ? ctx.ik : (ctx.ikFix || ctx.ik))(side, [sx * T0[0], y, T0[2]], [sx * REST_HANDS.thighPole, -0.4, -1]);   // plain：同じコマでほかの的にも使う手は、合わせ直し（ikFix）を混ぜない
+    if (!r) return;
+    const a = side === 'left' ? p.L : p.R;
+    a.up = r.up; a.low = r.low; a.hand = [0.6, 0, 0];
+    if (side === 'left') p.curlL = 0.35; else p.curlR = 0.35;
+  });
+}
+// 移動・自由：窓に近い方のひじを机について頬杖、窓の外を見る。反対の手は机に伏せる（v58。前は首を回すだけで手が浮いていた）
+const VIEW_CHIN = { lean: 0.3, chest: 0.06, cheek: [0.045, -0.075, -0.01], pole: [0.25, -1, 0.7], roll: 0.12 };
 function poseView(t, ctx) {
   const p = poseRest();
   const yaw = Math.max(-1.2, Math.min(1.2, ctx && typeof ctx.windowYaw === 'number' ? ctx.windowYaw : 0.6));
-  const sway = Math.sin(t * 0.25) * 0.5 + 0.5;
-  p.chest = [0.02, yaw * 0.25 * sway, 0];
-  p.neck = [0, yaw * 0.25 * sway, 0];
-  p.head = [-0.04 + Math.sin(t * 0.5) * 0.02, yaw * 0.35 * sway, 0];
+  const side = yaw >= 0 ? 'left' : 'right', sx = side === 'left' ? 1 : -1;   // 窓の側の手（+X がキャラの左）
+  const drift = Math.sin(t * 0.25) * 0.5 + 0.5;
+  p.spine = [VIEW_CHIN.lean, 0, 0];
+  p.chest = [VIEW_CHIN.chest, yaw * 0.12, 0];
+  p.neck = [0, yaw * 0.22, 0];
+  p.head = [-0.02 + Math.sin(t * 0.5) * 0.02, yaw * (0.25 + 0.08 * drift), sx * VIEW_CHIN.roll];
+  const B = ctx && ctx.body;
+  if (B && B.head && ctx.ik) {
+    const h = B.head, C = VIEW_CHIN.cheek;
+    const r = (ctx.ikFix || ctx.ik)(side, [h[0] + sx * C[0], h[1] + C[1], h[2] + C[2] + 0.06], [sx * VIEW_CHIN.pole[0], VIEW_CHIN.pole[1], VIEW_CHIN.pole[2]]);
+    if (r) {
+      const a = side === 'left' ? p.L : p.R;
+      a.up = r.up; a.low = r.low; a.hand = [0.3, 0, -sx * 0.3];
+      if (side === 'left') p.curlL = 0.55; else p.curlR = 0.55;
+    }
+    deskHand(p, ctx, side === 'left' ? 'right' : 'left');
+  } else {
+    // 骨の位置がまだ分からないときは、前の頬杖の形（左）
+    const c = poseChin(2).pose;
+    return side === 'left' ? c : mirrorPose(c);
+  }
   return p;
+}
+// 朝の支度：A 手ぐしで髪を整える（書かない方の手）と、B 襟を整えて いちばん上のボタンを留める（両手）を交互に（v58）
+//   READY.cycle 秒で A→B。A は READY.stroke 秒で前→後ろへ1回すく。B は前半で襟、後半でボタン
+const READY = { cycle: 26, aSec: 12, stroke: 4, front: [0.1, 0.13, 0.03], back: [0.1, 0.13, -0.09], wristOut: 0, stretchGap: [90, 150], collar: [0.06, 0.04, 0.12], button: [0.02, 0.01, 0.13] };
+function poseReady(t, ctx) {
+  const p = poseRest();
+  p.spine = [0.14, 0, 0];   // 机に手を伏せる所まで、腰から少し前へ
+  const B = ctx && ctx.body;
+  if (!B || !B.head || !ctx.ik) return p;
+  const I = ctx.ikFix || ctx.ik;
+  const c = t % READY.cycle;
+  const wA = envelope(c, READY.aSec, 1.2, 1.2), wB = envelope(c - READY.aSec, READY.cycle - READY.aSec, 1.2, 1.2);
+  const side = LEFT_HANDED ? 'right' : 'left', sx = side === 'left' ? 1 : -1, other = side === 'left' ? 'right' : 'left';
+  const rest = clonePose(p);
+  deskHand(rest, ctx, 'left'); deskHand(rest, ctx, 'right');
+  let out = rest;
+  if (wA > 0) {
+    const a = clonePose(rest);
+    const s = (c % READY.stroke) / READY.stroke;
+    // 0〜0.6：前→後ろへすく（髪に触れる）／0.6〜1：髪から少し離して前へ戻す
+    const h = B.head, F = READY.front, Bk = READY.back;
+    let q, off;
+    if (s < 0.6) { q = minJerk(s / 0.6); off = 0; } else { q = 1 - minJerk((s - 0.6) / 0.4); off = 0.03; }
+    const pt = [sx * (F[0] + (Bk[0] - F[0]) * q + READY.wristOut + off), h[1] + F[1] + (Bk[1] - F[1]) * q + off, h[2] + F[2] + (Bk[2] - F[2]) * q];
+    pt[0] += h[0];
+    const r = ctx.ik(side, pt, [sx * 1, 0.3, 0.6]);   // ひじは横・前・上へ（指が前腕の続きで、こめかみから後ろへ通る）
+    if (r) {
+      const arm = side === 'left' ? a.L : a.R;
+      arm.up = r.up; arm.low = r.low; arm.hand = [0, 0, 0];   // 指は前腕の向きのまま（髪の中を後ろへ）
+      if (side === 'left') a.curlL = 0.45; else a.curlR = 0.45;
+    }
+    a.head = [0.04, -sx * 0.05, sx * 0.1];   // 頭は手の方へ少し傾ける
+    out = blendPose(out, a, wA);
+  }
+  if (wB > 0) {
+    const b = clonePose(rest);
+    const u = (c - READY.aSec) / (READY.cycle - READY.aSec);
+    const m = B.shoulderMid;
+    const k = smooth01((u - 0.4) / 0.2);   // 前半は襟、後半はボタン
+    ['left', 'right'].forEach((sd) => {
+      const s2 = sd === 'left' ? 1 : -1;
+      const C = READY.collar, Bt = READY.button;
+      const wig = Math.sin(t * 5) * 0.006 * (1 - k);   // 襟をつまんで整える小さな動き
+      const pt = [m[0] + s2 * (C[0] + (Bt[0] - C[0]) * k), m[1] + C[1] + (Bt[1] - C[1]) * k + wig, m[2] + C[2] + (Bt[2] - C[2]) * k];
+      const r = I(sd, pt, [s2 * 1, -1, -0.3]);
+      if (r) {
+        const arm = sd === 'left' ? b.L : b.R;
+        arm.up = r.up; arm.low = r.low; arm.hand = [-0.9, 0, -s2 * 0.3];   // 指先を上へ（襟をつまむ）
+      }
+    });
+    b.curlL = 0.6 + 0.2 * k; b.curlR = 0.6 + 0.2 * k;
+    b.head = [0.3, 0, 0]; b.neck = [0.12, 0, 0];   // 胸元を見る
+    out = blendPose(out, b, wB);
+  }
+  return out;
+}
+
+// ---------- v58：学習の種類ごとの動き（kind.js の種類から app.js が d.study に入れる。予習 prep は前のまま＝PC か書くかをランダム） ----------
+//   課題＝PC＋ときどき資料の束を見る／院試＝書く＋厚い専門書（見る・ページをめくる）／テスト対策＝単語カード
+//   授業＝書く＋講義のホロ画面（見る・うなずく）／バイト＝台帳に書く＋ときどき計器時計を見る
+//   置き場所の x は左利きのとき（書かない手＝右の側が −）。右利きなら左右を入れ替える
+export const STUDY_KIND = { assignment: 'pc', grad: 'write', class: 'write', job: 'write', test: 'cards' };
+const STUDY_GAP = { papers: [120, 240], pageturn: [50, 110], watch: [90, 150], first: [25, 45] };   // 動きの間隔（秒）・作業が始まってから最初まで
+const GRAD_BOOK = { at: [-0.235, 0.5], w: 0.15, h: 0.22, t: 0.045, face: 0.7, look: [7, 13], lookSec: [2.5, 4], headYaw: 0.28 };   // 開いた厚い本（片側の幅・高さ・厚み m）。face：キャラの方へ向ける割合
+const LECTURE = { at: [-0.12, 0.55], faceTo: [0.38, 0.36], y: 0.34, w: 0.36, h: 0.22, look: [5, 9], lookSec: [3, 5], nodEvery: 22, headUp: 0.2 };   // 講義のホロ画面（机の上の高さ y）
+const PAPERS = { at: [-0.3, 0.45], w: 0.21, h: 0.297, n: 6 };   // 資料の束（A4）
+const CARDS = { hold: [0.035, -0.13, 0.25], flip: 4.2, recall: 30, recallSec: 3.4, w: 0.072, h: 0.03, bone: [0.06, -0.025, 0.035] };   // 単語カード：持つ所（頭から 手の側・下・前）・めくる・思い出す間隔
+const M_CARDS = { recall: 0, flip: 0 };
+const M_PAPERS = { held: false };
+const nonWriting = () => (LEFT_HANDED ? 'right' : 'left');
+const armOf = (p, side) => (side === 'left' ? p.L : p.R);
+function setCurl(p, side, c) { if (side === 'left') p.curlL = c; else p.curlR = c; }
+// テスト対策：書かない方の手で単語カードを顔の前に持ち、親指でめくる。ときどき目を閉じて少し上を向いて思い出す → 小さくうなずく
+function poseCards(t, ctx) {
+  const p = poseRest();
+  p.spine = [0.1, 0, 0];
+  p.head = [0.16, 0, 0];
+  const side = nonWriting(), sx = side === 'left' ? 1 : -1;
+  const B = ctx && ctx.body;
+  M_CARDS.recall = 0;
+  if (!B || !B.head || !ctx.ik) return p;
+  const h = B.head, C = CARDS.hold;
+  const f = (t % CARDS.flip) / CARDS.flip;
+  const flick = f > 0.8 ? Math.sin((f - 0.8) / 0.2 * Math.PI) : 0;   // めくるときの手首の小さなひねり
+  const r = ctx.ik(side, [h[0] + sx * C[0], h[1] + C[1], h[2] + C[2]], [sx * 0.8, -1, -0.3]);
+  if (r) { const a = armOf(p, side); a.up = r.up; a.low = r.low; a.hand = [-0.5 + flick * 0.15, 0, sx * 0.2]; }
+  setCurl(p, side, 0.7);
+  deskHand(p, ctx, side === 'left' ? 'right' : 'left');
+  const u = t % CARDS.recall;
+  const w = envelope(u, CARDS.recallSec, 0.5, 0.6);
+  if (w > 0) {
+    const k = CARDS.recallSec * 0.7;
+    const nod = u > k ? Math.sin((u - k) / (CARDS.recallSec - k) * Math.PI * 2) * 0.08 : 0;
+    p.head = lerpArr(p.head, [-0.12 + nod, -sx * 0.12, 0], w);
+    M_CARDS.recall = u < k ? w : 0;
+  }
+  M_CARDS.flip = f;
+  return p;
+}
+// 課題：奥の資料の束を書かない手で取り、顔の前で見て、戻す
+function posePapers(u, ctx) {
+  const p = poseRest();
+  const side = nonWriting(), sx = side === 'left' ? 1 : -1;
+  const B = ctx && ctx.body;
+  M_PAPERS.held = false;
+  if (!B || !B.head || !ctx.ik) return { pose: p, w: 0 };
+  const h = B.head;
+  const desk = [PAPERS.at[0] * (LEFT_HANDED ? 1 : -1), ctx.deskTop + 0.035, PAPERS.at[1]];
+  const read = [h[0] + sx * 0.06, h[1] - 0.2, h[2] + 0.27];
+  let k;   // 0＝机の上・1＝読む所
+  if (u < 1.2) k = 0; else if (u < 2.3) k = minJerk((u - 1.2) / 1.1); else if (u < 5.4) k = 1; else if (u < 6.4) k = 1 - minJerk((u - 5.4) / 1.0); else k = 0;
+  const r = ctx.ik(side, lerpArr(desk, read, k), [sx * 0.7, -1, -0.2]);
+  if (r) { const a = armOf(p, side); a.up = r.up; a.low = r.low; a.hand = [0.9 - 1.3 * k, 0, 0]; }
+  setCurl(p, side, 0.6);
+  p.head = [0.12 + 0.1 * k, -sx * 0.1 * k, 0];
+  M_PAPERS.held = u >= 1.1 && u < 6.5;
+  return { pose: p, w: envelope(u, ACTIONS.papers, 1.0, 0.8), keep: side === 'left' ? 'R' : 'L' };
+}
+// 院試：書かない手で、厚い本の外側のページの端をつまんで、のどの向こうへめくる
+function posePageturn(u, ctx) {
+  const p = poseRest();
+  const side = nonWriting(), sx = side === 'left' ? 1 : -1;
+  if (!ctx || !ctx.ik || typeof ctx.deskTop !== 'number') return { pose: p, w: 0 };
+  const G = GRAD_BOOK, cx = G.at[0] * (LEFT_HANDED ? 1 : -1), z = G.at[1] - 0.02, top = ctx.deskTop + G.t + 0.03;
+  const outer = cx + sx * G.w * 0.7, inner = cx - sx * G.w * 0.4;
+  const k = u < 0.8 ? 0 : u < 2.2 ? minJerk((u - 0.8) / 1.4) : 1;
+  const r = ctx.ik(side, [outer + (inner - outer) * k, top + Math.sin(k * Math.PI) * 0.08, z], [sx * 0.6, -1, -0.2]);
+  if (r) { const a = armOf(p, side); a.up = r.up; a.low = r.low; a.hand = [0.7, 0, 0]; }
+  setCurl(p, side, 0.55);
+  p.spine = [0.16, 0, 0];
+  p.head = [0.3, sx * 0.25, 0];
+  return { pose: p, w: envelope(u, ACTIONS.pageturn, 0.7, 0.8), keep: side === 'left' ? 'R' : 'L' };
+}
+// バイト：時計の手（書かない手）の手首を胸の前へ上げて、計器時計を見る
+function poseWatch(u, ctx) {
+  const p = poseRest();
+  const side = nonWriting(), sx = side === 'left' ? 1 : -1;
+  const B = ctx && ctx.body;
+  if (!B || !ctx.ik) return { pose: p, w: 0 };
+  const m = B.shoulderMid;
+  const r = ctx.ik(side, [m[0] + sx * 0.02, m[1] - 0.2, m[2] + 0.3], [sx * 0.9, -1, 0]);
+  if (r) { const a = armOf(p, side); a.up = r.up; a.low = r.low; a.hand = [0, 0, 0]; }
+  setCurl(p, side, 0.4);
+  p.head = [0.32, sx * 0.15, 0];
+  return { pose: p, w: envelope(u, ACTIONS.watch, 0.6, 0.7), keep: side === 'left' ? 'R' : 'L' };
 }
 
 // v46 段階2：気持ちを姿勢へ（毎コマ。値はゆっくり追う）
@@ -1169,6 +1390,132 @@ export function createMotion(env) {
   study.visible = false;
   frame.add(study);
   M.props.study = study;
+  // ---------- v58：学習の種類ごとの小物 ----------
+  const hs = LEFT_HANDED ? 1 : -1;
+  const turnToChar = (g, x, z, k) => { g.rotation.y = Math.atan2(x, z) * k; };   // 手前の辺をキャラの方へ向ける（k は割合）
+  // 院試：開いた厚い専門書（革の表紙・しおりのひも）。めくるページ（leaf）つき
+  const gradBook = new T.Group();
+  {
+    const G = GRAD_BOOK, leather = std(0x5a2626, { roughness: 0.55 }), pg = std(0xf1e6cf, { roughness: 0.9 });
+    [1, -1].forEach((s) => {
+      gradBook.add(mesh(new T.BoxGeometry(G.w, 0.004, G.h + 0.012), leather, s * G.w / 2, 0.002, 0));
+      gradBook.add(mesh(new T.BoxGeometry(G.w - 0.008, G.t / 2, G.h - 0.004), pg, s * (G.w / 2 - 0.002), 0.004 + G.t / 4, 0));
+    });
+    const tex = canvasTex(256, 192, (g) => {
+      g.fillStyle = '#f1e6cf'; g.fillRect(0, 0, 256, 192);
+      g.strokeStyle = 'rgba(40,30,24,0.55)'; g.lineWidth = 1;
+      for (let y = 16; y < 180; y += 9) { if (y > 56 && y < 100) continue; g.beginPath(); g.moveTo(12, y); g.lineTo(116, y); g.moveTo(140, y); g.lineTo(244, y); g.stroke(); }
+      g.strokeStyle = 'rgba(60,80,110,0.6)'; g.strokeRect(150, 60, 80, 36);   // 図
+      g.beginPath(); g.moveTo(156, 90); g.lineTo(176, 72); g.lineTo(196, 82); g.lineTo(224, 64); g.stroke();
+      g.fillStyle = 'rgba(40,30,24,0.55)'; g.font = '14px serif'; g.fillText('∫ f(x) dx = F(b) − F(a)', 18, 82);
+      const sh = g.createLinearGradient(112, 0, 144, 0); sh.addColorStop(0, 'rgba(60,40,20,0)'); sh.addColorStop(0.5, 'rgba(60,40,20,0.35)'); sh.addColorStop(1, 'rgba(60,40,20,0)');
+      g.fillStyle = sh; g.fillRect(112, 0, 32, 192);
+    });
+    const face = mesh(new T.PlaneGeometry(G.w * 2 - 0.012, G.h - 0.008), std(0xffffff, { roughness: 0.9, map: tex }), 0, 0.004 + G.t / 2 + 0.0012, 0);
+    face.rotation.set(-Math.PI / 2, 0, Math.PI);   // 読む人の方から読める向き
+    gradBook.add(face);
+    gradBook.add(mesh(new T.BoxGeometry(0.006, 0.001, 0.09), std(0xb8862e, { roughness: 0.6 }), 0, 0.004 + G.t / 2 + 0.002, -G.h / 2 - 0.035));   // しおりのひも（手前へ垂れる）
+    const leafSide = LEFT_HANDED ? -1 : 1;   // めくるのは書かない手の側のページ
+    const pivot = new T.Group();
+    pivot.position.set(0, 0.004 + G.t / 2 + 0.0025, 0);
+    const leaf = mesh(new T.PlaneGeometry(G.w - 0.012, G.h - 0.012), std(0xf4ead6, { roughness: 0.9, side: T.DoubleSide }), leafSide * (G.w / 2), 0, 0);
+    leaf.rotation.x = -Math.PI / 2;
+    pivot.add(leaf);
+    pivot.visible = false;
+    gradBook.add(pivot);
+    gradBook.userData.leaf = pivot; gradBook.userData.side = leafSide;
+  }
+  gradBook.position.set(GRAD_BOOK.at[0] * hs, LAYOUT.deskTop, GRAD_BOOK.at[1]);
+  turnToChar(gradBook, GRAD_BOOK.at[0] * hs, GRAD_BOOK.at[1], GRAD_BOOK.face);
+  gradBook.visible = false;
+  frame.add(gradBook);
+  M.props.gradBook = gradBook;
+  // 授業：講義のホロ画面（先生の影・板書・再生バー）。水色のホロ（光らせすぎない。HOLO.screen）
+  const lecTex = canvasTex(352, 216, () => {});
+  let lecKey = '';
+  function drawLecture(progress) {
+    const q = progress == null ? 0.3 : Math.round(progress * 60) / 60;
+    if (String(q) === lecKey) return;
+    lecKey = String(q);
+    const c = lecTex.userData.canvas, g = c.getContext('2d'), w = c.width, h = c.height;
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(20,70,86,0.55)'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(150,235,250,0.9)'; g.lineWidth = 3; g.strokeRect(2, 2, w - 4, h - 4);
+    g.fillStyle = 'rgba(16,40,48,0.6)'; g.fillRect(16, 16, 214, 150);   // 板書
+    g.strokeStyle = 'rgba(200,245,255,0.85)'; g.lineWidth = 2;
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(28, 36 + i * 22); g.lineTo(28 + 120 + (i * 37) % 60, 36 + i * 22); g.stroke(); }
+    g.fillStyle = 'rgba(150,235,250,0.9)';   // 先生の影
+    g.beginPath(); g.arc(290, 70, 22, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(252, 166); g.quadraticCurveTo(254, 98, 290, 98); g.quadraticCurveTo(326, 98, 328, 166); g.fill();
+    g.fillStyle = 'rgba(150,235,250,0.35)'; g.fillRect(16, 186, w - 32, 6);   // 再生バー
+    g.fillStyle = 'rgba(190,245,255,0.95)'; g.fillRect(16, 186, (w - 32) * q, 6);
+    g.beginPath(); g.arc(16 + (w - 32) * q, 189, 6, 0, Math.PI * 2); g.fill();
+    lecTex.needsUpdate = true;
+  }
+  const lecture = new T.Group();
+  const lecPlane = mesh(new T.PlaneGeometry(LECTURE.w, LECTURE.h), new T.MeshBasicMaterial({ map: lecTex, transparent: true, opacity: HOLO.screen, depthWrite: false, side: T.DoubleSide }), 0, 0, 0);
+  lecture.add(lecPlane);
+  lecture.position.set(LECTURE.at[0] * hs, LAYOUT.deskTop + LECTURE.y, LECTURE.at[1]);
+  lecture.rotation.y = Math.atan2((LECTURE.faceTo[0] - LECTURE.at[0]) * hs, LECTURE.faceTo[1] - LECTURE.at[1]);   // 画面の表を、キャラとカメラのあいだへ（キャラへ真っ直ぐ向けると、カメラから横向きの線に見えた）
+  lecture.visible = false;
+  frame.add(lecture);
+  M.props.lecture = lecture;
+  M.drawLecture = drawLecture;
+  // 課題：資料の束（クリップ留め）と、手に持った1束
+  const sheetMat = std(0xf4f1ea, { roughness: 0.9 }), lineTex = canvasTex(128, 180, (g) => {
+    g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 128, 180); g.fillStyle = 'rgba(40,40,52,0.7)'; g.fillRect(14, 14, 70, 6);
+    g.fillStyle = 'rgba(40,40,52,0.4)'; for (let y = 32; y < 168; y += 8) g.fillRect(14, y, 60 + (y * 7) % 40, 2);
+  });
+  const makePapers = (n) => {
+    const g = new T.Group();
+    for (let i = 0; i < n; i++) { const m = mesh(new T.BoxGeometry(PAPERS.w, 0.0012, PAPERS.h), sheetMat, (i % 3 - 1) * 0.003, 0.0006 + i * 0.0013, (i % 2) * 0.003); m.rotation.y = (i % 3 - 1) * 0.02; g.add(m); }
+    const top = mesh(new T.PlaneGeometry(PAPERS.w - 0.01, PAPERS.h - 0.01), std(0xffffff, { roughness: 0.9, map: lineTex }), 0, 0.0014 + n * 0.0013, 0);
+    top.rotation.set(-Math.PI / 2, 0, Math.PI);
+    g.add(top);
+    g.add(mesh(new T.BoxGeometry(0.03, 0.006, 0.012), brassMat(), 0, 0.003 + n * 0.0013, PAPERS.h / 2 - 0.01));   // クリップ（奥の端）
+    return g;
+  };
+  const papers = makePapers(PAPERS.n);
+  papers.position.set(PAPERS.at[0] * hs, LAYOUT.deskTop, PAPERS.at[1]);
+  turnToChar(papers, PAPERS.at[0] * hs, PAPERS.at[1], 0.6);
+  papers.visible = false;
+  frame.add(papers);
+  M.props.papers = papers;
+  const papersHeld = new T.Group();
+  const ph = makePapers(2);
+  ph.rotation.set(-Math.PI / 2 + 0.25, 0, 0);   // 手の骨の中で、紙の面を顔へ（setRig で骨に付ける）
+  papersHeld.add(ph);
+  papersHeld.visible = false;
+  M.props.papersHeld = papersHeld;
+  // バイト：台帳（茶色の表紙。羊皮紙の下に敷く）
+  const ledger = mesh(new T.BoxGeometry(0.3, 0.0022, 0.38), std(0x6e4a2a, { roughness: 0.6 }), WRITE.paper[0] * hs, LAYOUT.deskTop + 0.0011, WRITE.paper[1]);
+  ledger.rotation.y = LEFT_HANDED ? -0.12 : 0.12;   // 紙と同じ傾き
+  ledger.visible = false;
+  M.props.ledger = ledger;
+  // テスト対策：リングの単語カード（書かない手の骨に付ける）
+  const cards = new T.Group();
+  {
+    const C = CARDS, cardMat = std(0xfffdf4, { roughness: 0.85 });
+    cards.add(mesh(new T.BoxGeometry(C.w, 0.012, C.h), cardMat, 0, 0, 0));
+    [0xf2c6c0, 0xbfe0d0, 0xf4e3a8].forEach((col, i) => cards.add(mesh(new T.BoxGeometry(C.w, 0.0012, C.h), std(col, { roughness: 0.85 }), 0, -0.004 + i * 0.004, 0)));   // 色つきのカードを はさむ
+    const ring = mesh(new T.TorusGeometry(0.008, 0.0012, 6, 14), brassMat(), -C.w / 2 + 0.006, 0, 0);
+    ring.rotation.x = Math.PI / 2;
+    ring.rotation.y = Math.PI / 2;
+    cards.add(ring);
+    const wordTex = canvasTex(144, 60, (g) => { g.fillStyle = '#fffdf4'; g.fillRect(0, 0, 144, 60); g.fillStyle = 'rgba(30,30,44,0.85)'; g.font = 'bold 22px sans-serif'; g.fillText('entropy', 22, 38); });
+    const face = mesh(new T.PlaneGeometry(C.w - 0.004, C.h - 0.004), std(0xffffff, { roughness: 0.85, map: wordTex }), 0, 0.0062, 0);
+    face.rotation.x = -Math.PI / 2;
+    cards.add(face);
+    const leaf = new T.Group();   // めくる1枚（リングを軸に回る）
+    leaf.position.set(-C.w / 2 + 0.006, 0.0065, 0);
+    const lm = mesh(new T.PlaneGeometry(C.w - 0.006, C.h - 0.002), std(0xfffdf4, { roughness: 0.85, side: T.DoubleSide }), C.w / 2 - 0.006, 0, 0);
+    lm.rotation.x = -Math.PI / 2;
+    leaf.add(lm);
+    cards.add(leaf);
+    cards.userData.leaf = leaf;
+  }
+  cards.visible = false;
+  M.props.cards = cards;
 
   // v43：進み具合（0〜1。作業の残り時間から。分からないときは null）
   function progressOf(d) {
@@ -1334,6 +1681,21 @@ export function createMotion(env) {
   cloth.visible = false;
   frame.add(cloth);
   M.props.cloth = cloth;
+  // v58：入浴（湯上がり）の首のタオル。胸の骨に付ける（体と一緒に動く）。うしろは首の付け根を回り、前は両胸へ垂らす。生成りの白・つやなし
+  const towel = new T.Group();
+  const TW = TOWEL;
+  const path = new T.CatmullRomCurve3([
+    new T.Vector3(TW.w, TW.low, TW.f), new T.Vector3(TW.w + 0.01, TW.mid, TW.f - 0.01), new T.Vector3(TW.w * 0.95, TW.top, -0.02),
+    new T.Vector3(0, TW.top + 0.01, TW.back),
+    new T.Vector3(-TW.w * 0.95, TW.top, -0.02), new T.Vector3(-TW.w - 0.01, TW.mid, TW.f - 0.01), new T.Vector3(-TW.w, TW.low, TW.f)
+  ]);
+  const towelMat = std(0xfbf6ec, { roughness: 0.95 });
+  const tube = mesh(new T.TubeGeometry(path, 48, TW.r, 10, false), towelMat, 0, 0, 0);
+  tube.scale.set(1, 1, TW.flat);
+  towel.add(tube);
+  [1, -1].forEach((sx) => { const cap = mesh(new T.SphereGeometry(TW.r, 10, 8), towelMat, sx * TW.w, TW.low, TW.f * TW.flat); cap.scale.set(1, 0.6, TW.flat); towel.add(cap); });   // 端を丸く閉じる
+  towel.visible = false;
+  M.props.towel = towel;
 
   // ---- 腕の計器時計（左の手首。段階5で本番の形に差し替え） ----
   const watch = new T.Group();
@@ -1838,6 +2200,7 @@ export function createMotion(env) {
       shoulderL: [l.x, l.y, l.z], shoulderR: [r.x, r.y, r.z],
       shoulderMid: [(l.x + r.x) / 2, (l.y + r.y) / 2, (l.z + r.z) / 2],
       shoulderRestR: bodyInfo.shoulderRestR, shoulderRestL: bodyInfo.shoulderRestL,
+      head: [h.x, h.y, h.z],   // v58：頭の骨（手ぐし・頬杖・髪を拭く）
       // 口：頭の骨（耳の高さ・首の付け根の上）から前へ 0.08・下へ 0.035（VRoid の頭の大きさの目安）
       mouth: [h.x, h.y - 0.035 + MOUTH_FROM_HEAD[1], h.z + MOUTH_FROM_HEAD[2]],
       armR: lens ? lens.a + lens.b : 0.5
@@ -1868,12 +2231,18 @@ export function createMotion(env) {
     else if (G && (G.name === 'window' || G.name === 'far') && W.window) { key = 'window'; p = W.window.clone(); }
     else if (G && G.name === 'dragon' && W.dragon) { key = 'dragon'; p = W.dragon.clone(); }
     else if (G && G.name === 'timer' && ctx.timerPos) { key = 'timer'; p = ctx.timerPos.clone(); }
+    else if (A && A.name === 'watch') { key = 'watch'; p = wp(M.props.watch.group); }   // v58
+    else if (A && A.name === 'papers' && M.props.papersHeld.visible) { key = 'papers'; p = wp(M.props.papersHeld); }
+    else if (A && A.name === 'pageturn') { key = 'book'; p = wp(M.props.gradBook); }
+    else if (phase === 'work' && !life && kind === 'cards' && M.props.cards.visible) { key = 'cards'; p = wp(M.props.cards); }
+    else if (phase === 'work' && !life && M.study === 'grad' && M.look && M.look.on) { key = 'book'; p = wp(M.props.gradBook).add(tmpV.set(0, GRAD_BOOK.t, 0)); }
+    else if (phase === 'work' && !life && M.study === 'class' && M.look && M.look.on) { key = 'lecture'; p = wp(M.props.lecture); }
     else if (life === 'tea' && M.props.mug.visible) { key = 'mug'; p = wp(M.props.mug); }
     else if (phase === 'work' && !life && kind === 'pc' && M.props.pc.group.visible) { key = 'screen'; p = wp(M.props.pc.keyboard).add(tmpV.set(0, 0.12, 0)); }
     else if (phase === 'work' && !life && kind === 'write') { key = 'paper'; p = wp(M.props.write.paper || M.props.write.group); }
     if (!p) { M.eyeW = null; eye.key = key; return; }
     // 読む・書く：1 回 0.2〜0.4 秒見て、横へ少し跳ぶ（行を追う）。行の端で戻る
-    if (key === 'screen' || key === 'paper') {
+    if (key === 'screen' || key === 'paper' || key === 'book') {
       if (t >= eye.readNext) {
         eye.read = eye.read > 0.05 ? -0.05 : eye.read + 0.02 + Math.random() * 0.012;
         eye.readNext = t + BIO.readStep[0] + Math.random() * (BIO.readStep[1] - BIO.readStep[0]);
@@ -1900,11 +2269,11 @@ export function createMotion(env) {
     //   途中で完了・エラー・次の開始に入れ替わると、消す所（u 2.2）を通らず右上に残っていた（本人の写真。再起動まで消えない）
     if (!(M.act && M.act.name === 'start' && M.act.u >= 1.0 && M.act.u < 2.2)) M.ring.mesh.visible = false;
     if (!M.rig) return;
-    ctx = Object.assign({}, ctx, { ik: ik, ikFix: ikFix, body: bodyNow(), deskTop: LAYOUT.deskTop });   // v47・v50 ikFix
+    ctx = Object.assign({}, ctx, { ik: ik, ikFix: ikFix, body: bodyNow(), deskTop: LAYOUT.deskTop, seatHip: LAYOUT.seatHip });   // v58 seatHip（太ももに手を置く）   // v47・v50 ikFix
     if (d.phase === 'bedtime') { ctx.ikBody = ikBody; ctx.headBody = headBody(); }   // v51：ベッドで本を両手で持つ
     ctx.inkTip = M.inkTip ? M.inkTip(M.progress) : null;   // v51：羽根ペンの先を、いま書いている所へ
     const phase = d.phase || 'free';
-    const kind = d.kind || workKind(d.taskKey != null ? d.taskKey : d.title);
+    const kind = d.kind || STUDY_KIND[d.study] || workKind(d.taskKey != null ? d.taskKey : d.title);   // v58：学習の種類で決まるもの（予習などは前のままランダム）
     M.phase = phase;
     M.kind = kind;
     M.progress = phase === 'work' ? progressOf(d) : null;
@@ -1923,13 +2292,24 @@ export function createMotion(env) {
     // v43：集中が長く続いたら、穏やかな顔で伸びをする（作業が変わる・空き時間になると数え直し）
     if (phase === 'work' && d.life === 'ready') {
       // v46：朝の支度は、ときどき伸び
-      if (!M.act && (M.readyNext == null || t >= M.readyNext)) { if (M.readyNext != null) play('stretch', { calm: true, forced: true }); M.readyNext = t + 35 + Math.random() * 25; }
+      if (!M.act && (M.readyNext == null || t >= M.readyNext)) { if (M.readyNext != null) play('stretch', { calm: true, forced: true }); M.readyNext = t + READY.stretchGap[0] + Math.random() * (READY.stretchGap[1] - READY.stretchGap[0]); }   // v58：手ぐし・襟の動きができたので、伸びは まれに
     } else if (phase === 'work') {
       if (!M.act) M.workRun += dt;
       const limit = (d.longWorkMin || LONG_WORK_MIN) * 60;
       if (M.workRun >= limit && !M.act && !M.gest) { play('stretch', { forced: true, calm: true }); M.workRun = 0; }
       M.deepT = (M.deepT || 0) + dt;
     } else { M.workRun = 0; M.deepT = 0; }
+    // v58：学習の種類ごとの動き（資料を見る・ページをめくる・時計を見る）と、目線の行き来（本・講義の画面）
+    const study = phase === 'work' && !d.life && STUDY_KIND[d.study] && kind === STUDY_KIND[d.study] ? d.study : null;
+    if (study !== M.study) { M.study = study; M.studyNext = t + STUDY_GAP.first[0] + Math.random() * (STUDY_GAP.first[1] - STUDY_GAP.first[0]); M.look = null; }
+    const sAct = study === 'assignment' ? 'papers' : study === 'grad' ? 'pageturn' : study === 'job' ? 'watch' : null;
+    if (sAct && t >= M.studyNext && !M.act && !M.gest && !M.overlay) { play(sAct, { calm: true }); const g = STUDY_GAP[sAct]; M.studyNext = t + g[0] + Math.random() * (g[1] - g[0]); }
+    if (study === 'grad' || study === 'class') {
+      const L = study === 'grad' ? GRAD_BOOK : LECTURE;
+      if (!M.look) M.look = { on: false, until: t + L.look[0] + Math.random() * (L.look[1] - L.look[0]) };
+      if (t >= M.look.until) { M.look.on = !M.look.on; const r = M.look.on ? L.lookSec : L.look; M.look.until = t + r[0] + Math.random() * (r[1] - r[0]); }
+    }
+    M.lookW = (M.lookW || 0) + (((M.look && M.look.on && !M.act) ? 1 : 0) - (M.lookW || 0)) * Math.min(1, dt * 3);
     let deep = phase === 'work' && M.deepT > PSY.deepMin * 60 ? PSY.deepGain : 1;   // v47 段階E：集中の最中は間隔を広げる
     if (phase === 'work' && d.load > 1) deep *= 1 + (d.load - 1) * PSY.loadGain;   // v49：重い作業ほど広げる
     // v49：開始の儀式（開始の動きとうなずきが終わってから）
@@ -1972,13 +2352,22 @@ export function createMotion(env) {
     const life = phase === 'work' && LIFE_POSES.indexOf(d.life) >= 0 ? d.life : null;   // v46 段階2
     M.life = life;
     if (life === 'tea') base = poseTea(t, ctx);
-    else if (life === 'relax') base = poseRelax(t);
+    else if (life === 'relax') base = poseRelax(t, ctx);
     else if (life === 'fold') base = poseFold(t, ctx);
-    else if (life === 'ready' || life === 'view') base = poseView(t, ctx);
+    else if (life === 'ready') base = poseReady(t, ctx);   // v58：朝の支度は手ぐしと襟・ボタン
+    else if (life === 'view') base = poseView(t, ctx);
+    else if (phase === 'work' && kind === 'cards') base = poseCards(t, ctx);   // v58：テスト対策は単語カード
     else if (phase === 'work') base = kind === 'pc' ? poseTyping(t, M.typeLift) : writeOnPaper(handedPose(poseWriting(t)), t, ctx);
     else if (phase === 'bedtime') base = poseReading(t, ctx);
     else if (phase === 'sleep' || phase === 'before') base = poseBedSleep(t);
     else base = poseRest();
+    // v58：院試は本へ、授業は講義の画面へ、ときどき顔を向ける（書く手はそのまま）。授業は見ているあいだ ときどき うなずく
+    if (M.study && (M.lookW || 0) > 0.01) {
+      base = clonePose(base);
+      const w = M.lookW, hs = LEFT_HANDED ? -1 : 1;
+      if (M.study === 'grad') { base.head[1] += hs * GRAD_BOOK.headYaw * w; base.head[0] += 0.04 * w; }
+      if (M.study === 'class') { const u = t % LECTURE.nodEvery; const nod = u < 1.4 ? Math.sin(u / 1.4 * Math.PI * 2) * 0.09 : 0; base.head[0] -= (LECTURE.headUp - nod) * w; base.head[1] += hs * 0.1 * w; }
+    }
     // 息（胸がほんの少し動く）。v46：覚醒が高いほど速く、眠い・疲れているとゆっくり深く。喋る前に小さく吸う（breathKick）
     const md = M.mood;
     // v47：吸う 1：吐く BIO.breathIE。回数は覚醒で BIO.breathPerMin の間。眠い・疲れていると深く
@@ -2061,6 +2450,12 @@ export function createMotion(env) {
       else if (a.name === 'perk') r = posePerk(a.u);
       else if (a.name === 'sigh') r = poseSigh(a.u);
       else if (a.name === 'straighten') r = poseStraighten(a.u);
+      else if (a.name === 'papers') r = posePapers(a.u, ctx);
+      else if (a.name === 'pageturn') r = posePageturn(a.u, ctx);
+      else if (a.name === 'watch') r = poseWatch(a.u, ctx);
+      if (r && r.keep) { const b = clonePose(base); r.pose[r.keep] = b[r.keep]; r.pose['curl' + r.keep] = base['curl' + r.keep]; }   // v58：片手の動きは、もう片方の手（書く・打つ手）をそのまま
+      // v58：生活の動き（頬杖・太ももの手など）の最中に窓を見るときは、腕はそのまま（顔と体だけ窓へ）。前は腕が決め打ちの形に戻り、手が浮いた
+      if (r && a.name === 'window' && life) { r.pose.L = clonePose(base).L; r.pose.R = clonePose(base).R; r.pose.curlL = base.curlL; r.pose.curlR = base.curlR; }
       if (r) pose = blendPose(base, r.pose, r.w);
       actionEffects(a, ctx);
       if (a.u >= dur) {
@@ -2148,6 +2543,7 @@ export function createMotion(env) {
     if (A && A.name === 'neckroll') { closed = Math.max(closed, 0.7 * envelope(A.u, ACTIONS.neckroll, 0.6, 0.6)); relaxed = Math.max(relaxed, 0.3); }
     // v47：ゾーンの一発の動きの顔
     let sad = 0;
+    if (M.kind === 'cards' && M.phase === 'work') closed = Math.max(closed, 0.9 * M_CARDS.recall);   // v58：単語を思い出すときは目を閉じる
     if (A && A.name === 'breath') { closed = Math.max(closed, 0.55 * envelope(A.u, ACTIONS.breath, 0.8, 1.0)); relaxed = Math.max(relaxed, 0.3 * envelope(A.u, ACTIONS.breath, 0.8, 1.0)); }
     if (A && A.name === 'perk') happy = Math.max(happy, 0.5 * envelope(A.u, ACTIONS.perk, 0.3, 0.8));
     if (A && A.name === 'sigh') { sad = 0.35 * envelope(A.u, ACTIONS.sigh, 0.4, 0.9); closed = Math.max(closed, 0.3 * sad); }
@@ -2204,6 +2600,22 @@ export function createMotion(env) {
       s.material.opacity = 0.22 * Math.sin(u * Math.PI);
     });
     M.props.cloth.visible = life === 'fold' && !startBusy && !doneBusy;
+    M.props.towel.visible = life === 'relax' && atDesk && !startBusy && !doneBusy;   // v58：入浴のときだけ首にタオル
+    // v58：学習の種類ごとの小物
+    const st = M.study;
+    M.props.gradBook.visible = st === 'grad' && !doneBusy;
+    {
+      const lf = M.props.gradBook.userData.leaf, pu = M.act && M.act.name === 'pageturn' ? M.act.u : -1;
+      lf.visible = M.props.gradBook.visible && pu >= 0.8 && pu < 2.3;
+      if (lf.visible) lf.rotation.z = M.props.gradBook.userData.side * Math.PI * minJerk(Math.min(1, (pu - 0.8) / 1.4));
+    }
+    M.props.lecture.visible = st === 'class' && !startBusy && !doneBusy;
+    if (M.props.lecture.visible) M.drawLecture(M.progress);
+    M.props.papers.visible = st === 'assignment' && !doneBusy;
+    M.props.papersHeld.visible = M.props.papers.visible && Boolean(M.act && M.act.name === 'papers') && M_PAPERS.held;
+    M.props.ledger.visible = st === 'job';
+    M.props.cards.visible = phase === 'work' && !life && kind === 'cards' && !startBusy && !doneBusy;
+    if (M.props.cards.visible) { const f = M_CARDS.flip, k = f > 0.8 ? minJerk((f - 0.8) / 0.2) : 0; M.props.cards.userData.leaf.rotation.z = -Math.PI * k; M.props.cards.userData.leaf.visible = k > 0.02 && k < 0.98; }
     if (M.props.cloth.visible) { const c = (t % FOLD.cycle) / FOLD.cycle, f = Math.sin(c * Math.PI); M.props.cloth.scale.set(1 - 0.45 * f, 1, 1); M.props.cloth.position.y = LAYOUT.deskTop + 0.006 + FOLD.lift * f * 0.7; }   // v50：手と一緒に少し持ち上がる
     M.props.write.group.visible = wantWrite;
     // v45：ペン回しのあいだは、空き時間でもペンを持って指の上で回す
@@ -2394,6 +2806,18 @@ export function createMotion(env) {
       hb.add(M.earring);
       M.earring.position.set(EAR[0], EAR[1], EAR[2]);
     }
+    // v58：手に持つ資料・単語カードは書かない手の骨へ（左手の骨は +X、右手の骨は −X が指先）
+    {
+      const ns = LEFT_HANDED ? 'right' : 'left', nb = rig.bone(ns + 'Hand'), f = ns === 'left' ? 1 : -1;
+      if (nb) {
+        nb.add(M.props.papersHeld); M.props.papersHeld.position.set(f * 0.09, -0.02, 0.03);
+        nb.add(M.props.cards); M.props.cards.position.set(f * CARDS.bone[0], CARDS.bone[1], CARDS.bone[2]); M.props.cards.rotation.set(0, 0, 0);
+      }
+    }
+    if (M.props.ledger.parent !== M.props.write.group) M.props.write.group.add(M.props.ledger);
+    // v58：タオルは胸の骨へ（upperChest がなければ chest）
+    const tb = rig.bone(TOWEL.bone) || rig.bone('chest');
+    if (tb) { tb.add(M.props.towel); M.props.towel.position.set(TOWEL.at[0], TOWEL.at[1], TOWEL.at[2]); }
     if (wb) {
       const s = watchSide === 'left' ? 1 : -1;
       wb.add(M.props.watch.group);
@@ -2562,6 +2986,6 @@ export function createMotion(env) {
     // v43：横の画面も（名前で見分ける）
     avoidObjects: () => [M.props.pc.keyboard].concat(M.props.pc.screens).filter((o) => o && M.props.pc.group.visible && o.visible && o.scale.x > 0.01),
     _slots: SLOTS,
-    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null, grip: (() => { const g = bookGrip(); return g ? +g.w.toFixed(3) : null; })() }, overlayLook: M.overlay ? M.overlay.look || null : null, gest: M.gest ? M.gest.type : null, holo: { n: M.props.pc.n, order: M.props.pc.order.slice(), visible: M.props.pc.screens.filter((o) => o.visible).length }, progress: M.progress == null ? null : +M.progress.toFixed(3), workRun: +M.workRun.toFixed(1), expr: { happy: +M.expr.happy.toFixed(2), relaxed: +M.expr.relaxed.toFixed(2) }, life: M.life || null, mug: M.props.mug.visible, cloth: M.props.cloth.visible })
+    state: () => ({ act: M.act ? M.act.name : null, u: M.act ? +M.act.u.toFixed(2) : 0, overlay: M.overlay ? M.overlay.name : null, kind: M.kind, phase: M.phase, pc: M.props.pc.group.visible, write: M.props.write.group.visible, puzzle: M.puzzle.group.visible, ring: M.ring.mesh.visible, stars: M.starList.length, particles: M.particles.pts.visible, kb: kbInfo(), lift: +(M.typeLift || 0).toFixed(3), hands: handInfo(), book: { visible: M.props.book.group.visible, open: +M.bookOpen.toFixed(2), hand: M.props.book.group.userData.hand || null, grip: (() => { const g = bookGrip(); return g ? +g.w.toFixed(3) : null; })() }, overlayLook: M.overlay ? M.overlay.look || null : null, gest: M.gest ? M.gest.type : null, holo: { n: M.props.pc.n, order: M.props.pc.order.slice(), visible: M.props.pc.screens.filter((o) => o.visible).length }, progress: M.progress == null ? null : +M.progress.toFixed(3), workRun: +M.workRun.toFixed(1), expr: { happy: +M.expr.happy.toFixed(2), relaxed: +M.expr.relaxed.toFixed(2) }, life: M.life || null, mug: M.props.mug.visible, cloth: M.props.cloth.visible, towel: M.props.towel.visible, wipe: +M_BATH.wipe.toFixed(2), study: M.study || null, look: Boolean(M.look && M.look.on), cards: M.props.cards.visible, recall: +M_CARDS.recall.toFixed(2) })
   };
 }
