@@ -66,7 +66,7 @@
     V.ready = voiceFile().then((rec) => new Promise((resolve) => {
       let w;
       try {
-        w = new Worker('./voice-worker.js?v=56', { type: 'module' });
+        w = new Worker('./voice-worker.js?v=58', { type: 'module' });
       } catch (e) {
         V.state = 'unsupported'; V.reason = 'noworker'; resolve(false); return;
       }
