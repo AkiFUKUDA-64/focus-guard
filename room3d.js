@@ -7,7 +7,7 @@
 // - 素材（.vrm）は端末の IndexedDB にだけ置く。リポジトリ・GitHub Pages には置かない。
 // app.js から <script type="module"> で読む。three.js は start() したときだけ読む（v34：vendor/ に同梱。index.html の importmap）。
 
-const BUILD = 'v59';
+const BUILD = 'v60';
 
 // ---------- 仮の値（色・位置・大きさ。本番の形・本人の好みが決まったらここを直す） ----------
 const COLORS = {
@@ -899,6 +899,10 @@ function dragonNapClips(G, scene) {
   if (!bones.root || !bones.body || !bones.head) return;   // 作りの違う .glb はもとの動きのまま
   const names = Object.keys(bones), rest = {}, inv = scene.matrixWorld.clone().invert();
   names.forEach((n) => { const o = bones[n]; rest[n] = { q: o.quaternion.clone(), p: o.position.clone(), w: o.getWorldQuaternion(new T.Quaternion()) }; });
+  // v60：休みの形での骨の向き（.glb の中の座標）。足・翼を「体から見た軸」で回すのに使う（dragonBones）
+  const sw0 = scene.getWorldQuaternion(new T.Quaternion()).invert();
+  G.restRot = {}; G.restPos = {};
+  names.forEach((n) => { G.restRot[n] = sw0.clone().multiply(rest[n].w); G.restPos[n] = rest[n].p; });
   const AX = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
   const turn = (list, flip) => {
     const q = new T.Quaternion();
@@ -3102,7 +3106,7 @@ function dragonLife(t, dt, D) {
 //     体を沈めて衝撃を受け、戻る 約0.25秒）。跳び乗る（登る）ときは溜めを長く・高く
 //   ・避けるとき：机の板の上だけを、小物・カップ・タイマー・キャラの腕から体の半径＋1cm 離れて通る（2cm のます目で道を探す）
 const DRAGON_MOVE = {
-  speed: 0.1, stepHz: 1.6, legSwing: 0.5, legAxis: 'z', bob: 0.004, turnRate: 3.0,
+  speed: 0.1, stepHz: 1.6, legSwing: 0.5, bob: 0.004, turnRate: 3.0,
   legPhase: { 'leg_h.L': 0, 'leg_f.L': 0.25, 'leg_h.R': 0.5, 'leg_f.R': 0.75 },
   hop: { crouch: 0.35, crouchUp: 0.5, flight: 0.3, land: 0.25, apex: 0.06, apexUp: 0.1, sink: 0.02 },
   radius: 0.075, grid: 0.02, margin: 0.01,
@@ -3382,7 +3386,7 @@ function animateDragon(t, dt) {
     const lying = mp.lie > 0.5;
     dragonModelPlay(nap || (lying || asleep ? 'sleep' : 'idle'), dt, G.napSec);
     D.glb.holder.rotation.y = Math.PI / 2 + sm.yaw * 0.6;
-    dragonBones(D, { breath: br, open: sm.open, pitch: (nap ? 0 : sm.pitch) + (P.lick || 0), yaw: sm.yaw * 0.4, tail: sway, stretch: P.stretch, yawn: P.yawn, gait: mp.gait, reach: mp.reach, wing: mp.wing });
+    dragonBones(D, { awake: G.clip === 'idle', breath: br, open: sm.open, pitch: (nap ? 0 : sm.pitch) + (P.lick || 0), yaw: sm.yaw * 0.4, tail: sway, stretch: P.stretch, yawn: P.yawn, gait: mp.gait, reach: mp.reach, wing: mp.wing });
     if (G.naps && G.turnU < 1 && !(mv && mv.trip)) D.body.position.y += dragonGround(G, nap ? DRAGON_NAP.sink : 0) * Math.min(1, 6 * G.turnU * (1 - G.turnU) / 0.9);
     return;
   }
@@ -3399,10 +3403,15 @@ function animateDragon(t, dt) {
 
 // 取り込んだドラゴンの骨に、動き（.glb の動き）の上から足す。動きは毎コマ全部の骨を書き直すので、足した分はたまらない
 function dragonBones(D, p) {
+  const eyeIn = R.eyeIn || (R.eyeIn = new R.T.Vector3(0, -0.0012, -0.0049));   // 閉じたときに奥へ入る量（頭の骨から見て。.glb の動きの値）
   const G = D.glb, T = R.T;
   if (!G.bones) {
+    // v60：three.js は骨の名前の「.」を消す（leg_f.L → leg_fL）。そのままの名前で探していたので、足・翼・目が v51 から動いていなかった
     G.bones = {};
-    G.holder.traverse((o) => { if (o.isBone || o.type === 'Object3D' || o.isObject3D) { if (['head', 'chest', 'tail1', 'tail2', 'tail3', 'wing.L', 'wing.R', 'eye.L', 'eye.R', 'leg_f.L', 'leg_f.R', 'leg_h.L', 'leg_h.R'].includes(o.name)) G.bones[o.name] = o; } });
+    ['head', 'chest', 'tail1', 'tail2', 'tail3', 'wing.L', 'wing.R', 'eye.L', 'eye.R', 'leg_f.L', 'leg_f.R', 'leg_h.L', 'leg_h.R'].forEach((nm) => {
+      const o = G.holder.getObjectByName(BONE_NAME(nm)) || G.holder.getObjectByName(nm);
+      if (o) G.bones[nm] = o;
+    });
   }
   const b = G.bones;
   const q = new T.Quaternion(), e = new T.Euler();
@@ -3418,19 +3427,40 @@ function dragonBones(D, p) {
     G.last[nm] = o.quaternion.clone();
   };
   G.belly.forEach((o) => { o.morphTargetInfluences[0] = p.breath; });   // v59：おなかだけ（胸の骨の拡大縮小はやめた）
+  // v60：体から見た軸（休みの形の X 左右・Y 上・Z 前）のまわりに回す
+  const ax = new T.Vector3(), inv = new T.Quaternion();
+  const addAxis = (nm, x, y, z, ang) => {
+    const o = b[nm], rw = o && G.restRot ? G.restRot[o.name] : null;
+    if (!rw) return;
+    ax.set(x, y, z).applyQuaternion(inv.copy(rw).invert());
+    q.setFromAxisAngle(ax, ang);
+    e.setFromQuaternion(q);
+    add(nm, e.x, e.y, e.z);
+  };
   add('head', -(p.pitch + p.stretch * 0.3 + p.yawn * 0.2), p.yaw, 0);
   ['tail1', 'tail2', 'tail3'].forEach((nm, i) => add(nm, 0, 0, p.tail * (0.5 + i * 0.25)));
-  ['wing.L', 'wing.R'].forEach((nm, i) => add(nm, 0, 0, (i ? 1 : -1) * (Math.max(0, p.stretch) * 0.7 + (p.wing || 0))));
+  ['wing.L', 'wing.R'].forEach((nm, i) => addAxis(nm, 0, 0, 1, (i ? -1 : 1) * (Math.max(0, p.stretch) * 0.7 + (p.wing || 0))));   // 上へ開く
   // v51：脚。歩くときは外側の順のなみ足（DRAGON_MOVE.legPhase）。跳んでいるあいだは前足を前へ・後ろ足を後ろへのばす
   const MV = DRAGON_MOVE;
   Object.keys(MV.legPhase).forEach((nm) => {
     let a = 0;
     if (p.gait >= 0) a = Math.sin((p.gait - MV.legPhase[nm]) * Math.PI * 2) * MV.legSwing;
     if (p.reach) a += (nm.indexOf('leg_f') === 0 ? 0.45 : -0.35) * p.reach;
-    if (!a) { if (b[nm] && G.base[nm]) add(nm, 0, 0, 0); return; }
-    add(nm, MV.legAxis === 'x' ? a : 0, MV.legAxis === 'y' ? a : 0, MV.legAxis === 'z' ? a : 0);
+    addAxis(nm, 1, 0, 0, -a);   // 正で足先が前へ
   });
-  ['eye.L', 'eye.R'].forEach((nm) => { if (b[nm]) b[nm].scale.z = 0.3 + 0.7 * Math.max(0, Math.min(1, p.open)); });
+  // 目：起きている動き（idle）のまばたきは残し、眠い・あくびの分だけ細める。寝ているとき・寄り添うときは、薄目の分だけ開ける
+  // 閉じた目は、縦につぶれて（scale.z 0.3）少し奥へ入る（.glb の動きと同じ形）
+  if (!G.eye) G.eye = {};
+  const open = Math.max(0, Math.min(1, p.open));
+  ['eye.L', 'eye.R'].forEach((nm) => {
+    const o = b[nm];
+    if (!o) return;
+    const E = G.eye[nm] || (G.eye[nm] = { rest: G.restPos ? G.restPos[o.name] : o.position.clone(), clip: 1, last: -1 });
+    if (Math.abs(o.scale.z - E.last) > 1e-6) E.clip = Math.max(0, Math.min(1, (o.scale.z - 0.3) / 0.7));   // 動きが書き直した → 動きの目の開き
+    const v = p.awake ? E.clip * open : open;
+    o.scale.z = E.last = 0.3 + 0.7 * v;
+    o.position.copy(E.rest).addScaledVector(eyeIn, Math.pow(1 - v, 3));   // 引っ込むのは閉じる直前だけ（先に引っ込むと薄目が見えない）
+  });
 }
 
 // v49：ドラゴンのクッション（猫の丸いベッドと同じ考え）。丸くなったドラゴン（約 20×18 cm）がくぼみに収まる大きさにする。
