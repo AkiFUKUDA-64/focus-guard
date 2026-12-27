@@ -1,5 +1,5 @@
 // sw.js — Service Worker（強制更新 UI 対応・v48。v56：遅いネットでも待たせない）
-// 画面のファイルは ?v=59 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
+// 画面のファイルは ?v=60 のように版ごとに別の URL にする（公開直後に古いファイルが混ざらないように）。index.html と合わせて変える。
 // GAS API への POST や Google 認証リクエストは一切キャッシュしません。
 // 絵と音の素材はここに入れません（端末の IndexedDB にだけある）。
 // v56：学校の Wi-Fi などで「更新できない・とても遅い」件。
@@ -7,39 +7,39 @@
 //   ・画面そのもの（index.html）はネット優先のまま。ただし NAV_TIMEOUT_MS 待っても来なければ入っている画面を出す
 //     （版の切り替えのとき＝URL に _v があるときは待つ。新しい画面を確実に取るため）
 //   ・vendor/（three.js など 約2.3MB）は別の箱（VENDOR_CACHE）に入れ、版が変わっても取り直さない。vendor/ を入れ替えたら VENDOR_REV を上げる
-const CACHE_NAME = 'focus-guard-shell-v59';
+const CACHE_NAME = 'focus-guard-shell-v60';
 const VENDOR_REV = '1';
 const VENDOR_CACHE = 'focus-guard-vendor-' + VENDOR_REV;
 const NAV_TIMEOUT_MS = 4000;
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=59',
-  './camp.css?v=59',
-  './app.js?v=59',
-  './lines.js?v=59',
-  './stage.js?v=59',
-  './asset-import.js?v=59',
-  './asset-process.js?v=59',
-  './lab.js?v=59',
-  './lab.css?v=59',
-  './photo.js?v=59',
-  './room3d.js?v=59',
-  './room.css?v=59',
-  './motion3d.js?v=59',
-  './mood3d.js?v=59',
-  './roomsound.js?v=59',
-  './wardrobe.js?v=59',
+  './style.css?v=60',
+  './camp.css?v=60',
+  './app.js?v=60',
+  './lines.js?v=60',
+  './stage.js?v=60',
+  './asset-import.js?v=60',
+  './asset-process.js?v=60',
+  './lab.js?v=60',
+  './lab.css?v=60',
+  './photo.js?v=60',
+  './room3d.js?v=60',
+  './room.css?v=60',
+  './motion3d.js?v=60',
+  './mood3d.js?v=60',
+  './roomsound.js?v=60',
+  './wardrobe.js?v=60',
   // v46：声と気持ち（声のモデル・vendor/chibi-runtime の wasm は、使ったときに入る。モデルは chibi-runtime の Cache Storage）
-  './yomi.js?v=59',
-  './kind.js?v=59',
-  './emotion.js?v=59',
-  './mood.js?v=59',
-  './memory.js?v=59',
-  './finish.js?v=59',
-  './voice.js?v=59',
-  './voice-worker.js?v=59',
-  './config.js?v=59',
+  './yomi.js?v=60',
+  './kind.js?v=60',
+  './emotion.js?v=60',
+  './mood.js?v=60',
+  './memory.js?v=60',
+  './finish.js?v=60',
+  './voice.js?v=60',
+  './voice-worker.js?v=60',
+  './config.js?v=60',
   './manifest.json',
   './icon.svg',
   './icon-192.png',

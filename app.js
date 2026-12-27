@@ -5,10 +5,10 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v59';
+  const APP_BUILD = 'v60';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
-  // v59：自動おはよう。この時刻から BEDTIME_MIN までに携帯の操作があったら、机の場面だけ起きる（起床時刻の設定はないので朝6時）
+  // v59：自動おはよう。この時刻から BEDTIME_MIN までに携帯の操作があったら起きて、1日を始める（起床時刻の設定はないので朝6時）
   const AUTO_MORNING_MIN = 6 * 60;
   const AUTO_MORNING_KEY = 'fg_auto_morning';
   const UPDATE_FROM_KEY = 'fg_update_from';
@@ -829,6 +829,7 @@
       applyDayPayload(data, data);
       renderAll();
       checkAndRunScheduleSync();
+      autoStartDay();   // v60
     } catch (err) {
       if (err.isAuthError) return;
       state.loading = false;
@@ -3152,7 +3153,7 @@
   }
 
   // v59：自動おはよう。朝（AUTO_MORNING_MIN 以降）に画面が表示に戻った・触ったら、寝間着とベッドから普段着と机へ移る。
-  // 変わるのは机の場面だけ（夜にベッドへ移るのと同じ）。1日の開始（startDay。予定の組み直しと引き戻し）は「おはよう」を押したときだけ。
+  // v60：1日の開始（startDay。予定の組み直し・最初の予定の開始・引き戻し）まで自動で行う（本人「開始まで自動で」）。手動の「おはよう」もそのまま使える
   // 夜中（0:00〜5:59）と夜（22:00〜）の操作は数えない
   function autoMorningHours() {
     const m = minutesOfDayNow();
@@ -3167,11 +3168,31 @@
   }
 
   function noteUserActive() {
-    if (!autoMorningHours() || document.visibilityState !== 'visible' || autoMorningDate === todayStr()) return;
-    autoMorningDate = todayStr();
-    try { localStorage.setItem(AUTO_MORNING_KEY, autoMorningDate); } catch (e) {}
+    if (!autoMorningHours() || document.visibilityState !== 'visible') return;
+    autoStart.activeAt = Date.now();
+    const first = autoMorningDate !== todayStr();
+    if (first) {
+      autoMorningDate = todayStr();
+      try { localStorage.setItem(AUTO_MORNING_KEY, autoMorningDate); } catch (e) {}
+    }
     // 押している途中でボタンを描き直さないよう、少し待ってから
-    setTimeout(() => { if (state.sessionToken && state.dayState) renderAll(); }, 600);
+    setTimeout(() => {
+      if (first && state.sessionToken && state.dayState) renderAll();
+      autoStartDay();
+    }, 600);
+  }
+
+  // v60：操作があってから AUTO_START.recentMs のあいだだけ、まだ始まっていない今日を始める（操作のあと・予定を読み込んだあとに呼ぶ）。
+  // 予定がまだ入っていない日は始めない（homeIsBeforeStart）。失敗したら retryMs あけてからやり直す
+  const AUTO_START = { recentMs: 10 * 60000, retryMs: 2 * 60000 };
+  const autoStart = { activeAt: 0, triedAt: 0 };
+  function autoStartDay() {
+    const now = Date.now();
+    if (!state.sessionToken || state.busy || state.loading || state.drag || !autoMorningOn()) return;
+    if (now - autoStart.activeAt > AUTO_START.recentMs || now - autoStart.triedAt < AUTO_START.retryMs) return;
+    if (!homeIsBeforeStart(computeActiveModels())) return;
+    autoStart.triedAt = now;
+    doStartDay();
   }
 
   // v37：寝る前（ベッドへ移る）：今日の1日が始まっていて終わっていない・作業中のブロック（active）がない・
@@ -5533,7 +5554,7 @@
     renderMoodText();
     $('mood-modal').classList.remove('hidden');
     if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);
-    import('./mood3d.js?v=59').then((m) => {
+    import('./mood3d.js?v=60').then((m) => {
       if ($('mood-modal').classList.contains('hidden')) return;
       moodView.mod = m;
       if (m.open($('mood-3d'))) $('mood-modal').classList.add('has-3d');
