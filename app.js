@@ -5,9 +5,12 @@
   // ---------- Constants ----------
 
   // 画面の版。config.js の APP_VERSION・index.html の fg-build・stage.js とそろえる（起動時に確かめる）
-  const APP_BUILD = 'v58';
+  const APP_BUILD = 'v59';
   // v38：おやすみ（ベッドへ移る・右上の金色の「おやすみ」）の時刻。v37 までは 23:00
   const BEDTIME_MIN = 22 * 60;
+  // v59：自動おはよう。この時刻から BEDTIME_MIN までに携帯の操作があったら、机の場面だけ起きる（起床時刻の設定はないので朝6時）
+  const AUTO_MORNING_MIN = 6 * 60;
+  const AUTO_MORNING_KEY = 'fg_auto_morning';
   const UPDATE_FROM_KEY = 'fg_update_from';
   const UPDATE_TARGET_KEY = 'fg_update_target';
   const MIXED_RELOAD_KEY = 'fg_mixed_reload_tried';
@@ -2944,7 +2947,7 @@
     let phase = 'free';
     if (!model.isToday) phase = 'other';
     else if (ds && ds.dayEnded) phase = 'sleep';
-    else if (beforeStart) phase = 'before';
+    else if (beforeStart) phase = autoMorningOn() ? 'free' : 'before';   // v59：朝、携帯を操作していたら起きている
     else if (running.length > 0) phase = 'work';
     else if (isBedtime(model)) phase = 'bedtime';
     const d = { phase: phase, paused: paused };
@@ -3146,6 +3149,29 @@
     el.classList.add('ending');
     if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
     doCompleteBlock(blk);
+  }
+
+  // v59：自動おはよう。朝（AUTO_MORNING_MIN 以降）に画面が表示に戻った・触ったら、寝間着とベッドから普段着と机へ移る。
+  // 変わるのは机の場面だけ（夜にベッドへ移るのと同じ）。1日の開始（startDay。予定の組み直しと引き戻し）は「おはよう」を押したときだけ。
+  // 夜中（0:00〜5:59）と夜（22:00〜）の操作は数えない
+  function autoMorningHours() {
+    const m = minutesOfDayNow();
+    return m >= AUTO_MORNING_MIN && m < BEDTIME_MIN;
+  }
+
+  let autoMorningDate = null;   // 起きた日（同じ日に開き直しても起きたまま）
+  try { autoMorningDate = localStorage.getItem(AUTO_MORNING_KEY); } catch (e) {}
+
+  function autoMorningOn() {
+    return autoMorningHours() && autoMorningDate === state.date && state.date === todayStr();
+  }
+
+  function noteUserActive() {
+    if (!autoMorningHours() || document.visibilityState !== 'visible' || autoMorningDate === todayStr()) return;
+    autoMorningDate = todayStr();
+    try { localStorage.setItem(AUTO_MORNING_KEY, autoMorningDate); } catch (e) {}
+    // 押している途中でボタンを描き直さないよう、少し待ってから
+    setTimeout(() => { if (state.sessionToken && state.dayState) renderAll(); }, 600);
   }
 
   // v37：寝る前（ベッドへ移る）：今日の1日が始まっていて終わっていない・作業中のブロック（active）がない・
@@ -3535,11 +3561,17 @@
     ['stretch', '伸び'], ['window', '窓の外を見る'], ['puzzle', '結晶のパズル']
   ];
   const ROOM_PREVIEW_TOD = [['morning', '朝'], ['day', '昼'], ['evening', '夕方'], ['night', '夜']];
-  const roomPreview = { key: null, tod: null };
+  // v59：ドラゴンの寝相（room3d.js の DRAGON_NAPS）。「状態」を選んでいなければ、おやすみ中（もたれるだけは机のクッション）で見せる
+  const ROOM_PREVIEW_NAPS = [
+    ['belly', 'ヘソ天'], ['bellyTwist', 'ヘソ天（半ひねり）'], ['curl', '丸まる'], ['side', '横向き'], ['chin', 'うつ伏せ（あご乗せ）'],
+    ['hug', 'しっぽを抱える'], ['lean', 'クッションにもたれる'], ['drape', '布団に抱きつく']
+  ];
+  const roomPreview = { key: null, tod: null, nap: null };
 
-  function setRoomPreview(key, tod) {
+  function setRoomPreview(key, tod, nap) {
     roomPreview.key = key || null;
     roomPreview.tod = tod || null;
+    roomPreview.nap = nap || null;
     const st = ROOM_PREVIEW_STATES.find((x) => x[0] === roomPreview.key);
     let p = null;
     if (st || roomPreview.tod) {
@@ -3547,6 +3579,7 @@
       if (st && p.remainSec != null) p.endMs = Date.now() + p.remainSec * 1000;
       if (roomPreview.tod) p.tod = roomPreview.tod;
     }
+    if (roomPreview.nap) p = Object.assign({ phase: roomPreview.nap === 'lean' ? 'free' : 'sleep' }, p || {}, { nap: roomPreview.nap, dragon: 'sleep' });
     $('room-preview-chip').classList.toggle('hidden', !p);
     loadRoomModule().then((R) => R.preview(p)).catch(() => {});
   }
@@ -3568,13 +3601,22 @@
         '<div class="room-preview-grid">' +
           ROOM_PREVIEW_EVENTS.map((x) => '<button type="button" class="btn btn-sm btn-outline" data-room-event="' + x[0] + '">' + escHtml(x[1]) + '</button>').join('') +
         '</div>' +
+        '<p class="field-label">ドラゴンの寝相</p>' +
+        '<div class="room-preview-grid">' +
+          ROOM_PREVIEW_NAPS.map((x) => '<button type="button" class="btn btn-sm btn-outline' + (roomPreview.nap === x[0] ? ' is-on' : '') + '" data-room-nap="' + x[0] + '">' + escHtml(x[1]) + '</button>').join('') +
+        '</div>' +
         '<p class="field-label">時間帯（窓の外とランプ）</p>' +
         '<div class="room-preview-grid">' +
           ROOM_PREVIEW_TOD.map((x) => '<button type="button" class="btn btn-sm btn-outline' + (roomPreview.tod === x[0] ? ' is-on' : '') + '" data-room-tod="' + x[0] + '">' + escHtml(x[1]) + '</button>').join('') +
         '</div>' +
         '<button type="button" id="room-preview-reset" class="btn btn-md btn-primary btn-full">本物の表示に戻す</button>';
       $('detail-body').querySelectorAll('[data-room-state]').forEach((b) => b.addEventListener('click', () => {
-        setRoomPreview(b.getAttribute('data-room-state'), roomPreview.tod);
+        setRoomPreview(b.getAttribute('data-room-state'), roomPreview.tod, roomPreview.nap);
+        draw();
+      }));
+      $('detail-body').querySelectorAll('[data-room-nap]').forEach((b) => b.addEventListener('click', () => {
+        const nap = b.getAttribute('data-room-nap');
+        setRoomPreview(roomPreview.key, roomPreview.tod, roomPreview.nap === nap ? null : nap);
         draw();
       }));
       $('detail-body').querySelectorAll('[data-room-event]').forEach((b) => b.addEventListener('click', () => {
@@ -3583,7 +3625,7 @@
         setTimeout(() => loadRoomModule().then((R) => R.event(name)).catch(() => {}), 250);
       }));
       $('detail-body').querySelectorAll('[data-room-tod]').forEach((b) => b.addEventListener('click', () => {
-        setRoomPreview(roomPreview.key, b.getAttribute('data-room-tod'));
+        setRoomPreview(roomPreview.key, b.getAttribute('data-room-tod'), roomPreview.nap);
         draw();
       }));
       $('room-preview-reset').addEventListener('click', () => {
@@ -5491,7 +5533,7 @@
     renderMoodText();
     $('mood-modal').classList.remove('hidden');
     if (window.FGRoom && window.FGRoom.boost) window.FGRoom.boost(600);
-    import('./mood3d.js?v=58').then((m) => {
+    import('./mood3d.js?v=59').then((m) => {
       if ($('mood-modal').classList.contains('hidden')) return;
       moodView.mod = m;
       if (m.open($('mood-3d'))) $('mood-modal').classList.add('has-3d');
@@ -5658,6 +5700,11 @@
     $('btn-close-reason').addEventListener('click', closeReasonModal);
     $('btn-reason-later').addEventListener('click', closeReasonModal);
     $('reason-modal').addEventListener('click', (e) => { if (e.target === $('reason-modal')) closeReasonModal(); });
+
+    // v59：自動おはよう（開いた・前面に戻った・触った・キーを押した）。版の切り替えの読み直し（_v）は操作に数えない
+    if (!new URL(window.location.href).searchParams.has('_v')) noteUserActive();
+    document.addEventListener('visibilitychange', noteUserActive);
+    ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, noteUserActive, { capture: true, passive: true }));
 
     // iPhone PWA 復帰時に最新状態を自動再読込（手動日付移動していなければ active_date に追従）
     // v49：再会。長く画面を見ていなかったあとに戻ったら、背すじをのばして小さくうなずく（motion3d.js の PSY.reunionMin）
